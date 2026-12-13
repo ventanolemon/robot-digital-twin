@@ -1,0 +1,14 @@
+# Виртуальное окружение и кэши Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Результаты прогонов и сборки: создаются при запусках
+build/
+out/*
+!out/grasp/
+out/grasp/*
+!out/grasp/results.json
+
+# Архивы
+*.zip

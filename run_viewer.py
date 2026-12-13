@@ -1,0 +1,330 @@
+# -*- coding: utf-8 -*-
+r"""Интерактивный симулятор цифрового двойника в браузере.
+
+Сервер считает MuJoCo и двойника (цепи, платы, сервоприводы) в отдельном потоке и отдаёт состояние
+браузеру через Server-Sent Events. Страница viewer/index.html рисует сцену на three.js и отправляет
+команды: езда, суставы манипулятора, запуск сценария сбора, сброс.
+
+Запуск:    .venv\Scripts\python.exe run_viewer.py [--port 8765]
+Страница:  http://127.0.0.1:8765/   (состояние — /state, последний снимок — /snapshot, команды — POST /cmd)
+Остановка: .venv\Scripts\python.exe run_viewer.py --stop
+"""
+import argparse
+import json
+import math
+import os
+import queue
+import sys
+import threading
+import time
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, ROOT)
+
+from twin.geometry import load_geometry          # noqa: E402
+from twin.grasp import GraspScenario             # noqa: E402
+from twin.mujoco_bridge import MuJoCoBridge      # noqa: E402
+from twin.twin import load_model                 # noqa: E402
+
+VIEWER = os.path.join(ROOT, 'viewer')
+HOME = [115.0, 60.0, 20.0, 0.0]
+LIMITS = {'stop': (0.05, 0.15), 'length': (0.03, 0.09)}
+
+
+class Sim:
+    """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
+
+    def __init__(self, variant='v6'):
+        self.model = load_model()
+        self.geo = load_geometry()
+        self.front = self.geo['params']['front_edge_x']['v']
+        self.params = {'variant': variant, 'stop': 0.10, 'length': 0.05, 'axis': 'x'}
+        self.cmds = queue.Queue()
+        self.lock = threading.RLock()
+        self.snapshot = None
+        self.scene_id = 0
+        self.speed = 1.0
+        self.running = True
+        self.server = None
+        self.br = self.sc = None
+        self.mode = 'manual'
+        self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(HOME)}
+        self.result = None
+        self._build(False)
+
+    # ---- сцена
+    def _build(self, scenario):
+        p = self.params
+        x_obj = self.front + p['stop'] + p['length'] / 2.0
+        br = MuJoCoBridge(self.model, p["variant"], contacts=True,
+                          targets=[{'pos': (x_obj + 0.40, 0.0), 'length': p['length'], 'axis': p['axis']}])
+        sc = GraspScenario(br, stop=p['stop'], length=p['length']) if scenario else None
+        import mujoco
+        tgeom = mujoco.mj_name2id(br.m, mujoco.mjtObj.mjOBJ_GEOM, 'target_0_geom')
+        with self.lock:
+            self.br, self.sc, self.tgeom = br, sc, tgeom
+            self.mode = 'scenario' if scenario else 'manual'
+            self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(HOME)}
+            self.result = None
+            self.body_ids = list(range(1, br.m.nbody))
+            self.scene_id += 1
+            self.t_wall, self.k_wall = time.perf_counter(), br.k
+        self._publish()
+
+    def _set_params(self, cmd):
+        p = self.params
+        if cmd.get('variant') in ('v6', 'ont'):
+            p['variant'] = cmd['variant']
+        if cmd.get('axis') in ('x', 'y'):
+            p['axis'] = cmd['axis']
+        for k in ('stop', 'length'):
+            if k in cmd:
+                lo, hi = LIMITS[k]
+                p[k] = max(lo, min(hi, float(cmd[k])))
+
+    def _apply(self, cmd):
+        name = cmd.get('cmd')
+        if name in ('scenario', 'reset'):
+            self._set_params(cmd)
+            self._build(name == 'scenario')
+        elif name == 'manual':
+            if self.sc is not None:
+                self.sc = None
+                self.mode = 'manual'
+                self.manual = {'vl': 0.0, 'vr': 0.0, 'th': [115.0] + [float(s.angle) for s in self.br.tw.servos[1:]]}
+        elif name == 'drive' and self.sc is None:
+            self.manual['vl'] = max(-100.0, min(100.0, float(cmd.get('vl', 0.0))))
+            self.manual['vr'] = max(-100.0, min(100.0, float(cmd.get('vr', 0.0))))
+        elif name == 'arm' and self.sc is None:
+            th = cmd.get('angles')
+            if isinstance(th, (list, tuple)) and len(th) == 4:
+                self.manual["th"] = [max(0.0, min(180.0, float(v))) for v in th]
+        elif name == 'speed':
+            self.speed = max(0.1, min(4.0, float(cmd.get('value', 1.0))))
+        elif name == 'shutdown':
+            self.running = False
+            if self.server is not None:
+                threading.Thread(target=self.server.shutdown, daemon=True).start()
+
+    def step(self):
+        br = self.br
+        if self.sc is not None:
+            self.sc(br, br.t)
+            if self.sc.finished and self.result is None:
+                self.result = self.sc.result()
+        else:
+            pi = br.tw.pi
+            pi.vl, pi.vr = self.manual['vl'], self.manual['vr']
+            pi.angles = list(self.manual['th'])
+        br.step()
+
+    def _drain(self):
+        """Применить все накопившиеся команды."""
+        while True:
+            try:
+                self._apply(self.cmds.get_nowait())
+            except queue.Empty:
+                return
+            except Exception as exc:                          # плохая команда не должна ронять симуляцию
+                print('команда отклонена: %s' % exc, file=sys.stderr, flush=True)
+
+    def loop(self):
+        last = 0.0
+        while self.running:
+            self._drain()
+            if not self.running:
+                break
+            self.step()
+            now = time.perf_counter()
+            due = self.t_wall + (self.br.k - self.k_wall) * self.br.mj_dt / self.speed
+            if now - due > 0.1:                              # отстаём больше чем на 100 мс — сдвигаем шкалу, не догоняем
+                self.t_wall, self.k_wall = now, self.br.k
+            if now - last >= 0.033:
+                self._publish()
+                last = now
+            if due > now:
+                time.sleep(min(0.02, due - now))
+
+    # ---- состояние для браузера
+    def _publish(self):
+        br, tw, d = self.br, self.br.tw, self.br.d
+        now = time.perf_counter()
+        span = now - self.t_wall
+        meas = (br.k - self.k_wall) * br.mj_dt / span if span > 1e-6 else 0.0
+        line = tw.lines[0]
+        peak = tw.peak.get('v_' + line, (0.0, 0.0))
+        tilt = math.degrees(math.asin(max(-1.0, min(1.0, abs(float(d.geom_xmat[self.tgeom][8]))))))
+        tel = {
+            'x': round(float(d.qpos[0]), 3), 'y': round(float(d.qpos[1]), 3), 'psi': round(math.degrees(tw.psi), 1),
+            'yaw': round(math.degrees(float(d.qpos[br.qpos['base_yaw']])), 1),
+            'q1': round(math.degrees(float(d.qpos[br.qpos['lower_joint']])), 1),
+            'q2': round(math.degrees(float(d.qpos[br.qpos['middle_joint']])), 1),
+            'opening': round(float(d.ten_length[br.tendon]), 4),
+            'tip': [round(float(v), 3) for v in d.sensordata[br.sens['tip']:br.sens['tip'] + 3]],
+            'v5': round(tw.c.v(line), 3), 'v5_min': round(peak[0], 3),
+            'v_pi': round(tw.c.v('PI_5V'), 3),
+            'i_bat': round(tw.battery.i_dis, 2),
+            'i_servo': [round(s.current, 2) for s in tw.servos],
+            'pi_off': bool(tw.pi.offline), 'brownout': bool(tw.pi_brownout), 'brownout_ever': bool(tw.pi_brownout_ever),
+            'squeeze': round(abs(float(d.actuator_force[br.act['servo_gripper']])), 2),
+            'obj': [round(v, 3) for v in br.body_pos('target_0')], 'obj_tilt': round(tilt, 1),
+            'inside': None, 'flat': None, 'max_squeeze': None,
+        }
+        if self.sc is not None:
+            res = self.sc.result()
+            tel['inside'], tel['flat'], tel['max_squeeze'] = res['inside_reservoir'], res['placed_flat'], res['max_squeeze_n']
+        snap = {
+            'scene': self.scene_id, 't': round(br.t, 3), 'mode': self.mode,
+            'step': self.sc.step if self.sc is not None else None,
+            'finished': bool(self.sc is not None and self.sc.finished),
+            'speed': round(meas, 2), 'speed_set': self.speed,
+            'bodies': [[round(float(v), 4) for v in d.xpos[b]] + [round(float(v), 5) for v in d.xquat[b]] for b in self.body_ids],
+            'tel': tel, 'manual': {'vl': self.manual['vl'], 'vr': self.manual['vr'], 'th': list(self.manual['th'])},
+            'params': dict(self.params), 'result': self.result,
+        }
+        with self.lock:
+            self.snapshot = snap
+
+    def describe(self):
+        """Описание сцены для браузера: тела и их геометрии (в системе координат MuJoCo)."""
+        import mujoco
+        with self.lock:
+            m, sid = self.br.m, self.scene_id
+            bodies = []
+            for b in range(1, m.nbody):
+                geoms = []
+                for g in range(m.ngeom):
+                    if int(m.geom_bodyid[g]) != b or float(m.geom_rgba[g][3]) <= 0.0:
+                        continue
+                    geoms.append({
+                        'type': int(m.geom_type[g]),
+                        'size': [round(float(v), 5) for v in m.geom_size[g][:3]],
+                        'pos': [round(float(v), 5) for v in m.geom_pos[g]],
+                        'quat': [round(float(v), 5) for v in m.geom_quat[g]],
+                        'rgba': [round(float(v), 3) for v in m.geom_rgba[g]],
+                    })
+                bodies.append({'name': mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b), 'geoms': geoms})
+        return {'scene': sid, 'bodies': bodies, 'floor': 3.0, 'params': dict(self.params)}
+
+
+class Handler(BaseHTTPRequestHandler):
+    """Статические файлы, описание сцены, поток состояния и приём команд."""
+
+    sim = None
+    index = b""
+    three = b""
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, body, ctype):
+        self.send_response(code)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = self.path.split('?')[0]
+        if path in ('/', '/index.html'):
+            self._send(200, self.index, 'text/html; charset=utf-8')
+        elif path == '/vendor/three.module.js':
+            self._send(200, self.three, 'text/javascript; charset=utf-8')
+        elif path == '/model':
+            self._send(200, json.dumps(self.sim.describe()).encode('utf-8'), 'application/json; charset=utf-8')
+        elif path == '/snapshot':
+            with self.sim.lock:
+                snap = self.sim.snapshot
+            self._send(200, json.dumps(snap, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        elif path == '/health':
+            self._send(200, b'{"ok": true}', 'application/json')
+        elif path == '/state':
+            self._stream()
+        else:
+            self._send(404, b'not found', 'text/plain')
+
+    def do_POST(self):
+        if self.path.split('?')[0] != '/cmd':
+            self._send(404, b'not found', 'text/plain')
+            return
+        n = int(self.headers.get('Content-Length') or 0)
+        try:
+            cmd = json.loads(self.rfile.read(n).decode('utf-8') or '{}')
+        except ValueError:
+            self._send(400, b'{"ok": false}', 'application/json')
+            return
+        if not isinstance(cmd, dict):
+            self._send(400, b'{"ok": false}', 'application/json')
+            return
+        self.sim.cmds.put(cmd)
+        self._send(200, b'{"ok": true}', 'application/json')
+
+    def _stream(self):
+        """Поток состояния (Server-Sent Events): последний снимок, как только он обновился."""
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Connection', 'close')
+        self.end_headers()
+        self.close_connection = True
+        last = None
+        try:
+            while self.sim.running:
+                with self.sim.lock:
+                    snap = self.sim.snapshot
+                if snap is not None and snap is not last:
+                    data = json.dumps(snap, ensure_ascii=False, separators=(',', ':'))
+                    self.wfile.write(('data: %s\n\n' % data).encode('utf-8'))
+                    self.wfile.flush()
+                    last = snap
+                time.sleep(0.02)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Интерактивный симулятор цифрового двойника')
+    ap.add_argument('--port', type=int, default=8765)
+    ap.add_argument('--variant', choices=('v6', 'ont'), default='v6')
+    ap.add_argument('--stop', action='store_true', help='остановить запущенный сервер')
+    args = ap.parse_args()
+    url = 'http://127.0.0.1:%d' % args.port
+    if args.stop:
+        try:
+            req = urllib.request.Request(url + "/cmd", data=b'{"cmd": "shutdown"}',
+                                         headers={'Content-Type': 'application/json'})
+            urllib.request.urlopen(req, timeout=5).read()
+            print('симулятор остановлен')
+        except Exception as exc:
+            print('сервер не отвечает на %s: %s' % (url, exc))
+        return 0
+    with open(os.path.join(VIEWER, 'index.html'), 'rb') as fh:
+        Handler.index = fh.read()
+    with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
+        Handler.three = fh.read()
+    sim = Sim(args.variant)
+    Handler.sim = sim
+    try:
+        server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
+    except OSError as exc:
+        print('порт %d занят: %s' % (args.port, exc))
+        sim.running = False
+        return 1
+    sim.server = server
+    threading.Thread(target=sim.loop, daemon=True).start()
+    print('симулятор запущен: %s/' % url, flush=True)
+    try:
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sim.running = False
+        server.server_close()
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

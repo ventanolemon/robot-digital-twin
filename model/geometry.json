@@ -1,0 +1,1021 @@
+{
+ "meta": {
+  "frame": "x — вперёд, y — влево, z — вверх; начало координат — центр колёсной базы на полу",
+  "units": "м, кг, рад",
+  "sources": "ontology — требование онтологии; assumed — допущение; derived — выведено; model — из robot_model.json",
+  "decisions": "07.12.2026: шасси 4WD; сонары не установлены; измерение напряжения батареи не реализовано"
+ },
+ "shared": {
+  "wheel_d": 0.066,
+  "track": 0.2,
+  "mass": 2.0,
+  "mu_roll": 0.02,
+  "gear": 21.3,
+  "stop_deg": 115.0,
+  "slew_deg_s": 600.0,
+  "servo360_max_deg_s": 90.0,
+  "wheel_d_note": "допущение; основание «Wild Thumper» отпало после решения о 4WD"
+ },
+ "params": {
+  "wheelbase": {
+   "v": 0.15,
+   "u": "м",
+   "source": "assumed",
+   "note": "расстояние между осями передних и задних колёс"
+  },
+  "wheel_w": {
+   "v": 0.026,
+   "u": "м",
+   "source": "assumed",
+   "note": "ширина колеса"
+  },
+  "plate_len": {
+   "v": 0.2,
+   "u": "м",
+   "source": "assumed",
+   "note": "длина пластин ярусов"
+  },
+  "plate_wid": {
+   "v": 0.15,
+   "u": "м",
+   "source": "assumed",
+   "note": "ширина пластин ярусов"
+  },
+  "plate_th": {
+   "v": 0.003,
+   "u": "м",
+   "source": "assumed",
+   "note": "толщина пластин"
+  },
+  "tier1_z": {
+   "v": 0.052,
+   "u": "м",
+   "source": "assumed",
+   "note": "высота центра первого яруса"
+  },
+  "tier2_z": {
+   "v": 0.105,
+   "u": "м",
+   "source": "assumed",
+   "note": "высота центра второго яруса; онтология: Pi на втором ярусе (phy165)"
+  },
+  "front_edge_x": {
+   "v": 0.108,
+   "u": "м",
+   "source": "derived",
+   "note": "передний край робота: ось передних колёс + радиус колеса"
+  },
+  "arm_base_x": {
+   "v": 0.09,
+   "u": "м",
+   "source": "assumed",
+   "note": "ось поворотного основания манипулятора на втором ярусе"
+  },
+  "shoulder_h": {
+   "v": 0.026,
+   "u": "м",
+   "source": "assumed",
+   "note": "высота оси нижнего сустава над вторым ярусом"
+  },
+  "link1": {
+   "v": 0.1,
+   "u": "м",
+   "source": "assumed",
+   "note": "длина нижнего звена"
+  },
+  "link2": {
+   "v": 0.09,
+   "u": "м",
+   "source": "assumed",
+   "note": "длина среднего звена"
+  },
+  "jaw_len": {
+   "v": 0.04,
+   "u": "м",
+   "source": "assumed",
+   "note": "длина губок захвата"
+  },
+  "jaw_open_max": {
+   "v": 0.05,
+   "u": "м",
+   "source": "ontology",
+   "note": "phy073: раскрытие захвата от 5 см"
+  },
+  "gripper_lever": {
+   "v": 0.015,
+   "u": "м",
+   "source": "assumed",
+   "note": "плечо рычага захвата: сила сжатия = момент упора / плечо"
+  },
+  "reach_req": {
+   "v": 0.1,
+   "u": "м",
+   "source": "ontology",
+   "note": "phy067: радиус зоны досягаемости 10 см от переднего края"
+  },
+  "near_cam_pitch": {
+   "v": -45.0,
+   "u": "°",
+   "source": "ontology",
+   "note": "phy151: наклон оптической оси ближней камеры 45° вниз"
+  },
+  "near_cam_fovy": {
+   "v": 45.0,
+   "u": "°",
+   "source": "assumed",
+   "note": "вертикальный угол поля зрения Raspberry Pi Camera v2"
+  },
+  "far_cam_fovy": {
+   "v": 40.0,
+   "u": "°",
+   "source": "assumed",
+   "note": "вертикальный угол поля зрения веб-камеры"
+  },
+  "stall_mg90s": {
+   "v": 0.18,
+   "u": "Н·м",
+   "source": "assumed",
+   "note": "момент упора MG90S при 5 В"
+  },
+  "stall_sg90": {
+   "v": 0.15,
+   "u": "Н·м",
+   "source": "assumed",
+   "note": "момент упора SG90 при 5 В"
+  },
+  "target_len": {
+   "v": [
+    0.05,
+    0.07
+   ],
+   "u": "м",
+   "source": "ontology",
+   "note": "log144: длина целевого объекта 5–7 см"
+  },
+  "target_d": {
+   "v": 0.02,
+   "u": "м",
+   "source": "ontology",
+   "note": "диаметр целевого объекта 2 см"
+  },
+  "stop_range": {
+   "v": [
+    0.07,
+    0.1
+   ],
+   "u": "м",
+   "source": "ontology",
+   "note": "log113: остановка в 7–10 см от ближайшей точки цели"
+  }
+ },
+ "parts": [
+  {
+   "name": "tier1",
+   "shape": "box",
+   "size": [
+    0.2,
+    0.15,
+    0.003
+   ],
+   "pos": [
+    0,
+    0,
+    0.052
+   ],
+   "mass": 0.1,
+   "rgba": [
+    0.25,
+    0.27,
+    0.3,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "первый ярус",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "tier2",
+   "shape": "box",
+   "size": [
+    0.2,
+    0.15,
+    0.003
+   ],
+   "pos": [
+    0,
+    0,
+    0.105
+   ],
+   "mass": 0.1,
+   "rgba": [
+    0.25,
+    0.27,
+    0.3,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "второй ярус",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "standoff1",
+   "shape": "box",
+   "size": [
+    0.006,
+    0.006,
+    0.05
+   ],
+   "pos": [
+    -0.09,
+    -0.065,
+    0.0785
+   ],
+   "mass": 0.005,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "винтовая стойка",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "standoff2",
+   "shape": "box",
+   "size": [
+    0.006,
+    0.006,
+    0.05
+   ],
+   "pos": [
+    -0.09,
+    0.065,
+    0.0785
+   ],
+   "mass": 0.005,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "винтовая стойка",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "standoff3",
+   "shape": "box",
+   "size": [
+    0.006,
+    0.006,
+    0.05
+   ],
+   "pos": [
+    0.09,
+    -0.065,
+    0.0785
+   ],
+   "mass": 0.005,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "винтовая стойка",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "standoff4",
+   "shape": "box",
+   "size": [
+    0.006,
+    0.006,
+    0.05
+   ],
+   "pos": [
+    0.09,
+    0.065,
+    0.0785
+   ],
+   "mass": 0.005,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "винтовая стойка",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "battery",
+   "shape": "box",
+   "size": [
+    0.07,
+    0.058,
+    0.022
+   ],
+   "pos": [
+    -0.055,
+    -0.012,
+    0.0645
+   ],
+   "mass": 0.17,
+   "rgba": [
+    0.15,
+    0.3,
+    0.7,
+    1.0
+   ],
+   "onto": "batteryPack",
+   "source": "ontology",
+   "note": "EV1865-3S1P; онтология: съёмная батарея (phy036)",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "bms",
+   "shape": "box",
+   "size": [
+    0.06,
+    0.04,
+    0.008
+   ],
+   "pos": [
+    -0.055,
+    0.047,
+    0.0575
+   ],
+   "mass": 0.03,
+   "rgba": [
+    0.1,
+    0.45,
+    0.25,
+    1.0
+   ],
+   "onto": "batteryProtection",
+   "source": "assumed",
+   "note": "",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "lm2596",
+   "shape": "box",
+   "size": [
+    0.043,
+    0.021,
+    0.012
+   ],
+   "pos": [
+    0.0215,
+    0.05,
+    0.0595
+   ],
+   "mass": 0.025,
+   "rgba": [
+    0.1,
+    0.45,
+    0.25,
+    1.0
+   ],
+   "onto": "powerConverter",
+   "source": "assumed",
+   "note": "",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "uno_shield",
+   "shape": "box",
+   "size": [
+    0.069,
+    0.053,
+    0.03
+   ],
+   "pos": [
+    0.0195,
+    -0.04,
+    0.0685
+   ],
+   "mass": 0.065,
+   "rgba": [
+    0.1,
+    0.45,
+    0.25,
+    1.0
+   ],
+   "onto": "actuatorController",
+   "source": "ontology",
+   "note": "Uno R3 с надетым Motor Shield; онтология: крепление к ярусу стойками (phy019, phy022)",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "term_left",
+   "shape": "box",
+   "size": [
+    0.029,
+    0.013,
+    0.008
+   ],
+   "pos": [
+    0.07,
+    0.055,
+    0.0575
+   ],
+   "mass": 0.01,
+   "rgba": [
+    0.45,
+    0.45,
+    0.45,
+    1.0
+   ],
+   "onto": "terminalBlockLeft",
+   "source": "assumed",
+   "note": "",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "term_right",
+   "shape": "box",
+   "size": [
+    0.029,
+    0.013,
+    0.008
+   ],
+   "pos": [
+    0.07,
+    -0.055,
+    0.0575
+   ],
+   "mass": 0.01,
+   "rgba": [
+    0.45,
+    0.45,
+    0.45,
+    1.0
+   ],
+   "onto": "terminalBlockRight",
+   "source": "assumed",
+   "note": "",
+   "tier": 1,
+   "collide": false
+  },
+  {
+   "name": "mlf",
+   "shape": "box",
+   "size": [
+    0.025,
+    0.056,
+    0.025
+   ],
+   "pos": [
+    0.075,
+    0.049,
+    0.033
+   ],
+   "mass": 0.095,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": "motorFrontLeft",
+   "source": "ontology",
+   "note": "JGA25-370B; онтология: через подвеску к первому ярусу (phy108)",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "mlr",
+   "shape": "box",
+   "size": [
+    0.025,
+    0.056,
+    0.025
+   ],
+   "pos": [
+    -0.075,
+    0.049,
+    0.033
+   ],
+   "mass": 0.095,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": "motorRearLeft",
+   "source": "ontology",
+   "note": "JGA25-370B; онтология: через подвеску к первому ярусу (phy108)",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "mrf",
+   "shape": "box",
+   "size": [
+    0.025,
+    0.056,
+    0.025
+   ],
+   "pos": [
+    0.075,
+    -0.049,
+    0.033
+   ],
+   "mass": 0.095,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": "motorFrontRight",
+   "source": "ontology",
+   "note": "JGA25-370B; онтология: через подвеску к первому ярусу (phy108)",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "mrr",
+   "shape": "box",
+   "size": [
+    0.025,
+    0.056,
+    0.025
+   ],
+   "pos": [
+    -0.075,
+    -0.049,
+    0.033
+   ],
+   "mass": 0.095,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": "motorRearRight",
+   "source": "ontology",
+   "note": "JGA25-370B; онтология: через подвеску к первому ярусу (phy108)",
+   "tier": 0,
+   "collide": false
+  },
+  {
+   "name": "reservoir",
+   "shape": "box",
+   "size": [
+    0.08,
+    0.06,
+    0.05
+   ],
+   "pos": [
+    0.035,
+    0.047,
+    0.1315
+   ],
+   "mass": 0.06,
+   "rgba": [
+    0.85,
+    0.75,
+    0.3,
+    0.55
+   ],
+   "onto": "collectionBin",
+   "source": "ontology",
+   "note": "phy202: полезные размеры 8 × 6 × 5 см; за камерами сбоку от руки (E-12)",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "pi",
+   "shape": "box",
+   "size": [
+    0.085,
+    0.056,
+    0.02
+   ],
+   "pos": [
+    -0.0525,
+    0.036,
+    0.1165
+   ],
+   "mass": 0.045,
+   "rgba": [
+    0.1,
+    0.45,
+    0.25,
+    1.0
+   ],
+   "onto": "onboardComputer",
+   "source": "ontology",
+   "note": "Raspberry Pi 3 B+; онтология: второй ярус (phy165)",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "pca9685",
+   "shape": "box",
+   "size": [
+    0.062,
+    0.025,
+    0.012
+   ],
+   "pos": [
+    0.031,
+    -0.0495,
+    0.1125
+   ],
+   "mass": 0.015,
+   "rgba": [
+    0.1,
+    0.45,
+    0.25,
+    1.0
+   ],
+   "onto": "servoController",
+   "source": "ontology",
+   "note": "онтология: крепление к ярусу стойками (phy053)",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "mpu6050",
+   "shape": "box",
+   "size": [
+    0.021,
+    0.016,
+    0.003
+   ],
+   "pos": [
+    0.03,
+    -0.014,
+    0.108
+   ],
+   "mass": 0.005,
+   "rgba": [
+    0.55,
+    0.2,
+    0.6,
+    1.0
+   ],
+   "onto": "motionSensor6Axis",
+   "source": "assumed",
+   "note": "",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "rx_8bitdo",
+   "shape": "box",
+   "size": [
+    0.025,
+    0.015,
+    0.008
+   ],
+   "pos": [
+    -0.075,
+    -0.05,
+    0.1105
+   ],
+   "mass": 0.01,
+   "rgba": [
+    0.45,
+    0.45,
+    0.45,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "USB-приёмник пульта",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "cam_far_body",
+   "shape": "box",
+   "size": [
+    0.03,
+    0.06,
+    0.025
+   ],
+   "pos": [
+    0.116,
+    0.05,
+    0.095
+   ],
+   "mass": 0.05,
+   "rgba": [
+    0.12,
+    0.12,
+    0.12,
+    1.0
+   ],
+   "onto": "farCamera",
+   "source": "ontology",
+   "note": "онтология: на передней части, по направлению движения (phy145, phy146)",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "cam_near_mast",
+   "shape": "box",
+   "size": [
+    0.006,
+    0.006,
+    0.07
+   ],
+   "pos": [
+    0.09,
+    -0.06,
+    0.1415
+   ],
+   "mass": 0.01,
+   "rgba": [
+    0.7,
+    0.72,
+    0.75,
+    1.0
+   ],
+   "onto": null,
+   "source": "assumed",
+   "note": "стойка ближней камеры",
+   "tier": 2,
+   "collide": false
+  },
+  {
+   "name": "cam_near_body",
+   "shape": "box",
+   "size": [
+    0.025,
+    0.024,
+    0.006
+   ],
+   "pos": [
+    0.092,
+    -0.06,
+    0.18
+   ],
+   "mass": 0.01,
+   "rgba": [
+    0.12,
+    0.12,
+    0.12,
+    1.0
+   ],
+   "onto": "nearCamera",
+   "source": "ontology",
+   "note": "онтология: у передней кромки, наклон 45° вниз (phy151)",
+   "tier": 2,
+   "collide": false
+  }
+ ],
+ "wheels": [
+  {
+   "name": "wheel_lf",
+   "motor": "mlf",
+   "pos": [
+    0.075,
+    0.1,
+    0.033
+   ],
+   "sigma": 1.0,
+   "onto": "motorFrontLeft",
+   "joint": "wheel_lf",
+   "mass": 0.025
+  },
+  {
+   "name": "wheel_lr",
+   "motor": "mlr",
+   "pos": [
+    -0.075,
+    0.1,
+    0.033
+   ],
+   "sigma": 1.0,
+   "onto": "motorRearLeft",
+   "joint": "wheel_lr",
+   "mass": 0.025
+  },
+  {
+   "name": "wheel_rf",
+   "motor": "mrf",
+   "pos": [
+    0.075,
+    -0.1,
+    0.033
+   ],
+   "sigma": -1.0,
+   "onto": "motorFrontRight",
+   "joint": "wheel_rf",
+   "mass": 0.025
+  },
+  {
+   "name": "wheel_rr",
+   "motor": "mrr",
+   "pos": [
+    -0.075,
+    -0.1,
+    0.033
+   ],
+   "sigma": -1.0,
+   "onto": "motorRearRight",
+   "joint": "wheel_rr",
+   "mass": 0.025
+  }
+ ],
+ "arm": {
+  "base": {
+   "pos": [
+    0.09,
+    0.0,
+    0.1065
+   ],
+   "joint": "base_yaw",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "range": [
+    -2.356194490192345,
+    2.356194490192345
+   ],
+   "servo": "SG90 360",
+   "stall_nm": 0.15,
+   "range_note": "ограничено диапазоном потенциометра обратной связи ±135° (допущение)"
+  },
+  "shoulder_h": 0.026,
+  "link1": {
+   "len": 0.1,
+   "joint": "lower_joint",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "range": [
+    -1.5707963267948966,
+    1.5707963267948966
+   ],
+   "servo": "MG90S",
+   "stall_nm": 0.18,
+   "servo_mass": 0.013,
+   "link_mass": 0.012
+  },
+  "link2": {
+   "len": 0.09,
+   "joint": "middle_joint",
+   "axis": [
+    0,
+    1,
+    0
+   ],
+   "range": [
+    0.0,
+    3.141592653589793
+   ],
+   "servo": "MG90S",
+   "stall_nm": 0.18,
+   "servo_mass": 0.013,
+   "link_mass": 0.012
+  },
+  "gripper": {
+   "jaw_len": 0.04,
+   "open_max": 0.05,
+   "servo": "MG90S",
+   "stall_nm": 0.15,
+   "lever_m": 0.015,
+   "palm_mass": 0.01,
+   "servo_mass": 0.013,
+   "jaw_mass": 0.004
+  },
+  "mapping": {
+   "base": "скорость, °/с = (θ1 − стоп) · max_deg_s / 90; стоп = servo360.stop_deg",
+   "lower": "угол сустава, рад = (θ2 − 90°) · π/180; θ2 = 90° — звено вертикально",
+   "middle": "угол сустава, рад = (180° − θ3) · π/180",
+   "gripper": "раскрытие, м = θ4 / 180 · 0,05"
+  },
+  "poses": {
+   "home": {
+    "desc": "Манипулятор сложен над платформой; захват закрыт",
+    "angles": [
+     115,
+     60,
+     20,
+     0
+    ]
+   },
+   "grasp": {
+    "desc": "Захват раскрыт, находится у целевого объекта в зоне досягаемости",
+    "angles": [
+     115,
+     100,
+     70,
+     180
+    ]
+   },
+   "carry": {
+    "desc": "Захват удерживает целевой объект над платформой",
+    "angles": [
+     115,
+     45,
+     45,
+     60
+    ]
+   },
+   "place": {
+    "desc": "Захват находится над отверстием резервуара на борту",
+    "angles": [
+     115,
+     50,
+     40,
+     60
+    ]
+   }
+  }
+ },
+ "cameras": [
+  {
+   "name": "cam_near",
+   "onto": "nearCamera",
+   "pos": [
+    0.092,
+    -0.06,
+    0.18
+   ],
+   "pitch_deg": -45.0,
+   "fovy_deg": 45.0,
+   "source": "наклон — phy151; положение и поле зрения — допущения"
+  },
+  {
+   "name": "cam_far",
+   "onto": "farCamera",
+   "pos": [
+    0.131,
+    0.05,
+    0.095
+   ],
+   "pitch_deg": 0.0,
+   "fovy_deg": 40.0,
+   "source": "положение и поле зрения — допущения"
+  }
+ ],
+ "sonars": [
+  {
+   "name": "sonar_c",
+   "pos": [
+    0.108,
+    0.0,
+    0.075
+   ],
+   "yaw_deg": 0.0,
+   "onto": "ultrasonicCenter"
+  },
+  {
+   "name": "sonar_l",
+   "pos": [
+    0.095,
+    0.06,
+    0.075
+   ],
+   "yaw_deg": 40.0,
+   "onto": "ultrasonicLeft"
+  },
+  {
+   "name": "sonar_r",
+   "pos": [
+    0.095,
+    -0.06,
+    0.075
+   ],
+   "yaw_deg": -40.0,
+   "onto": "ultrasonicRight"
+  }
+ ],
+ "sonars_installed": false
+}

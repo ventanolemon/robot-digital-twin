@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Цифровой двойник робота — симулятор</title>
+<style>
+  :root { --bg:#e9edf1; --panel:#ffffff; --ink:#1c2430; --muted:#5f6b78; --line:#d3dae2; --accent:#2563eb; --bad:#c62828; --good:#2e7d32; --l:0px; --r:0px; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--ink); font:13px/1.45 "Segoe UI", system-ui, sans-serif; }
+  #view { position:fixed; top:0; bottom:0; left:var(--l); right:var(--r); width:calc(100% - var(--l) - var(--r)); height:100%; display:block; }
+  #top { position:fixed; top:10px; left:calc(var(--l) + 10px); right:calc(var(--r) + 10px); display:flex; gap:8px; align-items:flex-start; pointer-events:none; z-index:6; }
+  #top > * { pointer-events:auto; }
+  #t-left, #t-right { white-space:nowrap; background:rgba(255,255,255,.94); }
+  #steps { flex:1; display:flex; gap:4px; justify-content:center; flex-wrap:wrap; pointer-events:none; }
+  #steps span { background:rgba(255,255,255,.9); border:1px solid var(--line); border-radius:999px; padding:3px 9px; font-size:12px; color:var(--muted); }
+  #steps span.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  #steps span.done { color:var(--good); border-color:#b7d7ba; }
+  #step1 { display:none; flex:1; text-align:center; background:rgba(255,255,255,.9); border:1px solid var(--line); border-radius:999px; padding:5px 10px; font-size:12px; pointer-events:none; }
+  body.narrow #steps { display:none; }
+  body.narrow #step1 { display:block; }
+  .panel { position:fixed; top:12px; bottom:12px; width:min(292px, calc(100% - 24px)); overflow-y:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px 14px; box-shadow:0 6px 20px rgba(20,30,45,.12); display:none; z-index:5; }
+  .panel.open { display:block; }
+  body.narrow .panel { top:52px; }
+  #left { left:12px; }
+  #right { right:12px; }
+  .close { position:absolute; top:8px; right:8px; padding:2px 8px; font-size:12px; line-height:1.3; }
+  h1 { font-size:15px; margin:0 0 2px; padding-right:30px; }
+  .sub { color:var(--muted); font-size:12px; margin:0 0 4px; }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:14px 0 6px; font-weight:600; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  button, select { font:inherit; color:inherit; background:#f4f6f9; border:1px solid var(--line); border-radius:7px; padding:6px 10px; cursor:pointer; }
+  button:hover { background:#e8edf4; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.primary:hover { background:#1d4fd8; }
+  button.on { background:#dbe7ff; border-color:#9db8f5; }
+  button.danger { color:var(--bad); }
+  select { flex:1; min-width:0; padding:5px 6px; }
+  label.field { display:block; margin-bottom:8px; }
+  label.field span { display:flex; justify-content:space-between; color:var(--muted); }
+  label.field b { color:var(--ink); font-weight:600; }
+  input[type=range] { width:100%; margin:2px 0 0; }
+  .pad { display:grid; grid-template-columns:repeat(3, 46px); grid-template-rows:repeat(2, 36px); gap:5px; }
+  .pad button { padding:0; font-size:16px; user-select:none; touch-action:none; }
+  table.tel { width:100%; border-collapse:collapse; }
+  table.tel td { padding:2px 0; vertical-align:top; }
+  table.tel td:first-child { color:var(--muted); width:46%; }
+  .srow { display:flex; justify-content:space-between; }
+  .bar { height:6px; background:#e6eaf0; border-radius:3px; overflow:hidden; margin:2px 0 5px; }
+  .bar i { display:block; height:100%; width:0; background:var(--accent); }
+  .bad { color:var(--bad); font-weight:600; }
+  .good { color:var(--good); font-weight:600; }
+  #hint { position:fixed; bottom:10px; left:calc(var(--l) + 10px); right:calc(var(--r) + 10px); text-align:center; color:#46515e; font-size:12px; pointer-events:none; text-shadow:0 0 6px #fff, 0 0 6px #fff, 0 0 6px #fff; }
+  body.narrow #hint { display:none; }
+  #result { margin-top:10px; padding:8px 10px; border-radius:8px; background:#f4f6f9; border:1px solid var(--line); display:none; }
+  .note { color:var(--muted); font-size:12px; margin:6px 0 0; }
+  #fatal { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:40px; text-align:center; font-size:15px; background:var(--bg); z-index:9; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="top">
+  <button id="t-left">☰ Управление</button>
+  <div id="steps"></div>
+  <div id="step1"></div>
+  <button id="t-right">Телеметрия</button>
+</div>
+<div id="hint">Мышь: левая кнопка — вращение, колесо — масштаб, правая кнопка или Shift — сдвиг. Клавиши: W A S D — езда, Q E — поворот основания, пробел — стоп.</div>
+
+<div class="panel" id="left">
+  <button class="close" data-close="left" title="Свернуть панель">✕</button>
+  <h1>Цифровой двойник робота</h1>
+  <p class="sub">MuJoCo и электрическая модель, расчёт на этом компьютере</p>
+
+  <h2>Режим</h2>
+  <div class="row">
+    <button class="primary" id="b-scenario">Запуск сбора</button>
+    <button id="b-manual">Ручной режим</button>
+    <button id="b-reset">Сброс</button>
+  </div>
+
+  <h2>Параметры сценария</h2>
+  <div class="row">
+    <select id="p-variant"><option value="v6">v6 — как собрано</option><option value="ont">ont — целевой</option></select>
+    <select id="p-stop"><option value="0.10">стоп 10 см</option><option value="0.07">стоп 7 см</option></select>
+  </div>
+  <div class="row">
+    <select id="p-length"><option value="0.05">цель 5 см</option><option value="0.07">цель 7 см</option></select>
+    <select id="p-axis"><option value="x">цель вдоль</option><option value="y">цель поперёк</option></select>
+  </div>
+
+  <h2>Езда</h2>
+  <div class="row"><div class="pad">
+    <span></span><button data-key="w">▲</button><span></span>
+    <button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
+  </div></div>
+  <p class="note">Удерживайте кнопку или клавишу. В режиме сценария езда не действует.</p>
+
+  <h2>Манипулятор</h2>
+  <label class="field"><span>Поворот основания (115 — стоп) <b id="v-th1">115</b></span><input type="range" id="th1" min="85" max="145" step="1" value="115"></label>
+  <div class="row"><button data-base="140">↺ влево</button><button data-base="115">стоп</button><button data-base="90">↻ вправо</button></div>
+  <label class="field"><span>Нижний сустав θ2 <b id="v-th2">60</b></span><input type="range" id="th2" min="0" max="180" step="1" value="60"></label>
+  <label class="field"><span>Средний сустав θ3 <b id="v-th3">20</b></span><input type="range" id="th3" min="0" max="180" step="1" value="20"></label>
+  <label class="field"><span>Захват θ4 (0 — закрыт) <b id="v-th4">0</b></span><input type="range" id="th4" min="0" max="180" step="1" value="0"></label>
+  <div class="row"><button id="b-home">Домой</button><button id="b-open">Открыть захват</button><button id="b-close">Закрыть захват</button></div>
+
+  <h2>Камера</h2>
+  <div class="row" id="cams">
+    <button data-cam="iso" class="on">Общий</button><button data-cam="top">Сверху</button><button data-cam="side">Сбоку</button><button data-cam="grip">Захват</button><button data-cam="res">Резервуар</button><button data-cam="obj">Цель</button>
+  </div>
+
+  <h2>Скорость симуляции</h2>
+  <label class="field"><span>Множитель <b id="v-speed">1,00×</b></span><input type="range" id="speed" min="0.25" max="1.5" step="0.05" value="1"></label>
+
+  <h2>Сервер</h2>
+  <div class="row"><button class="danger" id="b-stop">Остановить симулятор</button></div>
+</div>
+
+<div class="panel" id="right">
+  <button class="close" data-close="right" title="Свернуть панель">✕</button>
+  <h1>Телеметрия</h1>
+  <p class="sub" id="conn">связь: подключение…</p>
+  <table class="tel">
+    <tr><td>Время</td><td id="t-time">—</td></tr>
+    <tr><td>Скорость расчёта</td><td id="t-speed">—</td></tr>
+    <tr><td>Режим</td><td id="t-mode">—</td></tr>
+    <tr><td>Положение робота</td><td id="t-pose">—</td></tr>
+    <tr><td>Шина 5,1 В</td><td id="t-v5">—</td></tr>
+    <tr><td>Минимум 5,1 В</td><td id="t-v5min">—</td></tr>
+    <tr><td>Напряжение на Pi</td><td id="t-vpi">—</td></tr>
+    <tr><td>Ток батареи</td><td id="t-ibat">—</td></tr>
+    <tr><td>Сжатие захвата</td><td id="t-sq">—</td></tr>
+  </table>
+  <h2>Ток сервоприводов</h2>
+  <div id="servos"></div>
+  <h2>Цель</h2>
+  <table class="tel">
+    <tr><td>Положение</td><td id="t-obj">—</td></tr>
+    <tr><td>Наклон оси</td><td id="t-tilt">—</td></tr>
+    <tr><td>В резервуаре</td><td id="t-inside">—</td></tr>
+    <tr><td>Плашмя</td><td id="t-flat">—</td></tr>
+  </table>
+  <div id="result"></div>
+</div>
+<div id="fatal"></div>
+
+<script type="module">
+import * as THREE from '/vendor/three.module.js';
+
+const $ = (id) => document.getElementById(id);
+const f = (v, n) => Number(v).toFixed(n).replace('.', ',');
+const send = (cmd) => fetch('/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) })
+  .catch(() => { $('conn').textContent = 'команда не отправлена: нет связи'; });
+
+/* ---------- сцена ---------- */
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+} catch (err) {
+  const box = $('fatal');
+  box.style.display = 'flex';
+  box.textContent = 'Не удалось запустить WebGL в этом браузере: ' + err.message;
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9edf1);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.02, 40);
+const root = new THREE.Group();            // MuJoCo: x вперёд, y влево, z вверх → three.js: y вверх
+root.rotation.x = -Math.PI / 2;
+scene.add(root);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8d97a3, 1.15));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -1.2; sun.shadow.camera.right = 1.2;
+sun.shadow.camera.top = 1.2; sun.shadow.camera.bottom = -1.2;
+sun.shadow.camera.near = 0.5; sun.shadow.camera.far = 8;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+scene.add(sun.target);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial({ color: 0xd3d8de, roughness: 0.95 }));
+floor.receiveShadow = true;
+root.add(floor);
+const grid = new THREE.GridHelper(6, 60, 0x98a2ad, 0xb9c1ca);
+grid.rotation.x = Math.PI / 2;
+grid.position.z = 0.001;
+grid.material.transparent = true;
+grid.material.opacity = 0.6;
+root.add(grid);
+
+let bodyGroups = [];
+let resPos = [0.035, 0.047, 0.1315];
+function makeGeom(gm) {
+  const s = gm.size;
+  let geo = null;
+  if (gm.type === 6) geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]);
+  else if (gm.type === 5) { geo = new THREE.CylinderGeometry(s[0], s[0], 2 * s[1], 40); geo.rotateX(Math.PI / 2); }
+  else if (gm.type === 2) geo = new THREE.SphereGeometry(s[0], 24, 16);
+  else if (gm.type === 3) { geo = new THREE.CapsuleGeometry(s[0], 2 * s[1], 8, 24); geo.rotateX(Math.PI / 2); }
+  if (!geo) return null;
+  const color = new THREE.Color().setRGB(gm.rgba[0], gm.rgba[1], gm.rgba[2], THREE.SRGBColorSpace);
+  const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.65, metalness: 0.05, transparent: gm.rgba[3] < 0.99, opacity: gm.rgba[3] });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(gm.pos[0], gm.pos[1], gm.pos[2]);
+  mesh.quaternion.set(gm.quat[1], gm.quat[2], gm.quat[3], gm.quat[0]);     // MuJoCo: w, x, y, z
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+function buildScene(desc) {
+  bodyGroups.forEach((g) => {
+    root.remove(g);
+    g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+  });
+  if (desc.reservoir) resPos = desc.reservoir;
+  bodyGroups = desc.bodies.map((b) => {
+    const group = new THREE.Group();
+    b.geoms.forEach((gm) => { const mesh = makeGeom(gm); if (mesh) group.add(mesh); });
+    root.add(group);
+    return group;
+  });
+}
+
+/* ---------- связь ---------- */
+let sceneId = -1, builtScene = -1, snapPrev = null, snapCur = null, tCur = 0, interval = 0.033;
+async function loadModel() {
+  try {
+    const desc = await (await fetch('/model')).json();
+    if (desc.scene === sceneId) { buildScene(desc); builtScene = desc.scene; snapPrev = null; }
+  } catch (err) { /* следующий кадр попробует снова */ }
+}
+const es = new EventSource('/state');
+es.onopen = () => { $('conn').textContent = 'связь: есть'; };
+es.onerror = () => { $('conn').textContent = 'связь: нет (сервер остановлен или перезапускается)'; };
+es.onmessage = (ev) => {
+  const s = JSON.parse(ev.data);
+  if (s.scene !== sceneId) { sceneId = s.scene; loadModel(); }
+  const now = performance.now();
+  snapPrev = (snapCur && snapCur.scene === s.scene) ? snapCur : null;
+  if (snapPrev) interval = Math.min(0.1, Math.max(0.01, (now - tCur) / 1000));
+  tCur = now;
+  snapCur = s;
+  updateUI(s);
+};
+
+/* ---------- отрисовка ---------- */
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+const tgt = new THREE.Vector3();
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (snapCur && builtScene === snapCur.scene && snapCur.bodies.length === bodyGroups.length) {
+    const ok = snapPrev && snapPrev.bodies.length === bodyGroups.length;
+    const a = ok ? Math.max(0, Math.min(1.2, (now - tCur) / 1000 / interval)) : 1;
+    for (let i = 0; i < bodyGroups.length; i++) {
+      const c = snapCur.bodies[i], g = bodyGroups[i];
+      if (ok) {
+        const p = snapPrev.bodies[i];
+        g.position.set(p[0] + (c[0] - p[0]) * a, p[1] + (c[1] - p[1]) * a, p[2] + (c[2] - p[2]) * a);
+        qa.set(p[4], p[5], p[6], p[3]);
+        qb.set(c[4], c[5], c[6], c[3]);
+        g.quaternion.copy(qa).slerp(qb, Math.min(1, a));
+      } else {
+        g.position.set(c[0], c[1], c[2]);
+        g.quaternion.set(c[4], c[5], c[6], c[3]);
+      }
+    }
+  }
+  camTarget();
+  const ce = Math.cos(cam.el);
+  camera.position.set(tgt.x + cam.dist * ce * Math.cos(cam.az), tgt.y + cam.dist * Math.sin(cam.az), tgt.z + cam.dist * ce * Math.sin(cam.az));
+  camera.lookAt(tgt);
+  sun.target.position.copy(tgt);
+  sun.position.set(tgt.x + 1.2, tgt.y + 2.6, tgt.z + 1.0);
+  renderer.render(scene, camera);
+}
+function resize() {
+  const w = $('view').clientWidth, h = $('view').clientHeight;
+  if (w < 2 || h < 2) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  // на узком экране открытая панель закрывает часть сцены: сдвигаем центр вида в свободную часть окна
+  const shift = document.body.classList.contains('narrow') ? (ui.left ? -152 : (ui.right ? 152 : 0)) : 0;
+  if (shift) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+
+/* ---------- панели ---------- */
+const ui = { left: false, right: false, init: false, last: 'left' };
+function layout() {
+  const wide = window.innerWidth >= 1000;
+  if (!ui.init) { ui.left = wide; ui.right = wide; ui.init = true; }
+  if (!wide && ui.left && ui.right) { if (ui.last === 'left') ui.right = false; else ui.left = false; }
+  const l = (wide && ui.left) ? 316 : 0, r = (wide && ui.right) ? 316 : 0;
+  document.documentElement.style.setProperty('--l', l + 'px');
+  document.documentElement.style.setProperty('--r', r + 'px');
+  $('left').classList.toggle('open', ui.left);
+  $('right').classList.toggle('open', ui.right);
+  $('t-left').classList.toggle('on', ui.left);
+  $('t-right').classList.toggle('on', ui.right);
+  document.body.classList.toggle('narrow', !wide);
+  resize();
+}
+$('t-left').onclick = () => { ui.left = !ui.left; if (ui.left) { ui.right = false; ui.last = 'left'; } layout(); };
+$('t-right').onclick = () => { ui.right = !ui.right; if (ui.right) { ui.left = false; ui.last = 'right'; } layout(); };
+document.querySelectorAll('.close').forEach((b) => b.addEventListener('click', () => { ui[b.dataset.close] = false; layout(); }));
+window.addEventListener('resize', layout);
+
+/* ---------- камера ---------- */
+const PRESETS = {
+  iso: { follow: 'chassis', off: [0.06, 0.0, 0.10], az: 0.75, el: 0.42, dist: 0.95 },
+  top: { follow: 'chassis', off: [0.10, 0.0, 0.05], az: Math.PI, el: 1.5, dist: 1.0 },
+  side: { follow: 'chassis', off: [0.08, 0.0, 0.10], az: Math.PI / 2, el: 0.08, dist: 0.8 },
+  grip: { follow: 'tip', off: [0, 0, 0], az: 0.9, el: 0.35, dist: 0.4 },
+  res: { follow: 'res', off: [0, 0, 0], az: 0.5, el: 1.0, dist: 0.45 },
+  obj: { follow: 'obj', off: [0, 0, 0], az: 0.9, el: 0.5, dist: 0.4 }
+};
+const cam = Object.assign({ pan: [0, 0, 0] }, PRESETS.iso);
+function camTarget() {
+  const s = snapCur;
+  if (!s || !s.bodies.length) return tgt.set(0, 0.1, 0);
+  const b = s.bodies[0], t = s.tel;                       // bodies[0] — шасси
+  const c = Math.cos(t.psi * Math.PI / 180), sn = Math.sin(t.psi * Math.PI / 180);
+  let x, y, z;
+  if (cam.follow === 'tip') { x = t.tip[0]; y = t.tip[1]; z = t.tip[2]; }
+  else if (cam.follow === 'obj') { x = t.obj[0]; y = t.obj[1]; z = t.obj[2]; }
+  else if (cam.follow === 'res') { x = b[0] + c * resPos[0] - sn * resPos[1]; y = b[1] + sn * resPos[0] + c * resPos[1]; z = b[2] + resPos[2]; }
+  else { x = b[0] + c * cam.off[0] - sn * cam.off[1]; y = b[1] + sn * cam.off[0] + c * cam.off[1]; z = b[2] + cam.off[2]; }
+  return tgt.set(x + cam.pan[0], z + cam.pan[2], -(y + cam.pan[1]));
+}
+document.querySelectorAll('#cams button').forEach((b) => b.addEventListener('click', () => {
+  Object.assign(cam, PRESETS[b.dataset.cam], { pan: [0, 0, 0] });
+  document.querySelectorAll('#cams button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+let drag = null;
+const view = $('view');
+view.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; view.setPointerCapture(e.pointerId); });
+view.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) {
+    const k = cam.dist * 0.0015;
+    const dX = -(Math.sin(cam.az) * dx + Math.cos(cam.az) * dy) * k;
+    const dZ = (Math.cos(cam.az) * dx - Math.sin(cam.az) * dy) * k;
+    cam.pan[0] += dX; cam.pan[1] -= dZ;
+  } else {
+    cam.az -= dx * 0.006;
+    cam.el = Math.max(-0.05, Math.min(1.55, cam.el + dy * 0.006));
+  }
+});
+view.addEventListener('pointerup', () => { drag = null; });
+view.addEventListener('pointercancel', () => { drag = null; });
+view.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(0.12, Math.min(6, cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
+view.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/* ---------- интерфейс ---------- */
+const STEP_NAMES = { drive: 'подъезд', pre: 'предзахват', grasp: 'захват', close: 'сжатие', lift: 'подъём', rotate: 'поворот', place: 'размещение', release: 'отпускание', retreat: 'возврат', done: 'готово' };
+const STEP_ORDER = Object.keys(STEP_NAMES);
+const stepsEl = $('steps');
+STEP_ORDER.forEach((k) => { const el = document.createElement('span'); el.textContent = STEP_NAMES[k]; stepsEl.appendChild(el); });
+const SERVO_NAMES = ['Поворот', 'Нижний', 'Средний', 'Захват'];
+SERVO_NAMES.forEach((name, i) => {
+  const row = document.createElement('div');
+  row.innerHTML = '<div class="srow"><span>' + name + '</span><b id="sv' + i + '">—</b></div><div class="bar"><i id="sb' + i + '"></i></div>';
+  $('servos').appendChild(row);
+});
+function setText(id, text, cls) {
+  const el = $(id);
+  if (el.textContent !== text) el.textContent = text;
+  if (cls !== undefined) el.className = cls;
+}
+function updateUI(s) {
+  const t = s.tel;
+  setText('t-time', f(s.t, 2) + ' с');
+  setText('t-speed', f(s.speed, 2) + '×' + (s.speed < s.speed_set - 0.05 ? ' (задано ' + f(s.speed_set, 2) + '×)' : ''));
+  setText('t-mode', s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : 'ручной');
+  setText('t-pose', 'x ' + f(t.x, 2) + ' м, y ' + f(t.y, 2) + ' м, курс ' + f(t.psi, 0) + '°');
+  setText('t-v5', f(t.v5, 2) + ' В', t.v5 < 4.7 ? 'bad' : '');
+  setText('t-v5min', f(t.v5_min, 2) + ' В', t.v5_min < 4.7 ? 'bad' : '');
+  setText('t-vpi', f(t.v_pi, 2) + ' В' + (t.pi_off ? ' — связь прервана' : ''), (t.brownout || t.v_pi < 4.5) ? 'bad' : '');
+  setText('t-ibat', f(t.i_bat, 2) + ' А');
+  setText('t-sq', f(t.squeeze, 1) + ' Н' + (t.max_squeeze !== null ? ' (макс. ' + f(t.max_squeeze, 1) + ')' : ''));
+  t.i_servo.forEach((v, i) => {
+    setText('sv' + i, f(v, 2) + ' А', v > 0.6 ? 'bad' : '');
+    $('sb' + i).style.width = Math.min(100, v / 0.7 * 100) + '%';
+  });
+  setText('t-obj', 'x ' + f(t.obj[0], 2) + ', y ' + f(t.obj[1], 2) + ', z ' + f(t.obj[2], 2) + ' м');
+  setText('t-tilt', f(t.obj_tilt, 0) + '°');
+  setText('t-inside', t.inside === null ? '—' : (t.inside ? 'да' : 'нет'), t.inside === null ? '' : (t.inside ? 'good' : 'bad'));
+  setText('t-flat', t.flat === null ? '—' : (t.flat ? 'да' : 'нет'), t.flat === null ? '' : (t.flat ? 'good' : 'bad'));
+  const idx = s.mode === 'scenario' ? STEP_ORDER.indexOf(s.step) : -1;
+  stepsEl.querySelectorAll('span').forEach((el, i) => { el.className = i === idx ? 'on' : (i < idx ? 'done' : ''); });
+  setText('step1', idx < 0 ? 'Ручной режим' : 'Сценарий: ' + STEP_NAMES[s.step] + ' · ' + (idx + 1) + '/' + STEP_ORDER.length);
+  const r = s.result, box = $('result');
+  if (r) {
+    box.style.display = 'block';
+    box.innerHTML = '<b>Итог сценария</b><br>Цель в резервуаре: ' + (r.inside_reservoir ? 'да' : 'нет') +
+      '<br>Плашмя: ' + (r.placed_flat ? 'да' : 'нет') + ', наклон ' + f(r.object_tilt_deg, 0) + '°' +
+      '<br>5 В мин.: ' + f(r.min_5v, 2) + ' В<br>Pi отключался: ' + (r.pi_brownout_ever ? 'да' : 'нет') +
+      '<br>Сжатие макс.: ' + f(r.max_squeeze_n, 1) + ' Н';
+  } else {
+    box.style.display = 'none';
+  }
+  ['th1', 'th2', 'th3', 'th4'].forEach((id, i) => {
+    const el = $(id);
+    if (document.activeElement !== el) el.value = Math.round(s.manual.th[i]);
+    setText('v-' + id, String(Math.round(s.manual.th[i])));
+  });
+  if (document.activeElement !== $('speed')) $('speed').value = s.speed_set;
+  setText('v-speed', f(s.speed_set, 2) + '×');
+}
+
+/* ---------- команды ---------- */
+function params() {
+  return { variant: $('p-variant').value, stop: parseFloat($('p-stop').value), length: parseFloat($('p-length').value), axis: $('p-axis').value };
+}
+$('b-scenario').onclick = () => send(Object.assign({ cmd: 'scenario' }, params()));
+$('b-reset').onclick = () => send(Object.assign({ cmd: 'reset' }, params()));
+$('b-manual').onclick = () => send({ cmd: 'manual' });
+$('b-stop').onclick = () => { if (window.confirm('Остановить симулятор? Страница перестанет обновляться.')) send({ cmd: 'shutdown' }); };
+
+const keys = new Set();
+function drive() {
+  const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
+  const turn = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
+  send({ cmd: 'drive', vl: 60 * fwd + 40 * turn, vr: 60 * fwd - 40 * turn });
+}
+document.querySelectorAll('.pad button').forEach((b) => {
+  const k = b.dataset.key;
+  const up = () => { if (keys.delete(k)) { b.classList.remove('on'); drive(); } };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); keys.add(k); b.classList.add('on'); drive(); });
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointerleave', up);
+  b.addEventListener('pointercancel', up);
+});
+
+const cur = () => ['th1', 'th2', 'th3', 'th4'].map((id) => parseFloat($(id).value));
+function setArm(th) {
+  ['th1', 'th2', 'th3', 'th4'].forEach((id, i) => { $(id).value = th[i]; });
+  send({ cmd: 'arm', angles: th });
+}
+['th1', 'th2', 'th3', 'th4'].forEach((id) => $(id).addEventListener('input', () => send({ cmd: 'arm', angles: cur() })));
+$('b-home').onclick = () => setArm([115, 60, 20, 0]);
+$('b-open').onclick = () => { const a = cur(); a[3] = 180; setArm(a); };
+$('b-close').onclick = () => { const a = cur(); a[3] = 0; setArm(a); };
+document.querySelectorAll('[data-base]').forEach((b) => {
+  const v = parseFloat(b.dataset.base);
+  const up = () => { if (v !== 115) { const a = cur(); a[0] = 115; setArm(a); } };
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); const a = cur(); a[0] = v; setArm(a); });
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointerleave', up);
+  b.addEventListener('pointercancel', up);
+});
+$('speed').addEventListener('input', () => send({ cmd: 'speed', value: parseFloat($('speed').value) }));
+
+const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' };
+window.addEventListener('keydown', (e) => {
+  if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+  const k = KEYMAP[e.code];
+  if (k) { if (!keys.has(k)) { keys.add(k); drive(); } e.preventDefault(); return; }
+  if (e.code === 'KeyQ' || e.code === 'KeyE') { const a = cur(); a[0] = e.code === 'KeyQ' ? 140 : 90; setArm(a); e.preventDefault(); }
+  else if (e.code === 'Space') { keys.clear(); drive(); const a = cur(); a[0] = 115; setArm(a); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => {
+  const k = KEYMAP[e.code];
+  if (k) { keys.delete(k); drive(); }
+  else if (e.code === 'KeyQ' || e.code === 'KeyE') { const a = cur(); a[0] = 115; setArm(a); }
+});
+window.addEventListener('blur', () => { if (keys.size) { keys.clear(); drive(); } });
+
+layout();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
