@@ -18,17 +18,19 @@ SERVO_ACT = ('servo_base', 'servo_lower', 'servo_middle', 'servo_gripper')
 
 
 class MuJoCoBridge:
-    def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=()):
+    def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False,
+                 geometry=None, grip_kp=400.0):
         import mujoco
         self.mujoco = mujoco
         self.model = model if model is not None else load_model()
-        self.geo = load_geometry()
+        self.geo = geometry if geometry is not None else load_geometry()
         self.variant = variant
         self.tw = Twin(self.model, variant, dt=dt)
         self.tw.external_mech = True
         self.contacts = contacts
         self.n_targets = len(targets)
-        self.m = mujoco.MjModel.from_xml_string(build_mjcf(self.geo, self.model, variant, sonars, contacts=contacts, targets=targets))
+        self.m = mujoco.MjModel.from_xml_string(build_mjcf(
+            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp))
         self.d = mujoco.MjData(self.m)
         self.m.opt.timestep = mj_dt
         self.mj_dt = mj_dt
@@ -58,6 +60,12 @@ class MuJoCoBridge:
         names = ('base_yaw', 'lower_joint', 'middle_joint', 'jaw_l', 'jaw_r')
         self.dof = {n: int(m.jnt_dofadr[jid(n)]) for n in names}
         self.qpos = {n: int(m.jnt_qposadr[jid(n)]) for n in names}
+        self.suspension = {}
+        for w in self.geo['wheels']:
+            tag = w['motor'][1:]
+            self.suspension[tag] = (int(m.joint('swing_' + tag).qposadr[0]),
+                                    int(m.joint('shock_' + tag).qposadr[0]),
+                                    m.body(w['name']).pos.copy())
         self.act = {n: aid(n) for n in SERVO_ACT}
         self.tendon = mujoco.mj_name2id(m, obj.mjOBJ_TENDON, 'grip')
         self.sens = {n: int(m.sensor_adr[sid(n)]) for n in ('gyro', 'accel', 'tip')}
@@ -66,6 +74,23 @@ class MuJoCoBridge:
         self.stall = [a['base']['stall_nm'], a['link1']['stall_nm'], a['link2']['stall_nm'],
                       a['gripper']['stall_nm'] / a['gripper'].get('lever_m', 0.015)]
         self.targets = [mujoco.mj_name2id(m, obj.mjOBJ_BODY, 'target_%d' % i) for i in range(self.n_targets)]
+
+    def jaw_gap(self):
+        """Actual distance between the distal inner edges, independent of servo scaling."""
+        g = self.geo['arm']['gripper']
+        return max(0.0, sum(g['pivot_y'] * (1-math.cos(a)) + g['jaw_len'] * math.sin(a)
+                            for a in (self.d.qpos[self.qpos[n]] for n in ('jaw_l', 'jaw_r'))))
+
+    def suspension_state(self):
+        """Перемещения относительно позы CAD. Плюс означает сжатие."""
+        state = {}
+        for tag, (i, j, offset) in self.suspension.items():
+            angle = float(self.d.qpos[i])
+            dz = abs(offset[1]) * math.sin(angle) + offset[2] * (math.cos(angle) - 1)
+            state[tag] = dict(angle_deg=round(math.degrees(angle), 3),
+                              travel_mm=round(float(dz) * 1000, 3),
+                              compression_mm=round(-float(self.d.qpos[j]) * 1000, 3))
+        return state
 
     def body_pos(self, name):
         """Положение тела (например, целевого объекта) в мировых координатах."""
@@ -108,7 +133,9 @@ class MuJoCoBridge:
             d.qfrc_applied[w['dof']] = w['sigma'] * ke * tw.motors[w['motor']].i * gear
         target = [(s.pulse_ms - 0.5) / 2.0 * 180.0 for s in tw.servos]
         j = angles_to_joints(self.geo, target, tw.P('servo360.max_deg_s'))
-        d.ctrl[self.act['servo_base']] = math.radians(j['yaw_rate'])
+        # У серво 360° есть мёртвая зона вокруг «стопа» (≈ ±1,5°): без неё квантование ШИМ даёт ползучесть.
+        yaw = 0.0 if abs(target[0] - self.geo['shared']['stop_deg']) < 1.5 else j['yaw_rate']
+        d.ctrl[self.act['servo_base']] = math.radians(yaw)
         # целевые углы сервоприводов движутся к команде со скоростью не выше паспортной (600 °/с)
         slew = math.radians(tw.P('servo.slew_deg_s'))
         dt = self.mj_dt
@@ -169,7 +196,10 @@ class MuJoCoBridge:
         put('mj_yaw_joint', math.degrees(d.qpos[self.qpos['base_yaw']]))
         put('mj_q1', math.degrees(d.qpos[self.qpos['lower_joint']]))
         put('mj_q2', math.degrees(d.qpos[self.qpos['middle_joint']]))
-        put('mj_opening', float(d.ten_length[self.tendon]))
+        put('mj_opening', self.jaw_gap())
+        for tag, fields in self.suspension_state().items():
+            for name, value in fields.items():
+                put('mj_' + tag + '_' + name, value)
         for w in self.wheels:
             put('mj_wheel_' + w['name'], float(d.qvel[w['dof']]))
 
@@ -179,9 +209,10 @@ class MuJoCoBridge:
         s['mujoco'] = {
             'x': round(float(d.qpos[0]), 4), 'y': round(float(d.qpos[1]), 4), 'yaw_deg': round(math.degrees(self.tw.psi), 2),
             'z': round(float(d.qpos[2]), 5), 'contacts': int(d.ncon),
+            'suspension': self.suspension_state(),
             'wheel_qvel': [round(float(d.qvel[w['dof']]), 3) for w in self.wheels],
             'arm_deg': [round(math.degrees(d.qpos[self.qpos[n]]), 2) for n in ('base_yaw', 'lower_joint', 'middle_joint')],
-            'opening_m': round(float(d.ten_length[self.tendon]), 4),
+            'opening_m': round(self.jaw_gap(), 4),
             'tip': [round(float(v), 4) for v in d.sensordata[self.sens['tip']:self.sens['tip'] + 3]],
         }
         if self.sonar_mm:

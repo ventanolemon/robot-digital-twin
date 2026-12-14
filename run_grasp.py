@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Захват цели с контактами в MuJoCo: четыре сочетания E-03 в двух вариантах и кадры.
+r"""Захват цели с контактами в MuJoCo: четыре сочетания E-03 в двух вариантах и кадры.
 
 Запуск: .venv\Scripts\python.exe run_grasp.py
 Результаты: out/grasp/results.json, out/grasp/frame_*.png, out/grasp/iso_*.png, out/grasp/top_*.png

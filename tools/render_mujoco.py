@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Экспорт MJCF, отчёт по геометрии и рендеры модели в MuJoCo.
+r"""Экспорт MJCF, отчёт по геометрии и рендеры модели в MuJoCo.
 
 Запуск:  .venv\Scripts\python.exe tools/render_mujoco.py
 Результаты: out/mjcf/robot_v6.xml, robot_ont.xml, view_*.png, cam_*.png, grasp_*.png
@@ -52,7 +52,8 @@ def fallback_plot(geo, path):
     for w in geo['wheels']:
         x, y, z = w['pos']
         r = geo['shared']['wheel_d'] / 2
-        ax[0].add_patch(plt.Rectangle((x - r, y - 0.013), 2 * r, 0.026, fc='0.2'))
+        width = geo['params']['wheel_w']['v']
+        ax[0].add_patch(plt.Rectangle((x - r, y - width/2), 2 * r, width, fc='0.2'))
         ax[1].add_patch(plt.Circle((x, z), r, fc='0.2'))
     ax[0].set_aspect('equal'); ax[0].set_title('вид сверху (x — вперёд, y — влево)'); ax[0].set_xlabel('x, м'); ax[0].set_ylabel('y, м')
     ax[1].set_aspect('equal'); ax[1].set_title('вид сбоку (x — вперёд, z — вверх)'); ax[1].set_xlabel('x, м'); ax[1].set_ylabel('z, м')
@@ -69,6 +70,19 @@ def main():
     for variant in ('v6', 'ont'):
         with open(os.path.join(OUT, 'robot_%s.xml' % variant), 'w', encoding='utf-8') as f:
             f.write(build_mjcf(geo, model, variant))
+    bump = build_mjcf(geo, model, 'v6', contacts=True, bump=True)
+    with open(os.path.join(OUT, 'robot_4wd_bump.xml'), 'w', encoding='utf-8') as f:
+        f.write(bump)
+    mb = mujoco.MjModel.from_xml_string(bump)
+    db = mujoco.MjData(mb)
+    mujoco.mj_resetDataKeyframe(mb, db, 0)
+    db.qpos[0], db.qpos[2] = 0.145, 0.006
+    mujoco.mj_step(mb, db, nstep=7500)
+    camera = mujoco.MjvCamera()
+    mujoco.mjv_defaultCamera(camera)
+    camera.lookat[:] = [0.24, 0, 0.055]
+    camera.azimuth, camera.elevation, camera.distance = 168, -7, 0.32
+    render(mb, db, camera, os.path.join(OUT, 'suspension.png'))
     m = mujoco.MjModel.from_xml_string(build_mjcf(geo, model, 'v6'))
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, 0)
@@ -76,6 +90,9 @@ def main():
     ok = True
     for cam in ('view_iso', 'view_side', 'view_top'):
         ok &= render(m, d, cam, os.path.join(OUT, cam + '.png'))
+    camera.lookat[:] = [0.105, 0, 0.145]
+    camera.azimuth, camera.elevation, camera.distance = 201, -10, 0.37
+    render(m, d, camera, os.path.join(OUT, 'front_unit.png'), h=900, w=1000)
     if not ok:
         fallback_plot(geo, os.path.join(OUT, 'fallback.png'))
     # проверка камер: модель с отметками на полу

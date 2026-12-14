@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Цифровой двойник робота — симулятор</title>
+<title>Цифровой двойник робота 4WD</title>
 <style>
   :root { --bg:#e9edf1; --panel:#ffffff; --ink:#1c2430; --muted:#5f6b78; --line:#d3dae2; --accent:#2563eb; --bad:#c62828; --good:#2e7d32; --l:0px; --r:0px; }
   * { box-sizing: border-box; }
@@ -54,6 +54,11 @@
   body.narrow #hint { display:none; }
   #result { margin-top:10px; padding:8px 10px; border-radius:8px; background:#f4f6f9; border:1px solid var(--line); display:none; }
   .note { color:var(--muted); font-size:12px; margin:6px 0 0; }
+  #block13 { white-space:pre-line; line-height:1.45; color:#92480a; overflow-wrap:anywhere; }
+  #msg13 { margin:6px 0; font-weight:600; }
+  #near13 { display:block; width:100%; border-radius:7px; margin:6px 0; }
+  #panel13 summary { cursor:pointer; color:var(--accent); margin:7px 0; }
+  button:disabled { opacity:.55; cursor:default; }
   #fatal { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:40px; text-align:center; font-size:15px; background:var(--bg); z-index:9; }
 </style>
 </head>
@@ -69,10 +74,25 @@
 
 <div class="panel" id="left">
   <button class="close" data-close="left" title="Свернуть панель">✕</button>
-  <h1>Цифровой двойник робота</h1>
+  <h1>Цифровой двойник робота 4WD</h1>
   <p class="sub">MuJoCo и электрическая модель, расчёт на этом компьютере</p>
 
-  <h2>Режим</h2>
+  <h2>Управление</h2>
+  <div class="row"><button id="b-13">Комплекс 13_3</button><button id="b-classic">Базовый 4WD</button></div>
+  <div id="cmd-error" class="bad"></div>
+  <div id="panel13" hidden>
+    <div class="sub">72 мм · 469 имп/об · MuJoCo</div>
+    <div class="row"><button class="primary" id="b-start13">Пуск</button><button class="danger" id="b-stop13">Стоп</button></div>
+    <div id="msg13" role="status"></div>
+    <div id="block13" class="note"></div>
+    <details open>
+      <summary>Зрение и телеметрия 13_3</summary>
+      <img id="near13" alt="Ближняя камера MuJoCo" width="240" style="height:auto">
+      <div class="note" id="video13"></div>
+      <div class="note" id="ticks13"></div>
+      <div class="note" id="diag13"></div>
+    </details>
+  </div>
   <div class="row">
     <button class="primary" id="b-scenario">Запуск сбора</button>
     <button id="b-manual">Ручной режим</button>
@@ -90,22 +110,35 @@
   </div>
 
   <h2>Езда</h2>
+  <div class="row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
   <div class="row"><div class="pad">
     <span></span><button data-key="w">▲</button><span></span>
     <button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
   </div></div>
   <p class="note">Удерживайте кнопку или клавишу. В режиме сценария езда не действует.</p>
 
+  <h2>Ход подвески 4WD</h2>
+  <table class="tel">
+    <tr><td>Колесо</td><td>Ступица / шток, мм</td></tr>
+    <tr><td>Переднее левое</td><td id="t-lf">—</td></tr>
+    <tr><td>Переднее правое</td><td id="t-rf">—</td></tr>
+    <tr><td>Заднее левое</td><td id="t-lr">—</td></tr>
+    <tr><td>Заднее правое</td><td id="t-rr">—</td></tr>
+  </table>
+  <p class="note">Отсчёт от сборочной позы. Плюс означает сжатие.</p>
+
   <h2>Манипулятор</h2>
   <label class="field"><span>Поворот основания (115 — стоп) <b id="v-th1">115</b></span><input type="range" id="th1" min="85" max="145" step="1" value="115"></label>
   <div class="row"><button data-base="140">↺ влево</button><button data-base="115">стоп</button><button data-base="90">↻ вправо</button></div>
-  <label class="field"><span>Нижний сустав θ2 <b id="v-th2">60</b></span><input type="range" id="th2" min="0" max="180" step="1" value="60"></label>
+  <label class="field"><span>Нижний сустав θ2 <b id="v-th2">10</b></span><input type="range" id="th2" min="0" max="180" step="1" value="10"></label>
   <label class="field"><span>Средний сустав θ3 <b id="v-th3">20</b></span><input type="range" id="th3" min="0" max="180" step="1" value="20"></label>
-  <label class="field"><span>Захват θ4 (0 — закрыт) <b id="v-th4">0</b></span><input type="range" id="th4" min="0" max="180" step="1" value="0"></label>
+  <label class="field"><span>Захват θ4 <b id="v-th4">0</b></span><input type="range" id="th4" min="0" max="180" step="1" value="0"></label>
   <div class="row"><button id="b-home">Домой</button><button id="b-open">Открыть захват</button><button id="b-close">Закрыть захват</button></div>
 
   <h2>Камера</h2>
   <div class="row" id="cams">
+    <button data-cam="axle">Подвеска</button>
+    <button data-cam="cam_near">Pi · 45°</button><button data-cam="cam_far">Дальняя</button>
     <button data-cam="iso" class="on">Общий</button><button data-cam="top">Сверху</button><button data-cam="side">Сбоку</button><button data-cam="grip">Захват</button><button data-cam="res">Резервуар</button><button data-cam="obj">Цель</button>
   </div>
 
@@ -192,11 +225,14 @@ grid.material.opacity = 0.6;
 root.add(grid);
 
 let bodyGroups = [];
-let resPos = [0.035, 0.047, 0.1315];
-function makeGeom(gm) {
+const onboard = new Map();
+let resPos = [0.021, 0, 0.190];
+const springs = [];
+function makeGeom(gm, meshes) {
   const s = gm.size;
   let geo = null;
-  if (gm.type === 6) geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]);
+  if (gm.type === 7) geo = meshes[gm.mesh];
+  else if (gm.type === 6) geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]);
   else if (gm.type === 5) { geo = new THREE.CylinderGeometry(s[0], s[0], 2 * s[1], 40); geo.rotateX(Math.PI / 2); }
   else if (gm.type === 2) geo = new THREE.SphereGeometry(s[0], 24, 16);
   else if (gm.type === 3) { geo = new THREE.CapsuleGeometry(s[0], 2 * s[1], 8, 24); geo.rotateX(Math.PI / 2); }
@@ -204,6 +240,7 @@ function makeGeom(gm) {
   const color = new THREE.Color().setRGB(gm.rgba[0], gm.rgba[1], gm.rgba[2], THREE.SRGBColorSpace);
   const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.65, metalness: 0.05, transparent: gm.rgba[3] < 0.99, opacity: gm.rgba[3] });
   const mesh = new THREE.Mesh(geo, mat);
+  if (gm.spring) springs.push({ mesh, tag: gm.spring, center: gm.pos[2], length: 2 * s[2] });
   mesh.position.set(gm.pos[0], gm.pos[1], gm.pos[2]);
   mesh.quaternion.set(gm.quat[1], gm.quat[2], gm.quat[3], gm.quat[0]);     // MuJoCo: w, x, y, z
   mesh.castShadow = true;
@@ -211,33 +248,68 @@ function makeGeom(gm) {
   return mesh;
 }
 function buildScene(desc) {
+  springs.length = 0;
+  const disposed = new Set();
   bodyGroups.forEach((g) => {
     root.remove(g);
-    g.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+    g.traverse((o) => {
+      if (o.geometry && !disposed.has(o.geometry)) { disposed.add(o.geometry); o.geometry.dispose(); }
+      if (o.material) o.material.dispose();
+    });
   });
   if (desc.reservoir) resPos = desc.reservoir;
+  const meshes = desc.meshes.map(({ vertices, faces }) => {
+    const indexed = new THREE.BufferGeometry();
+    indexed.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    indexed.setIndex(faces);
+    const geo = indexed.toNonIndexed();
+    geo.computeVertexNormals();
+    return geo;
+  });
   bodyGroups = desc.bodies.map((b) => {
     const group = new THREE.Group();
-    b.geoms.forEach((gm) => { const mesh = makeGeom(gm); if (mesh) group.add(mesh); });
+    b.geoms.forEach((gm) => { const mesh = makeGeom(gm, meshes); if (mesh) group.add(mesh); });
     root.add(group);
     return group;
   });
+  onboard.clear();
+  for (const [name, spec] of Object.entries(desc.cameras)) {
+    const frame = new THREE.Object3D();
+    frame.position.fromArray(spec.pos);
+    const [w,x,y,z] = spec.quat;
+    frame.quaternion.set(x,y,z,w);
+    frame.userData.fovy = spec.fovy;
+    bodyGroups[0].add(frame);
+    onboard.set(name, frame);
+  }
 }
 
 /* ---------- связь ---------- */
 let sceneId = -1, builtScene = -1, snapPrev = null, snapCur = null, tCur = 0, interval = 0.033;
-async function loadModel() {
+async function loadModel(id) {
   try {
-    const desc = await (await fetch('/model')).json();
-    if (desc.scene === sceneId) { buildScene(desc); builtScene = desc.scene; snapPrev = null; }
-  } catch (err) { /* следующий кадр попробует снова */ }
+    const response = await fetch('/model');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const desc = await response.json();
+    if (id !== sceneId) return;
+    if (desc.scene !== id) throw new Error('сцена обновляется');
+    buildScene(desc);
+    builtScene = id;
+    snapPrev = null;
+    $('fatal').style.display = 'none';
+  } catch (err) {
+    if (id !== sceneId) return;
+    $('fatal').textContent = 'Не удалось загрузить модель. Повторяю попытку. ' + err.message;
+    $('fatal').style.display = 'flex';
+    setTimeout(() => { if (id === sceneId) loadModel(id); }, 1500);
+  }
 }
 const es = new EventSource('/state');
 es.onopen = () => { $('conn').textContent = 'связь: есть'; };
 es.onerror = () => { $('conn').textContent = 'связь: нет (сервер остановлен или перезапускается)'; };
 es.onmessage = (ev) => {
   const s = JSON.parse(ev.data);
-  if (s.scene !== sceneId) { sceneId = s.scene; loadModel(); }
+  if (s.scene !== sceneId) { sceneId = s.scene; loadModel(sceneId); }
   const now = performance.now();
   snapPrev = (snapCur && snapCur.scene === s.scene) ? snapCur : null;
   if (snapPrev) interval = Math.min(0.1, Math.max(0.01, (now - tCur) / 1000));
@@ -249,11 +321,17 @@ es.onmessage = (ev) => {
 /* ---------- отрисовка ---------- */
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 const tgt = new THREE.Vector3();
-function frame(now) {
-  requestAnimationFrame(frame);
+function renderFrame(now) {
   if (snapCur && builtScene === snapCur.scene && snapCur.bodies.length === bodyGroups.length) {
     const ok = snapPrev && snapPrev.bodies.length === bodyGroups.length;
     const a = ok ? Math.max(0, Math.min(1.2, (now - tCur) / 1000 / interval)) : 1;
+    for (const { mesh, tag, center, length } of springs) {
+      const current = snapCur.tel.suspension[tag].compression_mm;
+      const previous = ok ? snapPrev.tel.suspension[tag].compression_mm : current;
+      const delta = (previous + a * (current - previous)) / 1000;
+      mesh.scale.z = 1 - delta / length;
+      mesh.position.z = center - delta / 2;
+    }
     for (let i = 0; i < bodyGroups.length; i++) {
       const c = snapCur.bodies[i], g = bodyGroups[i];
       if (ok) {
@@ -269,12 +347,24 @@ function frame(now) {
     }
   }
   camTarget();
-  const ce = Math.cos(cam.el);
-  camera.position.set(tgt.x + cam.dist * ce * Math.cos(cam.az), tgt.y + cam.dist * Math.sin(cam.az), tgt.z + cam.dist * ce * Math.sin(cam.az));
-  camera.lookAt(tgt);
+  const cameraMount = onboard.get(cam.follow);
+  const fovy = cameraMount ? cameraMount.userData.fovy : 38;
+  if (camera.fov !== fovy) {
+    camera.fov = fovy;
+    camera.updateProjectionMatrix();
+  }
+  if (cameraMount) {
+    cameraMount.getWorldPosition(camera.position);
+    cameraMount.getWorldQuaternion(camera.quaternion);
+  } else {
+    const ce = Math.cos(cam.el);
+    camera.position.set(tgt.x + cam.dist * ce * Math.cos(cam.az), tgt.y + cam.dist * Math.sin(cam.az), tgt.z + cam.dist * ce * Math.sin(cam.az));
+    camera.lookAt(tgt);
+  }
   sun.target.position.copy(tgt);
   sun.position.set(tgt.x + 1.2, tgt.y + 2.6, tgt.z + 1.0);
   renderer.render(scene, camera);
+  requestAnimationFrame(renderFrame);
 }
 function resize() {
   const w = $('view').clientWidth, h = $('view').clientHeight;
@@ -310,6 +400,9 @@ window.addEventListener('resize', layout);
 
 /* ---------- камера ---------- */
 const PRESETS = {
+  cam_near: { follow: 'cam_near', off: [0.25, 0, 0.02] },
+  cam_far: { follow: 'cam_far', off: [0.65, 0, 0.05] },
+  axle: { follow: 'chassis', off: [0.105, 0, 0.052], az: 0, el: 0.06, dist: 0.39 },
   iso: { follow: 'chassis', off: [0.06, 0.0, 0.10], az: 0.75, el: 0.42, dist: 0.95 },
   top: { follow: 'chassis', off: [0.10, 0.0, 0.05], az: Math.PI, el: 1.5, dist: 1.0 },
   side: { follow: 'chassis', off: [0.08, 0.0, 0.10], az: Math.PI / 2, el: 0.08, dist: 0.8 },
@@ -338,7 +431,7 @@ let drag = null;
 const view = $('view');
 view.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; view.setPointerCapture(e.pointerId); });
 view.addEventListener('pointermove', (e) => {
-  if (!drag) return;
+  if (!drag || onboard.has(cam.follow)) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
   if (drag.pan) {
@@ -372,11 +465,40 @@ function setText(id, text, cls) {
   if (el.textContent !== text) el.textContent = text;
   if (cls !== undefined) el.className = cls;
 }
+let profile13 = null, cameraFrame = '';
 function updateUI(s) {
   const t = s.tel;
+  const p = profile13 = s.stack13;
+  $('panel13').hidden = !p;
+  $('b-13').classList.toggle('on', !!p);
+  $('b-classic').classList.toggle('on', !p);
+  $('b-scenario').hidden = !!p;
+  setText('cmd-error', s.command_error || '');
+  if (p) {
+    $('b-start13').disabled = !!(p.pending || p.error);
+    setText('msg13', p.error || p.message || p.state);
+    setText('block13', p.blockers.length ? 'Автопуск недоступен\n• ' + p.blockers.join('\n• ') : '');
+    const seen = p.observed.map(o => o.color + ' · ' + o.distance_cm + ' см');
+    setText('video13', 'Кадр ' + p.camera + ' · ' + (!p.near_ok ? 'ожидание камеры' : seen.join(', ') || 'целей нет'));
+    setText('ticks13', 'Импульсы ПЛ / ПП / ЗЛ / ЗП · ' + p.ticks.join(' / ') +
+      ' · ' + f(p.gyro, 1) + ' °/с' + (p.battery == null ? '' : ' · ' + f(p.battery, 2) + ' В'));
+    setText('diag13', p.warnings.join('. '));
+    const key = s.scene + '-' + p.camera;
+    if (p.camera && key !== cameraFrame) {
+      $('near13').src = '/near.jpg?frame=' + key;
+      cameraFrame = key;
+    }
+    $('near13').style.display = p.camera ? 'block' : 'none';
+  }
+  stepsEl.style.display = p ? 'none' : '';
+  $('step1').style.display = p ? 'block' : '';
   setText('t-time', f(s.t, 2) + ' с');
   setText('t-speed', f(s.speed, 2) + '×' + (s.speed < s.speed_set - 0.05 ? ' (задано ' + f(s.speed_set, 2) + '×)' : ''));
-  setText('t-mode', s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : 'ручной');
+  setText('t-mode', p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : 'ручной');
+  $('b-bump').classList.toggle('on', t.bump);
+  for (const [tag, q] of Object.entries(t.suspension)) {
+    setText('t-' + tag, f(q.travel_mm, 2) + ' / ' + f(q.compression_mm, 2));
+  }
   setText('t-pose', 'x ' + f(t.x, 2) + ' м, y ' + f(t.y, 2) + ' м, курс ' + f(t.psi, 0) + '°');
   setText('t-v5', f(t.v5, 2) + ' В', t.v5 < 4.7 ? 'bad' : '');
   setText('t-v5min', f(t.v5_min, 2) + ' В', t.v5_min < 4.7 ? 'bad' : '');
@@ -393,7 +515,7 @@ function updateUI(s) {
   setText('t-flat', t.flat === null ? '—' : (t.flat ? 'да' : 'нет'), t.flat === null ? '' : (t.flat ? 'good' : 'bad'));
   const idx = s.mode === 'scenario' ? STEP_ORDER.indexOf(s.step) : -1;
   stepsEl.querySelectorAll('span').forEach((el, i) => { el.className = i === idx ? 'on' : (i < idx ? 'done' : ''); });
-  setText('step1', idx < 0 ? 'Ручной режим' : 'Сценарий: ' + STEP_NAMES[s.step] + ' · ' + (idx + 1) + '/' + STEP_ORDER.length);
+  setText('step1', p ? '13_3 · ' + p.state : idx < 0 ? 'Ручной режим' : 'Сценарий: ' + STEP_NAMES[s.step] + ' · ' + (idx + 1) + '/' + STEP_ORDER.length);
   const r = s.result, box = $('result');
   if (r) {
     box.style.display = 'block';
@@ -406,8 +528,14 @@ function updateUI(s) {
   }
   ['th1', 'th2', 'th3', 'th4'].forEach((id, i) => {
     const el = $(id);
-    if (document.activeElement !== el) el.value = Math.round(s.manual.th[i]);
-    setText('v-' + id, String(Math.round(s.manual.th[i])));
+    el.disabled = !!p && s.mode === 'auto';
+    if (i > 0) {
+      const bounds = p ? p.limits[i] : [0, 180];
+      el.min = bounds[0]; el.max = bounds[1]; el.step = p ? 0.5 : 1;
+    }
+    const value = p ? s.manual.th[i] : Math.round(s.manual.th[i]);
+    if (document.activeElement !== el) el.value = value;
+    setText('v-' + id, String(value));
   });
   if (document.activeElement !== $('speed')) $('speed').value = s.speed_set;
   setText('v-speed', f(s.speed_set, 2) + '×');
@@ -417,8 +545,16 @@ function updateUI(s) {
 function params() {
   return { variant: $('p-variant').value, stop: parseFloat($('p-stop').value), length: parseFloat($('p-length').value), axis: $('p-axis').value };
 }
+$('b-13').onclick = () => { if (!profile13) send({cmd:'stack13', ...params()}); };
+$('b-classic').onclick = () => { if (profile13) send({cmd:'classic', ...params()}); };
+$('b-start13').onclick = () => { keys.clear(); send({cmd:'start'}); };
+$('b-stop13').onclick = () => { keys.clear(); send({cmd:'stop'}); };
 $('b-scenario').onclick = () => send(Object.assign({ cmd: 'scenario' }, params()));
 $('b-reset').onclick = () => send(Object.assign({ cmd: 'reset' }, params()));
+$('b-bump').onclick = () => {
+  send(Object.assign({ cmd: 'bump' }, params()));
+  document.querySelector('[data-cam="axle"]').click();
+};
 $('b-manual').onclick = () => send({ cmd: 'manual' });
 $('b-stop').onclick = () => { if (window.confirm('Остановить симулятор? Страница перестанет обновляться.')) send({ cmd: 'shutdown' }); };
 
@@ -443,9 +579,9 @@ function setArm(th) {
   send({ cmd: 'arm', angles: th });
 }
 ['th1', 'th2', 'th3', 'th4'].forEach((id) => $(id).addEventListener('input', () => send({ cmd: 'arm', angles: cur() })));
-$('b-home').onclick = () => setArm([115, 60, 20, 0]);
-$('b-open').onclick = () => { const a = cur(); a[3] = 180; setArm(a); };
-$('b-close').onclick = () => { const a = cur(); a[3] = 0; setArm(a); };
+$('b-home').onclick = () => setArm(profile13 ? profile13.home : [115, 10, 20, 0]);
+$('b-open').onclick = () => { const a = cur(); a[3] = profile13 ? profile13.grip[0] : 180; setArm(a); };
+$('b-close').onclick = () => { const a = cur(); a[3] = profile13 ? profile13.grip[1] : 0; setArm(a); };
 document.querySelectorAll('[data-base]').forEach((b) => {
   const v = parseFloat(b.dataset.base);
   const up = () => { if (v !== 115) { const a = cur(); a[0] = 115; setArm(a); } };
@@ -462,7 +598,7 @@ window.addEventListener('keydown', (e) => {
   const k = KEYMAP[e.code];
   if (k) { if (!keys.has(k)) { keys.add(k); drive(); } e.preventDefault(); return; }
   if (e.code === 'KeyQ' || e.code === 'KeyE') { const a = cur(); a[0] = e.code === 'KeyQ' ? 140 : 90; setArm(a); e.preventDefault(); }
-  else if (e.code === 'Space') { keys.clear(); drive(); const a = cur(); a[0] = 115; setArm(a); e.preventDefault(); }
+  else if (e.code === 'Space') { keys.clear(); if (profile13) send({cmd:'stop'}); else { drive(); const a = cur(); a[0] = 115; setArm(a); } e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code];
@@ -472,7 +608,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => { if (keys.size) { keys.clear(); drive(); } });
 
 layout();
-requestAnimationFrame(frame);
+requestAnimationFrame(renderFrame);
 </script>
 </body>
 </html>

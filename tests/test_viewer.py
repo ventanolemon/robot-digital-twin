@@ -2,6 +2,8 @@
 """Проверки интерактивного симулятора (run_viewer.py): поток симуляции, команды и HTTP-обмен."""
 import json
 import os
+import shutil
+import subprocess
 import sys
 import threading
 import unittest
@@ -27,6 +29,13 @@ class TestViewerSim(unittest.TestCase):
         import run_viewer
         self.run_viewer = run_viewer
         self.sim = run_viewer.Sim('v6')
+
+    @unittest.skipUnless(shutil.which('node'), 'для проверки цикла отрисовки нужен Node.js')
+    def test_viewer_frames(self):
+        data = dict(model=self.sim.describe(), snapshot=self.sim.snapshot)
+        p = subprocess.run(['node', os.path.join(ROOT, 'tests', 'viewer_frames.mjs')],
+                           input=json.dumps(data).encode(), capture_output=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr[-1200:].decode('utf-8', 'replace'))
 
     def test_manual_drive_moves_robot(self):
         sim = self.sim
@@ -58,6 +67,37 @@ class TestViewerSim(unittest.TestCase):
         self.assertEqual(sim.mode, 'manual')
         self.assertEqual(sim.manual['th'][0], 115.0)               # основание останавливается
         self.assertEqual(sim.manual['vl'], 0.0)
+
+    def test_bump_drive_and_meshes(self):
+        sim = self.sim
+        sim._apply({'cmd': 'bump'})
+        desc = sim.describe()
+        self.assertEqual(len(desc['meshes']), 22)
+        self.assertIn('bump', [b['name'] for b in desc['bodies']])
+        geoms = [g for b in desc['bodies'] for g in b['geoms'] if g['type'] == 7]
+        self.assertEqual(len(geoms), 64)
+        self.assertEqual({g['spring'] for g in geoms if g['spring']}, {'lf', 'lr', 'rf', 'rr'})
+        for mesh in desc['meshes']:
+            self.assertGreaterEqual(min(mesh['faces']), 0)
+            self.assertLess(max(mesh['faces']), len(mesh['vertices']) // 3)
+        sim._apply({'cmd': 'drive', 'vl': 60, 'vr': 60})
+        m, d = sim.br.m, sim.br.d
+        bump = m.geom('bump').id
+        touched = []
+        for i in range(500):
+            sim.step()
+            for pair in d.contact.geom:
+                if bump in pair:
+                    wheel = m.geom(int(sum(pair) - bump)).name
+                    if wheel not in touched:
+                        touched.append(wheel)
+        self.assertEqual(touched, ['wheel_lf_geom', 'wheel_lr_geom'])
+        self.assertGreater(d.qpos[0], 0.4)
+        self.assertFalse(any(d.warning.number))
+        sim._publish()
+        self.assertEqual(len(sim.snapshot['tel']['suspension']), 4)
+        sim._apply({'cmd': 'reset'})
+        self.assertFalse(sim.snapshot['tel']['bump'])
 
     def test_http_endpoints(self):
         rv = self.run_viewer

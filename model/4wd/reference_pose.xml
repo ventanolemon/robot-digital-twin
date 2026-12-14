@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="4WD suspension reference pose">
+  <compiler meshdir="meshes" />
+  <statistic center="0 0 0" extent="0.35" />
+  <visual>
+    <headlight ambient="0.40 0.40 0.40" diffuse="0.65 0.65 0.65" />
+  </visual>
+  <default>
+    <geom contype="0" conaffinity="0" />
+  </default>
+  <asset>
+    <mesh name="lower_plate" file="lower_plate.stl" scale="0.001 0.001 0.001" />
+    <mesh name="upper_plate" file="upper_plate.stl" scale="0.001 0.001 0.001" />
+    <mesh name="standoff_60" file="standoff_60.stl" scale="0.001 0.001 0.001" />
+    <mesh name="pivot_bracket" file="pivot_bracket.stl" scale="0.001 0.001 0.001" />
+    <mesh name="shock_bracket_end" file="shock_bracket_end.stl" scale="0.001 0.001 0.001" />
+    <mesh name="suspension_arm" file="suspension_arm.stl" scale="0.001 0.001 0.001" />
+    <mesh name="shock_body" file="shock_body.stl" scale="0.001 0.001 0.001" />
+    <mesh name="shock_rod" file="shock_rod.stl" scale="0.001 0.001 0.001" />
+    <mesh name="spring_visual" file="spring_visual.stl" scale="0.001 0.001 0.001" />
+    <mesh name="pivot_pin" file="pivot_pin.stl" scale="0.001 0.001 0.001" />
+    <mesh name="shock_pin" file="shock_pin.stl" scale="0.001 0.001 0.001" />
+  </asset>
+  <worldbody>
+    <light pos="0 -0.3 0.5" dir="0 0.4 -1" />
+    <camera name="assembly" pos="0.28 -0.37 0.21" fovy="31" mode="targetbody" target="chassis" />
+    <body name="chassis">
+      <geom name="lower_plate" type="mesh" mesh="lower_plate" rgba="0.12 0.44 0.62 1" />
+      <geom name="upper_plate" type="mesh" mesh="upper_plate" rgba="0.14 0.55 0.73 1" pos="0 0 0.062" />
+      <geom name="standoff_1_-1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="-0.131 -0.035 0.002" />
+      <geom name="standoff_1_+1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="-0.131 0.035 0.002" />
+      <geom name="standoff_2_-1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="-0.04925 -0.035 0.002" />
+      <geom name="standoff_2_+1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="-0.04925 0.035 0.002" />
+      <geom name="standoff_3_-1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="0.04925 -0.035 0.002" />
+      <geom name="standoff_3_+1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="0.04925 0.035 0.002" />
+      <geom name="standoff_4_-1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="0.131 -0.035 0.002" />
+      <geom name="standoff_4_+1" type="mesh" mesh="standoff_60" rgba="0.57 0.46 0.29 1" pos="0.131 0.035 0.002" />
+      <geom name="pivot_bracket_1" type="mesh" mesh="pivot_bracket" rgba="0.14 0.55 0.73 1" pos="-0.105 0 0" />
+      <geom name="shock_bracket_1" type="mesh" mesh="shock_bracket_end" rgba="0.14 0.55 0.73 1" pos="-0.105 0 0.032" />
+      <geom name="arm_1_right" type="mesh" mesh="suspension_arm" rgba="0.17 0.57 0.76 1" pos="-0.105 -0.013 -0.026" xyaxes="-1 0 0 0 -1 0" />
+      <geom name="pivot_pin_1_right" type="mesh" mesh="pivot_pin" rgba="0.70 0.72 0.75 1" pos="-0.1215 -0.013 -0.026" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_upper_1_right" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="-0.1115 -0.011 0.024" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_lower_1_right" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="-0.1115 -0.069 -0.016" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_body_1_right" type="mesh" mesh="shock_body" rgba="0.08 0.39 0.62 1" pos="-0.105 -0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 0.823212785915" />
+      <geom name="shock_rod_1_right" type="mesh" mesh="shock_rod" rgba="0.72 0.74 0.76 1" pos="-0.105 -0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 0.823212785915" />
+      <geom name="spring_visual_1_right" type="mesh" mesh="spring_visual" rgba="0.54 0.61 0.68 1" pos="-0.105 -0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 0.823212785915" />
+      <geom name="arm_1_left" type="mesh" mesh="suspension_arm" rgba="0.17 0.57 0.76 1" pos="-0.105 0.013 -0.026" xyaxes="1 0 0 0 1 0" />
+      <geom name="pivot_pin_1_left" type="mesh" mesh="pivot_pin" rgba="0.70 0.72 0.75 1" pos="-0.1215 0.013 -0.026" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_upper_1_left" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="-0.1115 0.011 0.024" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_lower_1_left" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="-0.1115 0.069 -0.016" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_body_1_left" type="mesh" mesh="shock_body" rgba="0.08 0.39 0.62 1" pos="-0.105 0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 -0.823212785915" />
+      <geom name="shock_rod_1_left" type="mesh" mesh="shock_rod" rgba="0.72 0.74 0.76 1" pos="-0.105 0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 -0.823212785915" />
+      <geom name="spring_visual_1_left" type="mesh" mesh="spring_visual" rgba="0.54 0.61 0.68 1" pos="-0.105 0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 -0.823212785915" />
+      <geom name="pivot_bracket_3" type="mesh" mesh="pivot_bracket" rgba="0.14 0.55 0.73 1" pos="0.105 0 0" />
+      <geom name="shock_bracket_3" type="mesh" mesh="shock_bracket_end" rgba="0.14 0.55 0.73 1" pos="0.105 0 0.032" />
+      <geom name="arm_3_right" type="mesh" mesh="suspension_arm" rgba="0.17 0.57 0.76 1" pos="0.105 -0.013 -0.026" xyaxes="-1 0 0 0 -1 0" />
+      <geom name="pivot_pin_3_right" type="mesh" mesh="pivot_pin" rgba="0.70 0.72 0.75 1" pos="0.0885 -0.013 -0.026" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_upper_3_right" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="0.0985 -0.011 0.024" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_lower_3_right" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="0.0985 -0.069 -0.016" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_body_3_right" type="mesh" mesh="shock_body" rgba="0.08 0.39 0.62 1" pos="0.105 -0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 0.823212785915" />
+      <geom name="shock_rod_3_right" type="mesh" mesh="shock_rod" rgba="0.72 0.74 0.76 1" pos="0.105 -0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 0.823212785915" />
+      <geom name="spring_visual_3_right" type="mesh" mesh="spring_visual" rgba="0.54 0.61 0.68 1" pos="0.105 -0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 0.823212785915" />
+      <geom name="arm_3_left" type="mesh" mesh="suspension_arm" rgba="0.17 0.57 0.76 1" pos="0.105 0.013 -0.026" xyaxes="1 0 0 0 1 0" />
+      <geom name="pivot_pin_3_left" type="mesh" mesh="pivot_pin" rgba="0.70 0.72 0.75 1" pos="0.0885 0.013 -0.026" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_upper_3_left" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="0.0985 0.011 0.024" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_pin_lower_3_left" type="mesh" mesh="shock_pin" rgba="0.70 0.72 0.75 1" pos="0.0985 0.069 -0.016" xyaxes="0 1 0 0 0 1" />
+      <geom name="shock_body_3_left" type="mesh" mesh="shock_body" rgba="0.08 0.39 0.62 1" pos="0.105 0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 -0.823212785915" />
+      <geom name="shock_rod_3_left" type="mesh" mesh="shock_rod" rgba="0.72 0.74 0.76 1" pos="0.105 0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 -0.823212785915" />
+      <geom name="spring_visual_3_left" type="mesh" mesh="spring_visual" rgba="0.54 0.61 0.68 1" pos="0.105 0.011 0.024" xyaxes="1 0 0 0 -0.567732955804 -0.823212785915" />
+    </body>
+  </worldbody>
+</mujoco>

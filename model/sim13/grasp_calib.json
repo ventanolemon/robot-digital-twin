@@ -1,0 +1,14 @@
+{
+  "spot": [
+    -0.0009,
+    0.1954,
+    -0.3
+  ],
+  "pose": [
+    162,
+    97
+  ],
+  "place_pose": null,
+  "grip_open": 124,
+  "grip_closed": 62
+}

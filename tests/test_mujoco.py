@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тесты геометрии, MJCF и совместной симуляции с MuJoCo.
+r"""Тесты геометрии, MJCF и совместной симуляции с MuJoCo.
 
 Запуск в окружении с MuJoCo:  .venv\Scripts\python.exe -m unittest discover -s tests
 Без MuJoCo тесты этого файла пропускаются.
@@ -90,9 +90,82 @@ class TestMjcf(unittest.TestCase):
     def test_loads(self):
         for variant in ('v6', 'ont'):
             m, d = self._model(variant)
-            self.assertEqual(m.nq, 16)
-            self.assertEqual(m.nv, 15)
+            self.assertEqual(m.nq, 28)
+            self.assertEqual(m.nv, 27)
             self.assertEqual(m.nu, 8)
+
+    def test_cad_suspension(self):
+        m, d = self._model('v6')
+        self.assertEqual(m.nmesh, 22)
+        self.assertEqual(m.neq, 5)
+        self.assertEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 64)
+        for tag in ('lf', 'lr', 'rf', 'rr'):
+            self.assertEqual(m.body('wheel_' + tag).parentid[0], m.body('swing_' + tag).id)
+            self.assertEqual(m.geom('m' + tag).bodyid[0], m.body('swing_' + tag).id)
+            i = m.tendon('spring_' + tag).id
+            self.assertGreater(m.tendon_stiffness[i], 0)
+            self.assertGreater(m.tendon_damping[i], 0)
+            self.assertAlmostEqual(m.tendon_lengthspring[i, 0] - d.ten_length[i],
+                                   GEO['params']['shock_preload']['v'], places=7)
+
+    def test_single_wheel_compression_and_rebound(self):
+        from twin.mujoco_bridge import MuJoCoBridge
+        br = MuJoCoBridge(MODEL, contacts=True, bump=True)
+        m, d = br.m, br.d
+        self.assertAlmostEqual(float(m.body_mass.sum()), P('chassis.mass'), places=5)
+        # Place the front left wheel above the step and let gravity settle the platform.
+        d.qpos[0] = 0.145
+        d.qpos[2] = 0.006
+        # Lateral tyre friction resists the change of track as the arms settle.
+        mujoco.mj_step(m, d, nstep=7500)
+        state = br.suspension_state()
+        self.assertGreater(state['lf']['travel_mm'] - state['rf']['travel_mm'], 1.0)
+        self.assertGreater(state['lf']['compression_mm'], 0.1)
+        self.assertLess(state['rf']['compression_mm'], 0)
+        self.assertLess(max(abs(d.efc_pos[:12])), 1e-5)
+        self.assertIn(m.geom('bump').id, d.contact.geom)
+        m.body('bump').pos[2] = -0.01
+        mujoco.mj_step(m, d, nstep=5000)
+        for q in br.suspension_state().values():
+            self.assertLess(abs(q['travel_mm']), 0.5)
+        self.assertFalse(any(d.warning.number))
+
+    def test_layout_and_mounts(self):
+        m, d = self._model('v6')
+        self.assertAlmostEqual(d.geom('upper_plate').xpos[2] - d.geom('lower_plate').xpos[2], .062, places=5)
+        for tag in ('lf', 'lr', 'rf', 'rr'):
+            self.assertEqual(m.geom('m'+tag+'_encoder').bodyid[0], m.body('swing_'+tag).id)
+            self.assertLess(d.site('top_'+tag).xpos[2], d.geom('upper_plate').xpos[2] - .03)
+        for i in range(1,5):
+            self.assertAlmostEqual(d.geom('bin_post_%d' % i).xpos[2], .150, places=5)
+        # Both rows of rear bridge posts clear the battery envelope.
+        for i in range(2):
+            for j in range(2):
+                post = d.geom(f'bridge_post_0_{i}_{j}')
+                self.assertLess(post.xpos[0]+.00275, d.geom('battery').xpos[0]-m.geom('battery').size[0])
+        for camera in ('cam_near', 'cam_far'):
+            z = d.camera(camera).xpos[2]
+            self.assertGreater(z,.073)
+            self.assertLess(z,.133)
+        self.assertAlmostEqual(d.camera('cam_near').xmat[8], math.sqrt(.5), places=5)
+        self.assertAlmostEqual(d.body('arm_base').xpos[0], .131, places=5)
+        self.assertAlmostEqual(d.body('arm_base').xpos[1], 0, places=5)
+        self.assertAlmostEqual(m.joint('base_yaw').range[1], math.pi, places=5)
+        self.assertAlmostEqual(m.joint('lower_joint').range[1], math.radians(140), places=5)
+        self.assertAlmostEqual(d.geom('bin_shell').xpos[1], 0, places=4)
+
+    def test_geared_jaws(self):
+        from twin.mujoco_bridge import MuJoCoBridge
+        br = MuJoCoBridge(MODEL,contacts=True)
+        m,d = br.m,br.d
+        self.assertEqual(m.joint('jaw_l').type[0], mujoco.mjtJoint.mjJNT_HINGE)
+        self.assertEqual(m.joint('jaw_r').axis[0], -m.joint('jaw_l').axis[0])
+        self.assertAlmostEqual(br.jaw_gap(),0)
+        d.ctrl[br.act['servo_gripper']] = .05
+        mujoco.mj_step(m,d,nstep=500)
+        self.assertAlmostEqual(d.joint('jaw_l').qpos[0],d.joint('jaw_r').qpos[0],delta=.001)
+        self.assertAlmostEqual(br.jaw_gap(),.05,delta=.001)
+        self.assertFalse(any(d.warning.number))
 
     def test_mass_and_shared_params(self):
         m, d = self._model('v6')
@@ -102,7 +175,7 @@ class TestMjcf(unittest.TestCase):
             gid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, w['name'] + '_geom')
             self.assertAlmostEqual(float(m.geom_size[gid, 0]), wheel_r, places=6)
             bid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, w['name'])
-            self.assertAlmostEqual(abs(float(m.body_pos[bid, 1])), P('chassis.track') / 2.0, places=6)
+            self.assertAlmostEqual(abs(float(d.xpos[bid, 1])), P('chassis.track') / 2.0, places=6)
         jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, GEO['wheels'][0]['joint'])
         self.assertAlmostEqual(float(m.dof_armature[m.jnt_dofadr[jid]]), P('motor.j') * P('motor.gear') ** 2, places=7)
 
@@ -195,7 +268,7 @@ class TestBridge(unittest.TestCase):
         br = MuJoCoBridge(MODEL, 'v6')
         s = br.run(1.6, scen)
         arm = s['mujoco']['arm_deg']
-        self.assertAlmostEqual(arm[1], 30.0, delta=3.0)
+        self.assertAlmostEqual(arm[1], 80.0, delta=3.0)
         self.assertAlmostEqual(arm[2], 120.0, delta=3.0)
         self.assertAlmostEqual(s['mujoco']['opening_m'], 0.05, delta=0.004)
 
@@ -232,26 +305,23 @@ class TestGrasp(unittest.TestCase):
     def test_e03_cases(self):
         """Все четыре сочетания «остановка 7/10 см × длина цели 5/7 см» (находка E-03).
 
-        Для цели 5 см проверяется попадание в резервуар; для цели 7 см — только подъём и завершение
-        сценария: исход размещения не утверждается (цель приезжает стоя и ложится как придётся, см. T-25).
+        Для 4WD проверяем поворот и попадание центра цели в резервуар.
+        Горизонтальная укладка длинной цели не гарантирована.
         """
         for stop, length in ((0.07, 0.05), (0.07, 0.07), (0.10, 0.05), (0.10, 0.07)):
             br, sc, res = self._run(variant='v6', stop=stop, length=length)
             self.assertEqual(res['step'], 'done', (stop, length, res['step']))
             self.assertGreater(res['max_object_z'], 0.15, (stop, length, res['max_object_z']))
             self.assertLess(abs(res['stop_error_m']), 0.01, (stop, length, res['stop_error_m']))
-            if length < 0.06:
-                self.assertTrue(res['inside_reservoir'], (stop, length, res['object_pos']))
-            # находки журнала: цель в переносе наклонена (T-30), в v6 цель 7 см застревает на стенке (T-26)
-            self.assertGreater(res['carry_tilt_deg'], 45.0, (stop, length, res['carry_tilt_deg']))
-            if length > 0.06:
-                self.assertLess(res['yaw_rotate_end_deg'], 133.0, (stop, length, res['yaw_rotate_end_deg']))
+            self.assertTrue(res['inside_reservoir'], (stop, length, res['object_pos']))
+            self.assertGreater(res['tip_carry_z'], sc.top, (stop, length, res['tip_carry_z']))
+            self.assertAlmostEqual(res['yaw_rotate_end_deg'], 178.0, delta=0.5)
 
     def test_target_variant(self):
         br, sc, res = self._run(variant='ont', stop=0.10, length=0.05)
         self.assertTrue(res['inside_reservoir'], res)
         self.assertGreater(res['min_5v'], 5.0)
-        self.assertGreaterEqual(res['yaw_rotate_end_deg'], 133.0)      # обратная связь держит позу: поворот не застревает
+        self.assertGreaterEqual(res['yaw_rotate_end_deg'], 178.0)      # обратная связь держит позу: поворот не застревает
 
     def test_target_across_motion_is_not_placed(self):
         """Цель поперёк движения: губки сжимают её торцы, цель выбрасывает."""

@@ -1,0 +1,4 @@
+# На Raspberry Pi используйте apt из README_RU.md, включая python3-picamera2.
+numpy>=1.24
+opencv-python>=4.6,<5
+pyserial>=3.5

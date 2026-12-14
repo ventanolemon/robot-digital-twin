@@ -1,0 +1,26 @@
+{
+  "_что_это": "Шаблон маршрута по документу «Тестовый маршрут v.2». Длины отрезков и сторону поворота ИЗМЕРЬТЕ на своём поле: в документе не задано, как этапы стыкуются. Потом скопируйте файл в route.json (cp route_example_test_route.json route.json).",
+  "targets": 1,
+  "search_everywhere": false,
+  "speed_m_s": 0.20,
+  "slow_m_s": 0.12,
+  "avoid_cm": 35,
+  "wait_s": 2.0,
+  "back_m": 0.10,
+  "detour_m": 0.25,
+  "pass_m": 0.45,
+  "max_detours": 2,
+  "drop_xz": null,
+  "return": "route",
+  "legs": [
+    {"name": "Прямой участок 2 м (±10 см)", "fwd": 2.0, "on_obstacle": "stop"},
+    {"name": "Коридор: первое плечо", "fwd": 0.8, "on_obstacle": "stop"},
+    {"name": "Коридор: поворот 90°", "turn_right": 90},
+    {"name": "Коридор: второе плечо", "fwd": 0.6, "on_obstacle": "stop"},
+    {"name": "Два препятствия в шахматном порядке", "fwd": 0.8, "on_obstacle": "detour", "side": "left"},
+    {"name": "Узкий проход 350 мм", "fwd": 0.5, "on_obstacle": "stop", "speed_m_s": 0.12},
+    {"name": "Внезапное препятствие (ждать, пока уберут)", "fwd": 0.4, "on_obstacle": "stop"},
+    {"name": "Заезд в зону задания 800×800", "fwd": 0.2, "on_obstacle": "stop"},
+    {"name": "Осмотр зоны задания", "search": 30, "sweep": 180}
+  ]
+}

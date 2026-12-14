@@ -2,7 +2,7 @@
 """Сборка ZIP-пакета проекта для передачи на другой компьютер.
 
 В пакет входят исходники, модель, источники, тесты, журнал и симулятор. Не входят виртуальное
-окружение, кэши Python и результаты прогонов (out/, build/) — они создаются при первых запусках.
+окружение и кэши Python. Из out/ добавляются экспортированные модели и результаты проверки.
 
 Запуск: python tools/make_package.py [имя_файла.zip]
 """
@@ -13,8 +13,10 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = 'robot-digital-twin'
 INCLUDE = ('README.md', 'requirements.txt', 'run_demo.py', 'run_grasp.py', 'run_viewer.py',
-           'model', 'sources', 'tools', 'twin', 'tests', 'viewer', 'logs')
-EXTRA = ('out/grasp/results.json',)      # журнал проблем ссылается на результат прогона захвата
+           'model', 'sources', 'tools', 'twin', 'tests', 'viewer', 'logs', 'start_4wd.cmd', 'start_13_3.cmd')
+EXTRA = ('out/grasp/results.json', 'out/mjcf/robot_v6.xml', 'out/mjcf/robot_ont.xml',
+         'out/mjcf/robot_4wd_bump.xml', 'out/mjcf/view_iso.png', 'out/mjcf/suspension.png',
+         'out/mjcf/front_unit.png', 'out/mjcf/cam_near.png', 'out/mjcf/cam_far.png', 'out/mjcf/view_side.png')
 SKIP_DIRS = {'.venv', '__pycache__', '.git', 'out', 'build'}
 SKIP_EXT = ('.pyc', '.pyo', '.zip')
 

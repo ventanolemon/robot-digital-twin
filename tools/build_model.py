@@ -126,8 +126,8 @@ PARAMS = {
     'motor.i_max':          dict(v=1.0, u='А', source='ontology', note='phy105: ток до 1,0 А'),
     'motor.r_th':           dict(v=30.0, u='°C/Вт', source='assumed'),
     'motor.c_th':           dict(v=15.0, u='Дж/°C', source='assumed'),
-    'wheel.d':              dict(v=0.066, u='м', source='assumed', note='Wild Thumper; уточнить измерением'),
-    'chassis.track':        dict(v=0.20, u='м', source='scheme', note='значение по умолчанию в калькуляторе схемы'),
+    'wheel.d':              dict(v=0.066, u='м', source='assumed', note='исходное допущение двойника, уточнить измерением'),
+    'chassis.track':        dict(v=0.180, u='м', source='cad', note='4WD, расстояние между центрами шин по чертежу'),
     'chassis.wheels':       dict(v=4, u='шт', source='decision', note='07.12.2026: шасси 4WD, четыре приводных колеса'),
     'chassis.mass':         dict(v=2.0, u='кг', source='assumed'),
     'chassis.mu_roll':      dict(v=0.02, u='', source='assumed'),
@@ -177,7 +177,7 @@ PARAMS = {
     'protocol.crc_poly':    dict(v=0x07, u='', source='assumed', note='CRC-8/ATM; уточнить по прошивке'),
     'protocol.link_delay_ms': dict(v=2.0, u='мс', source='scheme', note='опрос USB 1 мс + передача кадра'),
     'ambient.c':            dict(v=25.0, u='°C', source='assumed'),
-    'pot.base_half_range_deg': dict(v=135.0, u='°', source='assumed', note='диапазон потенциометра поворотного основания ±135°; геометрия использует то же значение'),
+    'pot.base_half_range_deg': dict(v=135.0, u='°', source='assumed', note='диапазон потенциометра поворотного основания ±135°; в MuJoCo механический предел ±180°'),
 }
 
 # ---------------------------------------------------------------- вариант ont

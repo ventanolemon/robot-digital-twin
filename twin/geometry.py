@@ -24,6 +24,9 @@ def find_overlaps(geo, tol=1e-4):
     for i in range(len(parts)):
         for j in range(i + 1, len(parts)):
             a, b = aabb(parts[i]), aabb(parts[j])
+            # The angled board fits on the holder, inside its bounding box.
+            if {parts[i]['name'], parts[j]['name']} == {'cam_mount', 'cam_near_body'}:
+                continue
             depth = [min(a[1][k], b[1][k]) - max(a[0][k], b[0][k]) for k in range(3)]
             if min(depth) > tol:
                 out.append((parts[i]['name'], parts[j]['name'], round(min(depth), 5)))
@@ -36,8 +39,13 @@ def arm_mass(geo):
             + a['gripper']['palm_mass'] + a['gripper']['servo_mass'] + 2 * a['gripper']['jaw_mass'])
 
 
+def suspension_mass(geo):
+    prm = geo['params']
+    return len(geo['wheels']) * (prm['swing_mass']['v'] + prm['shock_mass']['v'])
+
+
 def total_mass(geo):
-    fixed = sum(p['mass'] for p in geo['parts'])
+    fixed = sum(p['mass'] for p in geo['parts']) + suspension_mass(geo)
     wheels = sum(w['mass'] for w in geo['wheels'])
     arm = arm_mass(geo)
     return {'parts': fixed, 'wheels': wheels, 'arm': arm, 'sum': fixed + wheels + arm,
@@ -50,14 +58,14 @@ def angles_to_joints(geo, angles, max_deg_s=None):
     if max_deg_s is None:
         max_deg_s = sh['servo360_max_deg_s']
     return {'yaw_rate': (angles[0] - sh['stop_deg']) * max_deg_s / 90.0,
-            'q1': math.radians(angles[1] - 90.0),
+            'q1': math.radians(angles[1] - geo['arm']['link1']['zero_deg']),
             'q2': math.radians(180.0 - angles[2]),
             'opening': angles[3] / 180.0 * geo['arm']['gripper']['open_max']}
 
 
 def joints_to_angles(geo, yaw, q1, q2, opening):
     """Обратное отображение: положение манипулятора → эквивалентные углы сервоприводов (для потенциометров)."""
-    return [90.0 + math.degrees(yaw), 90.0 + math.degrees(q1), 180.0 - math.degrees(q2),
+    return [90.0 + math.degrees(yaw), geo['arm']['link1']['zero_deg'] + math.degrees(q1), 180.0 - math.degrees(q2),
             opening / geo['arm']['gripper']['open_max'] * 180.0]
 
 
@@ -71,12 +79,13 @@ def arm_fk(geo, yaw=0.0, q1=0.0, q2=0.0):
         return (bx + c * x, by + s * x, bz + z)
 
     hs, l1, l2 = a['shoulder_h'], a['link1']['len'], a['link2']['len']
-    lg = a['gripper']['jaw_len'] + 0.008
+    lg = a['gripper']['jaw_len']
+    dx = a['gripper']['offset_x']
     a1, a2 = q1, q1 + q2
     return {'base': (bx, by, bz), 'shoulder': pt(0.0, hs),
             'elbow': pt(l1 * math.sin(a1), hs + l1 * math.cos(a1)),
-            'wrist': pt(l1 * math.sin(a1) + l2 * math.sin(a2), hs + l1 * math.cos(a1) + l2 * math.cos(a2)),
-            'tip': pt(l1 * math.sin(a1) + (l2 + lg) * math.sin(a2), hs + l1 * math.cos(a1) + (l2 + lg) * math.cos(a2))}
+            'wrist': pt(l1 * math.sin(a1) + l2 * math.sin(a2) + dx * math.cos(a2), hs + l1 * math.cos(a1) + l2 * math.cos(a2) - dx * math.sin(a2)),
+            'tip': pt(l1 * math.sin(a1) + (l2 + lg) * math.sin(a2) + dx * math.cos(a2), hs + l1 * math.cos(a1) + (l2 + lg) * math.cos(a2) - dx * math.sin(a2))}
 
 
 def center_of_mass(geo, angles=None):
@@ -99,6 +108,10 @@ def center_of_mass(geo, angles=None):
         add(p['mass'], p['pos'])
     for w in geo['wheels']:
         add(w['mass'], w['pos'])
+        x, y, z = w['pos']
+        side = math.copysign(1, y)
+        add(geo['params']['swing_mass']['v'], (x, side * 0.043, z + 0.005))
+        add(geo['params']['shock_mass']['v'], (x, side * 0.040, z + 0.042))
     mid = lambda p, q: tuple((p[k] + q[k]) / 2.0 for k in range(3))
     S, E, W = fk['shoulder'], fk['elbow'], fk['wrist']
     add(0.009, (fk['base'][0], fk['base'][1], fk['base'][2] + 0.0114))
@@ -111,7 +124,6 @@ def center_of_mass(geo, angles=None):
     tm = total_mass(geo)
     if tm['unaccounted'] > 0:
         add(tm['unaccounted'], (0.0, 0.0, geo['params']['tier1_z']['v']))
-        total += tm['unaccounted']
     return tuple(v / total for v in acc), total
 
 
@@ -162,7 +174,7 @@ def pose_for_target(geo, target, step=1.0):
             r += step
         q += step
     best['yaw_deg'] = math.degrees(yaw)
-    best['angles'] = [115, 90.0 + best['q1'], 180.0 - best['q2'], 0]
+    best['angles'] = [115, geo['arm']['link1']['zero_deg'] + best['q1'], 180.0 - best['q2'], 0]
     return best
 
 
@@ -204,12 +216,12 @@ def report(geo):
     for k, p in geo['params'].items():
         v = p['v']
         L.append('| %s | %s %s | %s | %s |' % (k, v if not isinstance(v, tuple) else '–'.join(str(x) for x in v), p['u'], p['source'], p['note']))
-    L += ['', '## Неподвижные части', '', '| Часть | Размер (x, y, z), м | Центр (x, y, z), м | Масса, кг | Узел онтологии |', '|---|---|---|---|---|']
+    L += ['', '## Габариты оборудования в исходной позе', '', '| Часть | Размер (x, y, z), м | Центр (x, y, z), м | Масса, кг | Узел онтологии |', '|---|---|---|---|---|']
     for p in geo['parts']:
         L.append('| %s | %s | %s | %.3f | %s |' % (p['name'], ', '.join('%.3f' % x for x in p['size']), ', '.join('%.3f' % x for x in p['pos']), p['mass'], p['onto'] or '—'))
     L += ['', '## Проверки', '',
-          '- Пересечения частей: %s' % ('нет' if not r['overlaps'] else r['overlaps']),
-          '- Масса: детали %.3f + колёса %.3f + манипулятор %.3f = %.3f кг; неучтённая масса %.3f кг (отнесена к шасси)' % (
+          '- Пересечения габаритов из таблицы: %s' % ('нет' if not r['overlaps'] else r['overlaps']),
+          '- Масса: детали с подвеской %.3f + колёса %.3f + манипулятор %.3f = %.3f кг; неучтённая масса %.3f кг (отнесена к шасси)' % (
               r['mass']['parts'], r['mass']['wheels'], r['mass']['arm'], r['mass']['sum'], r['mass']['unaccounted']),
           '- Центр масс: (%.3f, %.3f, %.3f) м; запас устойчивости %.3f м' % (r['com'][0], r['com'][1], r['com'][2], r['stability_margin_m']),
           '- Вылет на уровне пола: %.3f м от переднего края при требовании %.3f м' % (r['reach_floor']['reach_from_front'], r['reach_required_m'])]

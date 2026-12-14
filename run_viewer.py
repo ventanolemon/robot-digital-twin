@@ -29,14 +29,14 @@ from twin.mujoco_bridge import MuJoCoBridge      # noqa: E402
 from twin.twin import load_model                 # noqa: E402
 
 VIEWER = os.path.join(ROOT, 'viewer')
-HOME = [115.0, 60.0, 20.0, 0.0]
+HOME = [115.0, 10.0, 20.0, 0.0]
 LIMITS = {'stop': (0.05, 0.15), 'length': (0.03, 0.09)}
 
 
 class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
-    def __init__(self, variant='v6'):
+    def __init__(self, variant='v6', stack13=False):
         self.model = load_model()
         self.geo = load_geometry()
         self.front = self.geo['params']['front_edge_x']['v']
@@ -52,21 +52,35 @@ class Sim:
         self.mode = 'manual'
         self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(HOME)}
         self.result = None
-        self._build(False)
+        self.stack = None
+        self.command_error = ''
+        self._build(False, stack13=stack13)
 
     # ---- сцена
-    def _build(self, scenario):
+    def _build(self, scenario, bump=False, stack13=False):
         p = self.params
         x_obj = self.front + p['stop'] + p['length'] / 2.0
-        br = MuJoCoBridge(self.model, p["variant"], contacts=True,
-                          targets=[{'pos': (x_obj + 0.40, 0.0), 'length': p['length'], 'axis': p['axis']}])
+        # В 13_3 контакт с полом должен попасть внутрь области исходной гомографии.
+        targets = [{'pos': (.37 if stack13 else x_obj + .40, 0.), 'length': p['length'], 'axis': p['axis']}]
+        stack = None
+        if stack13:
+            from twin.stack13 import Stack13, build_bridge
+            br = build_bridge(p['variant'], targets, bump)
+            stack = Stack13(br)
+        else:
+            br = MuJoCoBridge(self.model, p['variant'], contacts=True, bump=bump, targets=targets)
         sc = GraspScenario(br, stop=p['stop'], length=p['length']) if scenario else None
         import mujoco
         tgeom = mujoco.mj_name2id(br.m, mujoco.mjtObj.mjOBJ_GEOM, 'target_0_geom')
+        if self.stack:
+            self.stack.close()
         with self.lock:
+            self.stack = stack
+            self.command_error = ''
             self.br, self.sc, self.tgeom = br, sc, tgeom
+            self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
-            self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(HOME)}
+            self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else HOME)}
             self.result = None
             self.body_ids = list(range(1, br.m.nbody))
             self.scene_id += 1
@@ -86,9 +100,16 @@ class Sim:
 
     def _apply(self, cmd):
         name = cmd.get('cmd')
-        if name in ('scenario', 'reset'):
+        if name in ('scenario', 'reset', 'bump', 'stack13', 'classic'):
             self._set_params(cmd)
-            self._build(name == 'scenario')
+            use13 = name == 'stack13' or (self.stack is not None and name in ('reset', 'bump'))
+            self._build(name == 'scenario', name == 'bump', stack13=use13)
+        elif self.stack and name in ('start', 'stop', 'manual'):
+            self.stack.command(name)
+            self.mode = 'manual' if self.stack.manual else 'auto'
+            self.manual.update(vl=0, vr=0, th=list(self.stack.robot.arm_target))
+        elif self.stack and not self.stack.manual and name in ('drive', 'arm'):
+            return
         elif name == 'manual':
             if self.sc is not None:
                 self.sc = None
@@ -110,7 +131,9 @@ class Sim:
 
     def step(self):
         br = self.br
-        if self.sc is not None:
+        if self.stack is not None:
+            self.stack.step(self.manual)
+        elif self.sc is not None:
             self.sc(br, br.t)
             if self.sc.finished and self.result is None:
                 self.result = self.sc.result()
@@ -128,6 +151,7 @@ class Sim:
             except queue.Empty:
                 return
             except Exception as exc:                          # плохая команда не должна ронять симуляцию
+                self.command_error = str(exc)
                 print('команда отклонена: %s' % exc, file=sys.stderr, flush=True)
 
     def loop(self):
@@ -146,6 +170,8 @@ class Sim:
                 last = now
             if due > now:
                 time.sleep(min(0.02, due - now))
+        if self.stack:
+            self.stack.close()
 
     # ---- состояние для браузера
     def _publish(self):
@@ -157,11 +183,12 @@ class Sim:
         peak = tw.peak.get('v_' + line, (0.0, 0.0))
         tilt = math.degrees(math.asin(max(-1.0, min(1.0, abs(float(d.geom_xmat[self.tgeom][8]))))))
         tel = {
+            'suspension': br.suspension_state(), 'bump': self.bump,
             'x': round(float(d.qpos[0]), 3), 'y': round(float(d.qpos[1]), 3), 'psi': round(math.degrees(tw.psi), 1),
             'yaw': round(math.degrees(float(d.qpos[br.qpos['base_yaw']])), 1),
             'q1': round(math.degrees(float(d.qpos[br.qpos['lower_joint']])), 1),
             'q2': round(math.degrees(float(d.qpos[br.qpos['middle_joint']])), 1),
-            'opening': round(float(d.ten_length[br.tendon]), 4),
+            'opening': round(br.jaw_gap(), 4),
             'tip': [round(float(v), 3) for v in d.sensordata[br.sens['tip']:br.sens['tip'] + 3]],
             'v5': round(tw.c.v(line), 3), 'v5_min': round(peak[0], 3),
             'v_pi': round(tw.c.v('PI_5V'), 3),
@@ -176,6 +203,7 @@ class Sim:
             res = self.sc.result()
             tel['inside'], tel['flat'], tel['max_squeeze'] = res['inside_reservoir'], res['placed_flat'], res['max_squeeze_n']
         snap = {
+            'stack13': self.stack.status() if self.stack else None, 'command_error': self.command_error,
             'scene': self.scene_id, 't': round(br.t, 3), 'mode': self.mode,
             'step': self.sc.step if self.sc is not None else None,
             'finished': bool(self.sc is not None and self.sc.finished),
@@ -192,6 +220,18 @@ class Sim:
         import mujoco
         with self.lock:
             m, sid = self.br.m, self.scene_id
+            cameras = {}
+            for name in ('cam_near', 'cam_far'):
+                camera = m.camera(name)
+                cameras[name] = dict(pos=camera.pos.tolist(), quat=camera.quat.tolist(),
+                                     fovy=float(camera.fovy[0]))
+            meshes = []
+            for i in range(m.nmesh):
+                v, f = int(m.mesh_vertadr[i]), int(m.mesh_faceadr[i])
+                meshes.append({
+                    'vertices': m.mesh_vert[v:v + m.mesh_vertnum[i]].astype(float).round(8).ravel().tolist(),
+                    'faces': m.mesh_face[f:f + m.mesh_facenum[i]].ravel().tolist(),
+                })
             bodies = []
             for b in range(1, m.nbody):
                 geoms = []
@@ -200,13 +240,18 @@ class Sim:
                         continue
                     geoms.append({
                         'type': int(m.geom_type[g]),
+                        'mesh': int(m.geom_dataid[g]),
+                        'spring': m.body(b).name.removeprefix('damper_')
+                                  if m.geom(g).name.startswith('spring_visual_') else None,
                         'size': [round(float(v), 5) for v in m.geom_size[g][:3]],
                         'pos': [round(float(v), 5) for v in m.geom_pos[g]],
                         'quat': [round(float(v), 5) for v in m.geom_quat[g]],
                         'rgba': [round(float(v), 3) for v in m.geom_rgba[g]],
                     })
                 bodies.append({'name': mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b), 'geoms': geoms})
-        return {'scene': sid, 'bodies': bodies, 'floor': 3.0, 'params': dict(self.params)}
+        reservoir = next(p['pos'] for p in self.geo['parts'] if p['name'] == 'reservoir')
+        return {'scene': sid, 'bodies': bodies, 'meshes': meshes, 'reservoir': reservoir, 'cameras': cameras,
+                'floor': 3.0, 'params': dict(self.params)}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -235,6 +280,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, self.three, 'text/javascript; charset=utf-8')
         elif path == '/model':
             self._send(200, json.dumps(self.sim.describe()).encode('utf-8'), 'application/json; charset=utf-8')
+        elif path == '/near.jpg':
+            stack = self.sim.stack
+            jpeg = stack.cam.jpeg if stack else None
+            self._send(200 if jpeg else 404, jpeg or b'', 'image/jpeg')
         elif path == '/snapshot':
             with self.sim.lock:
                 snap = self.sim.snapshot
@@ -288,6 +337,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser(description='Интерактивный симулятор цифрового двойника')
     ap.add_argument('--port', type=int, default=8765)
+    ap.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
+    ap.add_argument('--open', action='store_true', help='открыть страницу в браузере')
     ap.add_argument('--variant', choices=('v6', 'ont'), default='v6')
     ap.add_argument('--stop', action='store_true', help='остановить запущенный сервер')
     args = ap.parse_args()
@@ -305,7 +356,7 @@ def main():
         Handler.index = fh.read()
     with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
         Handler.three = fh.read()
-    sim = Sim(args.variant)
+    sim = Sim(args.variant, stack13=args.stack13)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
@@ -314,14 +365,19 @@ def main():
         sim.running = False
         return 1
     sim.server = server
-    threading.Thread(target=sim.loop, daemon=True).start()
+    worker = threading.Thread(target=sim.loop, daemon=True)
+    worker.start()
     print('симулятор запущен: %s/' % url, flush=True)
+    if args.open:
+        import webbrowser
+        threading.Thread(target=webbrowser.open, args=(url + '/',), daemon=True).start()
     try:
         server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         pass
     finally:
         sim.running = False
+        worker.join(timeout=5)
         server.server_close()
     return 0
 

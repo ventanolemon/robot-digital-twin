@@ -1,0 +1,32 @@
+simulation only pose_only False vision e3000caaf9a9786506677763486b36d2f14a60f61aa77e53357ecc31a3ebbb33 mm 80.0 0.0 spot (-0.0009, 0.1962, -1.5) pose (163, 100) close 71
+error mm, mm, deg [42.05 17.01 18.17] False
+error mm, mm, deg [42.06 17.01 18.17] False
+error mm, mm, deg [42.06 17.01 18.17] False
+error mm, mm, deg [42.06 17.02 18.17] False
+error mm, mm, deg [42.06 17.02 18.17] False
+error mm, mm, deg [-40.26  17.02 -15.17] False
+error mm, mm, deg [42.06 17.02 18.17] False
+error mm, mm, deg [42.07 17.03 18.17] False
+error mm, mm, deg [42.07 17.03 18.17] False
+error mm, mm, deg [-40.27  17.04 -15.17] False
+error mm, mm, deg [-40.27  17.04 -15.17] False
+error mm, mm, deg [-40.27  17.04 -15.17] False
+error mm, mm, deg [-40.27  17.04 -15.17] False
+error mm, mm, deg [-40.27  17.04 -15.17] False
+error mm, mm, deg [-40.27  17.05 -15.17] False
+error mm, mm, deg [-40.27  17.04 -15.17] False
+error mm, mm, deg [42.07 17.05 18.17] False
+error mm, mm, deg [42.07 17.05 18.17] False
+error mm, mm, deg [42.07 17.05 18.17] False
+error mm, mm, deg [-40.27  17.05 -15.17] False
+error mm, mm, deg [42.07 17.06 18.17] False
+error mm, mm, deg [42.07 17.06 18.17] False
+error mm, mm, deg [-40.27  17.05 -15.17] False
+error mm, mm, deg [42.07 17.06 18.17] False
+error mm, mm, deg [42.07 17.06 18.17] False
+error mm, mm, deg [42.07 17.05 18.17] False
+error mm, mm, deg [42.07 17.05 18.17] False
+error mm, mm, deg [42.08 17.06 18.17] False
+error mm, mm, deg [42.08 17.06 18.17] False
+error mm, mm, deg [42.08 17.06 18.17] False
+grasp started False status run state ЦЕЛЬ

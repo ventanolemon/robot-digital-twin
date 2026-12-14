@@ -1,0 +1,54 @@
+# Профиль робота Raspberry Pi Camera. Не используйте калибровки ноутбука.
+camera:
+  backend: picamera2           # picamera2 | auto | opencv
+  opencv_index: 0
+  width: 1280
+  height: 960
+  fps: 15
+  warmup_s: 1.5
+  full_fov_sensor_mode: true
+  rotate_180: true
+  flip_horizontal: false
+  flip_vertical: false
+  controls: {}
+
+calibration:
+  intrinsics_file: camera_intrinsics_raspberry_pi.json
+  floor_file: floor_calibration_raspberry_pi.json
+
+mount:
+  height_cm: 12.5              # высота оптического центра объектива над полом; справочная величина
+
+floor_calibration:
+  # ВАЖНО: заполните координатами центров маркеров на полу в СИСТЕМЕ МАНИПУЛЯТОРА.
+  # X: вправо от оси манипулятора; Y: вперёд от оси манипулятора; единицы — сантиметры.
+  # Пример сетки (не использовать без проверки физических координат):
+  # points_cm: [[-15, 10], [0, 10], [15, 10], [-15, 25], [0, 25], [15, 25], [-15, 40], [0, 40], [15, 40]]
+  points_cm: []
+
+robot_frame:
+  yaw_deg: 0.0
+  offset_x_cm: 0.0
+  offset_y_cm: 0.0
+
+detection:
+  blur_ksize: 5
+  morph_open: 3
+  morph_close: 5
+  open_iterations: 1
+  close_iterations: 1
+  min_area_px: 60
+  max_area_px: 0
+  min_fill_ratio: 0.10
+  reject_border_touch: true
+  roi: null
+  contact_band_ratio: 0.04
+  contact_band_min_px: 2
+
+stabilization:
+  median_window: 5
+  ema_alpha: 0.50
+  max_jump_cm_per_s: 350.0
+  jump_margin_cm: 4.0
+  max_consecutive_rejects: 2
+  reset_after_lost_frames: 5

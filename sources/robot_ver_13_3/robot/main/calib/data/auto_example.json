@@ -1,0 +1,20 @@
+{
+  "bias_s": 10,
+  "require_sonars": true,
+  "stop_search_return_cm": 15,
+  "stop_collect_cm": 5,
+  "stop_side_cm": 10,
+  "v_search_max_m_s": 0.30,
+  "v_collect_max_m_s": 0.10,
+  "turn_max_dps": 90,
+  "place": "auto",
+  "home_tol_m": 0.20,
+  "fault_cameras": true,
+  "fault_imu": true,
+  "fault_encoders": true,
+  "fault_sonar": true,
+  "battery_return": true,
+  "pad_takeover": false,
+  "vision": "",
+  "grasp": "taught"
+}

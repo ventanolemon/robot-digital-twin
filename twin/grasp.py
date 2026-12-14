@@ -30,8 +30,12 @@ class GraspScenario:
         self.top = resv['pos'][2] + resv['size'][2] / 2.0
         self.home = list(self.geo['arm']['poses']['home']['angles'])
         self.pre = pose_for_target(self.geo, (self.x_obj, 0.0, 0.06))['angles'][:3] + [180]
-        self.grasp = pose_for_target(self.geo, (self.x_obj, 0.0, 0.006))['angles'][:3] + [180]
-        self.carry = pose_for_target(self.geo, (front + 0.03, 0.0, 0.185))['angles'][:3] + [0]
+        # When reaching farther, the jaws approach obliquely. Compensate for
+        # the recessed contact pad (6 mm max) and leave room for the closing arc.
+        # Linear interpolation between the two approach distances, in metres.
+        pad_offset = 0.006 * min(1.0, max(0.0, (self.stop - 0.07) / 0.03))
+        self.grasp = pose_for_target(self.geo, (self.x_obj + pad_offset, 0.0, 0.003 + pad_offset))['angles'][:3] + [180]
+        self.carry = pose_for_target(self.geo, (front + 0.115, 0.0, self.top + 0.065))['angles'][:3] + [0]
         place = pose_for_target(self.geo, (resv['pos'][0], resv['pos'][1], self.top + 0.03))
         self.yaw_place = place['yaw_deg']
         self.place = place['angles'][:3] + [0]
@@ -163,15 +167,14 @@ class GraspScenario:
         sx, sy, sz = self.resv['size']
         wall = 0.003
         ch = br.body_pos('chassis')
-        c, s = math.cos(br.tw.psi), math.sin(br.tw.psi)
-        rxw, ryw, rzw = ch[0] + c * rx - s * ry, ch[1] + s * rx + c * ry, ch[2] + rz
-        inside = (abs(pos[0] - rxw) < sx / 2 - wall and abs(pos[1] - ryw) < sy / 2 - wall
-                  and rzw - sz / 2 < pos[2] < ch[2] + self.top - 0.004)
+        # Measure in the pitched and rolled chassis frame on the sprung platform.
+        local = br.d.body('chassis').xmat.reshape(3,3).T @ (br.d.body(self.target_name).xpos - ch)
+        inside = (abs(local[0]-rx) < sx/2-wall and abs(local[1]-ry) < sy/2-wall
+                  and rz-sz/2 < local[2] < self.top-0.004)
         line = self.tw.lines[0]
-        # центр цели, лежащей на дне: радиус 1 см + толщина дна 3 мм; контакт мягкий, поэтому допуск ±4 мм
-        rest_z = ch[2] + rz - sz / 2 + 0.013
+        rest_z = rz - sz / 2 + 0.013
         tilt = self._tilt()
-        flat = bool(inside and abs(pos[2] - rest_z) <= 0.004 and tilt <= 10.0)
+        flat = bool(inside and abs(local[2] - rest_z) <= 0.004 and tilt <= 10.0)
         return {'step': self.step, 'object_pos': [round(v, 4) for v in pos], 'inside_reservoir': bool(inside),
                 'placed_flat': flat, 'object_tilt_deg': round(tilt, 1), 'carry_tilt_deg': round(self.carry_tilt, 1),
                 'release_tilt_deg': round(self.tilt_release, 1),

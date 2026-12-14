@@ -5,6 +5,9 @@
 Сонары по умолчанию не устанавливаются (решение владельца от 07.12.2026).
 """
 import math
+import xml.etree.ElementTree as ET
+
+from .suspension import add_platform
 
 
 def quat_from_axes(x, y, z):
@@ -55,13 +58,15 @@ def f(v):
     return ' '.join('%.6g' % c for c in v)
 
 
-def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=False, contacts=False, targets=()):
+def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=False, contacts=False, targets=(), bump=False,
+                grip_kp=400.0):
     """contacts=True: полый резервуар, сталкивающиеся губки и целевые объекты (свободные цилиндры)."""
     P = lambda n: model['params'][n]['v']
     sh, prm, arm = geo['shared'], geo['params'], geo['arm']
     if sonars is None:
         sonars = geo.get('sonars_installed', False)
     wheel_r = sh['wheel_d'] / 2.0
+    motors = {w['motor'] for w in geo['wheels']}
     gear = sh['gear']
     armature = P('motor.j') * gear * gear
     damping = P('motor.b') * gear * gear
@@ -85,7 +90,7 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     add('  </default>')
     add('  <worldbody>')
     add('    <light name="top" pos="0 0 1.5" dir="0 0 -1" diffuse="0.9 0.9 0.9"/>')
-    add('    <geom name="floor" type="plane" size="3 3 0.05" rgba="0.82 0.84 0.86 1"/>')
+    add('    <geom name="floor" type="plane" contype="3" size="3 3 0.05" rgba="0.82 0.84 0.86 1"/>')
     if marks:
         # проверочные отметки на полу: 7, 10, 25, 30 см (ближняя камера) и 90, 150 см (дальняя)
         front = prm['front_edge_x']['v']
@@ -102,7 +107,9 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     add('    <body name="chassis" pos="0 0 0">')
     add('      <freejoint name="root"/>')
     for p in geo['parts']:
-        if contacts and p['name'] == 'reservoir':
+        if p['name'] in motors or p['name'].startswith(('tier', 'standoff', 'bin_post_')):
+            continue
+        if p['name'] in ('reservoir', 'yaw_plate', 'cam_mount', 'cam_near_body'):
             continue
         half = [s / 2.0 for s in p['size']]
         add('      <geom name="%s" type="box" pos="%s" size="%s" mass="%.6g" rgba="%s" contype="0" conaffinity="0"/>' % (
@@ -121,40 +128,8 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     if unacc > 0:
         add('      <geom name="ballast" type="box" pos="0 0 %.6g" size="%.6g %.6g %.6g" mass="%.6g" rgba="0 0 0 0" contype="0" conaffinity="0"/>' % (
             prm['tier1_z']['v'], L / 2.0, W / 2.0, T / 2.0, unacc))
-    for w in geo['wheels']:
-        add('      <body name="%s" pos="%s">' % (w['name'], f(w['pos'])))
-        add('        <joint name="%s" type="hinge" axis="0 1 0" armature="%.6g" damping="%.6g" frictionloss="%.6g"/>' % (w['joint'], armature, damping, tau_roll))
-        add('        <geom name="%s_geom" type="cylinder" size="%.6g %.6g" euler="1.5707963 0 0" mass="%.6g" rgba="0.08 0.08 0.08 1"/>' % (
-            w['name'], wheel_r, prm['wheel_w']['v'] / 2.0, w['mass']))
-        add('      </body>')
     # манипулятор
     b, l1, l2, g = arm['base'], arm['link1'], arm['link2'], arm['gripper']
-    add('      <body name="arm_base" pos="%s">' % f(b['pos']))
-    add('        <joint name="%s" type="hinge" axis="0 0 1" range="%.6g %.6g"/>' % (b['joint'], b['range'][0], b['range'][1]))
-    add('        <geom name="servo_base" type="box" pos="0 0 0.0114" size="0.01125 0.0061 0.0114" mass="0.009" rgba="0.20 0.35 0.80 1" contype="0" conaffinity="0"/>')
-    add('        <body name="link1" pos="0 0 %.6g">' % arm['shoulder_h'])
-    add('          <joint name="%s" type="hinge" axis="0 1 0" range="%.6g %.6g"/>' % (l1['joint'], l1['range'][0], l1['range'][1]))
-    add('          <geom name="servo_lower" type="box" pos="0 -0.012 0" size="0.0114 0.0061 0.01425" mass="%.6g" rgba="0.20 0.35 0.80 1" contype="0" conaffinity="0"/>' % l1['servo_mass'])
-    add('          <geom name="link1_geom" type="box" pos="0 0 %.6g" size="0.006 0.003 %.6g" mass="%.6g" rgba="0.85 0.45 0.10 1" contype="0" conaffinity="0"/>' % (l1['len'] / 2.0, l1['len'] / 2.0, l1['link_mass']))
-    add('          <body name="link2" pos="0 0 %.6g">' % l1['len'])
-    add('            <joint name="%s" type="hinge" axis="0 1 0" range="%.6g %.6g"/>' % (l2['joint'], l2['range'][0], l2['range'][1]))
-    add('            <geom name="servo_middle" type="box" pos="0 0.012 0" size="0.0114 0.0061 0.01425" mass="%.6g" rgba="0.20 0.35 0.80 1" contype="0" conaffinity="0"/>' % l2['servo_mass'])
-    add('            <geom name="link2_geom" type="box" pos="0 0 %.6g" size="0.006 0.003 %.6g" mass="%.6g" rgba="0.85 0.45 0.10 1" contype="0" conaffinity="0"/>' % (l2['len'] / 2.0, l2['len'] / 2.0, l2['link_mass']))
-    add('            <body name="gripper" pos="0 0 %.6g">' % l2['len'])
-    add('              <geom name="palm" type="box" pos="0 0 0.004" size="0.010 0.025 0.004" mass="%.6g" rgba="0.85 0.45 0.10 1"%s/>' % (
-        g['palm_mass'], '' if contacts else ' contype="0" conaffinity="0"'))
-    add('              <geom name="servo_gripper" type="box" pos="0 0.031 0" size="0.0114 0.0061 0.01425" mass="%.6g" rgba="0.20 0.35 0.80 1" contype="0" conaffinity="0"/>' % g['servo_mass'])
-    add('              <site name="grip_tip" pos="0 0 %.6g" size="0.003"/>' % (0.008 + g['jaw_len']))
-    for nm, sy in (('jaw_l', 1), ('jaw_r', -1)):
-        add('              <body name="%s" pos="0 %.6g 0.008">' % (nm, sy * 0.002))
-        add('                <joint name="%s" type="slide" axis="0 %d 0" range="0 %.6g" damping="0.01"/>' % (nm, sy, g['open_max'] / 2.0))
-        add('                <geom name="%s_geom" type="box" pos="0 0 %.6g" size="0.006 0.002 %.6g" mass="%.6g" rgba="0.85 0.45 0.10 1"%s/>' % (
-            nm, g['jaw_len'] / 2.0, g['jaw_len'] / 2.0, g['jaw_mass'], ' friction="1.0 0.005 0.0001"' if contacts else ' contype="0" conaffinity="0"'))
-        add('              </body>')
-    add('            </body>')
-    add('          </body>')
-    add('        </body>')
-    add('      </body>')
     mpu = next(p for p in geo['parts'] if p['name'] == 'mpu6050')
     add('      <site name="imu" pos="%s" size="0.004"/>' % f(mpu['pos']))
     if sonars:
@@ -165,9 +140,32 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         q = camera_quat(0.0, cam['pitch_deg'])
         add('      <camera name="%s" pos="%s" quat="%s" fovy="%.6g"/>' % (cam['name'], f(cam['pos']), f(q), cam['fovy_deg']))
     add('    </body>')
+    if bump:
+        add('    <body name="bump" pos="0.25 0.09 0.003">')
+        add('      <geom name="bump" type="box" contype="3" size="0.03 0.035 0.003" mass="0" rgba="1 0.55 0.03 1"/>')
+        add('    </body>')
     for i, t in enumerate(targets):
+        if t.get('kind') == 'ring':
+            # Кольцо из силиконовой трубочки: осевая линия — окружность радиуса ring_radius, сечение — трубка радиуса
+            # tube_radius. Звенья-капсулы перекрываются: при 20 звеньях ломаная отходит от окружности меньше чем на 0,5 мм.
+            # soft = (solref τ, solimp d0, dwidth, width) — податливость силикона: губки вдавливаются в трубку.
+            R, r, n = t.get('ring_radius', 0.0375), t.get('tube_radius', 0.01), int(t.get('segments', 20))
+            soft = (' solref="%.4g 1" solimp="%.4g %.4g %.4g"' % tuple(t['soft'])) if t.get('soft') else ''
+            add('    <body name="target_%d" pos="%.6g %.6g %.6g">' % (i, t['pos'][0], t['pos'][1], r + 0.0005))
+            add('      <freejoint name="target_%d"/>' % i)
+            for k in range(n):
+                a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
+                add('      <geom name="target_%d_geom_%d" type="capsule" fromto="%.6g %.6g 0 %.6g %.6g 0" size="%.6g" '
+                    'mass="%.6g" rgba="%s" friction="%s"%s/>' % (
+                        i, k, R * math.cos(a0), R * math.sin(a0), R * math.cos(a1), R * math.sin(a1), r,
+                        t.get('mass', 0.02) / n, t.get('rgba', '0.2 0.75 0.2 1'), t.get('friction', '0.6 0.005 0.0001'), soft))
+            add('    </body>')
+            continue
         length = t.get('length', 0.05)
-        euler = '0 1.5707963 0' if t.get('axis', 'x') == 'x' else '1.5707963 0 0'
+        if t.get('yaw') is not None:                 # ось трубки под углом yaw (рад) к продольной оси робота
+            euler = '0 1.5707963 %.6g' % t['yaw']
+        else:
+            euler = '0 1.5707963 0' if t.get('axis', 'x') == 'x' else '1.5707963 0 0'
         add('    <body name="target_%d" pos="%.6g %.6g 0.0105">' % (i, t['pos'][0], t['pos'][1]))
         add('      <freejoint name="target_%d"/>' % i)
         add('      <geom name="target_%d_geom" type="cylinder" size="0.01 %.6g" euler="%s" mass="%.6g" rgba="0.85 0.15 0.15 1" friction="0.6 0.005 0.0001"/>' % (
@@ -188,7 +186,10 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     add('    <position name="servo_middle" joint="%s" kp="1.5" kv="0.004" forcerange="-%.6g %.6g"/>' % (l2['joint'], l2['stall_nm'], l2['stall_nm']))
     if contacts:
         fmax = g['stall_nm'] / g.get('lever_m', 0.015)
-        add('    <position name="servo_gripper" tendon="grip" kp="400" kv="2" forcerange="-%.6g %.6g" ctrlrange="0 %.6g"/>' % (fmax, fmax, g['open_max']))
+        # Жёсткость серво захвата, Н/м: по умолчанию 400 — на ней считались тесты двойника. Профиль симуляции 13_3
+        # ставит 4000: при 1500 за допустимые 4° набирается 1,7 Н, а кольцу 20 г нужно от 2,5 Н; при 8000 губки
+        # раскачиваются. Момент упора — по паспорту MG90S.
+        add('    <position name="servo_gripper" tendon="grip" kp="%.6g" kv="4" forcerange="-%.6g %.6g" ctrlrange="0 %.6g"/>' % (grip_kp, fmax, fmax, g['open_max']))
     else:
         add('    <position name="servo_gripper" tendon="grip" kp="30" kv="0.3" forcerange="-1.5 1.5" ctrlrange="0 %.6g"/>' % g['open_max'])
     add('  </actuator>')
@@ -212,10 +213,30 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     from .geometry import angles_to_joints
     hj = angles_to_joints(geo, home)
     add('  <keyframe>')
-    key_qpos = '0 0 0 1 0 0 0  0 0 0 0  0 %.6g %.6g 0 0' % (hj['q1'], hj['q2'])
+    # Free chassis, arm, then four coordinates per corner (arm, wheel, eye, rod).
+    lift = wheel_r - min(w['pos'][2] for w in geo['wheels'])
+    key_qpos = f([0, 0, lift, 1, 0, 0, 0, 0, hj['q1'], hj['q2'], 0, 0] + [0] * (4 * len(geo['wheels'])))
     for t in targets:
         key_qpos += '  %.6g %.6g 0.0105 1 0 0 0' % (t['pos'][0], t['pos'][1])
     add('    <key name="home" qpos="%s" ctrl="0 0 0 0  0 %.6g %.6g %.6g"/>' % (key_qpos, hj['q1'], hj['q2'], hj['opening']))
     add('  </keyframe>')
     add('</mujoco>')
-    return '\n'.join(out) + '\n'
+    root = ET.fromstring(''.join(out))
+    motor = dict(armature=str(armature), damping=str(damping), frictionloss=str(tau_roll))
+    from .assembly import add_accessories
+    add_platform(root, geo, motor)
+    add_accessories(root, geo)
+    # MuJoCo reads joints in document order. Keep arm DOFs ahead of the four suspensions.
+    chassis = root.find("./worldbody/body[@name='chassis']")
+    base = chassis.find("body[@name='arm_base']")
+    chassis.remove(base)
+    chassis.insert(list(chassis).index(chassis.find('body')), base)
+    if contacts:
+        # Keep the same bin mass when splitting it into bottom and walls.
+        walls = root.findall('./worldbody/body/geom')
+        bin_parts = [g for g in walls if g.get('name', '').startswith('reservoir_')]
+        density = resv['mass'] / sum(8 * math.prod(map(float, g.get('size').split())) for g in bin_parts)
+        for g in bin_parts:
+            g.set('density', str(density))
+    ET.indent(root, space='  ')
+    return ET.tostring(root, encoding='unicode') + '\n'

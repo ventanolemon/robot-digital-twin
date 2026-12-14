@@ -1,0 +1,4 @@
+numpy>=1.24
+PyYAML>=6.0
+# На Raspberry Pi обычно лучше системный OpenCV из apt:
+# sudo apt install -y python3-opencv python3-picamera2 python3-numpy python3-yaml

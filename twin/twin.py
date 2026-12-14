@@ -194,10 +194,11 @@ class Twin:
         vl = (self.motors['mlf'].wheel_speed + self.motors['mlr'].wheel_speed) / 2.0
         vr = (self.motors['mrf'].wheel_speed + self.motors['mrr'].wheel_speed) / 2.0
         self.v, self.w = (vl + vr) / 2.0, (vr - vl) / self.track
-        self.x += self.v * math.cos(self.psi) * dt
-        self.y += self.v * math.sin(self.psi) * dt
-        self.psi += self.w * dt
-        self.mpu.gz_dps = math.degrees(self.w)
+        if not self.external_mech:              # иначе механику и гироскоп считает MuJoCo (см. mujoco_bridge)
+            self.x += self.v * math.cos(self.psi) * dt
+            self.y += self.v * math.sin(self.psi) * dt
+            self.psi += self.w * dt
+            self.mpu.gz_dps = math.degrees(self.w)
         self.driver_thermal.step(sum(b.p_loss for b in self.bridges) + 0.4, dt)
         for b in self.bucks:
             b.thermal.step(b.p_loss, dt)
