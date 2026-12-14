@@ -5,7 +5,7 @@
 Работает по договору vision_api_ver_13.py и подключается ключом:
     python3 robot_main_ver_13.py --vision vision_color_floor_ver_13 [--stream]
 
-Штатный профиль использует калибровку объектива и гомографию пола из color_floor_robot_v2 (12 меток, RMS 0.57 см):
+Штатный профиль использует калибровку объектива и гомографию пола из color_floor_robot_v2:
   • Pi Camera 1280×960, поворот 180° (как при калибровке — камеру не двигать!);
   • контактная точка — нижняя кромка цветового пятна; дисторсия исправляется по
     camera_intrinsics_raspberry_pi.json;
@@ -13,8 +13,7 @@
     затем перенос в систему «робот» (центр поворота) по монтажу из frames.json;
   • ось трубочки phi: PCA главной оси контура, концы через гомографию, 0° — вдоль робота.
 
-Дальней камеры нет: far всегда пуст, far_ok=False (этап «Подход» по дальней камере
-не работает — только ближняя зона калибровки, Y примерно 0.31–0.61 м вперёд).
+Координаты выдаются в пределах разметки активного профиля. Дальней камеры нет.
 """
 import math
 import os
@@ -65,6 +64,33 @@ def toward_robot(x, z, phi_deg):
         return 0.0
     tx, tz = math.sin(math.radians(phi_deg)), math.cos(math.radians(phi_deg))
     return abs(-x / d * tx - z / d * tz)
+
+
+def sheet_camera(meta, K):
+    """Camera centre in the floor sheet's axes, cm. Never marks the arm calibrated."""
+    if K is None or not meta.get('undistorted'):
+        return None
+    xy = np.asarray(meta.get('floor_points_cm', []), dtype=float)
+    uv = np.asarray(meta['image_points_px'], dtype=float)
+    if len(xy) < 6 or xy.shape != uv.shape or xy.shape[1:] != (2,):
+        return None
+    if not np.isfinite(xy).all() or not np.isfinite(uv).all():
+        return None
+    xyz = np.column_stack((xy, np.zeros(len(xy))))
+    try:
+        ok, rot, tr = cv2.solvePnP(xyz, uv, K, None)
+        if not ok:
+            return None
+        projected = cv2.projectPoints(xyz, rot, tr, K, None)[0].reshape(-1, 2)
+        rotation = cv2.Rodrigues(rot)[0]
+    except cv2.error:
+        return None
+    center = (-rotation.T @ tr).ravel()
+    rms = np.sqrt(np.mean(np.sum((projected - uv)**2, axis=1)))
+    if not (np.isfinite(center).all() and 3 < center[2] < 60 and
+            np.all(xyz @ rotation[2] + tr[2] > 0) and rms < .015 * meta['image_width']):
+        return None
+    return center
 
 # Ключи color_settings.json -> имена цветов по договору (как в colors.json)
 COLOR_NAMES = {
@@ -188,8 +214,20 @@ class ColorFloorVision(VisionBase):
         if cv2.contourArea(self.hull) <= 0:
             raise ValueError('Метки пола вырождены')
         # Проекция объектива на пол в системе гомографии (вправо от оси руки, вперёд), см — для плоскости оси трубки.
-        r_cm, y_cm = self.frames.robot_to_arm(self.frames.cam_x_m, self.frames.cam_z_m)
-        self.cam_ground = (y_cm, r_cm)
+        self.axis_height = self.frames.cam_height_cm
+        self.cam_ground = (0., 0.)
+        self.sheet_pose = None
+        if self.frames.calibrated:
+            r_cm, y_cm = self.frames.robot_to_arm(self.frames.cam_x_m, self.frames.cam_z_m)
+            self.cam_ground = (y_cm, r_cm)
+        else:
+            # Without frames.json, do not use the legacy arm's 5 cm lateral offset.
+            self.sheet_pose = sheet_camera(meta, K)
+            if self.sheet_pose is not None:
+                x, y, self.axis_height = self.sheet_pose
+                self.cam_ground = cfd.to_robot_frame(x, y, self.cfg['robot_frame'])
+        self.inverse_H = np.linalg.inv(self.H)
+        self._last_rim = {}
         self.floor_hull = cv2.perspectiveTransform(self.hull, self.H)
         self.maps = (cv2.initUndistortRectifyMap(K, dist, None, K, self.size, cv2.CV_16SC2)
                      if meta.get('undistorted') else None)
@@ -214,16 +252,22 @@ class ColorFloorVision(VisionBase):
         return x_cm / 100, y_cm / 100
 
     def floor_visible(self, x, z):
+        point = self._sheet_xy(x, z)
+        return cv2.pointPolygonTest(self.floor_hull, point, False) >= 0
+
+    def _sheet_xy(self, x, z, height_cm=0.0):
         if self.frames.calibrated:
             y_cm, x_cm = self.frames.robot_to_arm(x, z)
         else:
             x_cm, y_cm = 100*x, 100*z
+        cx, cy = self.cam_ground
+        k = 1 - height_cm / self.axis_height
+        x_cm, y_cm = cx + (x_cm-cx)/k, cy + (y_cm-cy)/k
         cfg = self.cfg['robot_frame']
         dx, dy = x_cm - cfg.get('offset_x_cm', 0), y_cm - cfg.get('offset_y_cm', 0)
         angle = math.radians(cfg.get('yaw_deg', 0))
         c, s = math.cos(angle), math.sin(angle)
-        point = (c*dx + s*dy, -s*dx + c*dy)
-        return cv2.pointPolygonTest(self.floor_hull, point, False) >= 0
+        return (c*dx + s*dy, -s*dx + c*dy)
 
     def raw_frame(self):
         last = self.cam.latest()
@@ -248,7 +292,7 @@ class ColorFloorVision(VisionBase):
         дальше на y/h, поэтому координаты на полу сжимаются к проекции объектива в (1 − y/h) раз.
         """
         cx, cy = self.cam_ground
-        k = 1.0 - y_cm / self.frames.cam_height_cm
+        k = 1.0 - y_cm / self.axis_height
 
         def floor(u, v, y=y_cm):
             if not cfd.point_in_calibrated_region((u, v), self.hull):
@@ -256,18 +300,16 @@ class ColorFloorVision(VisionBase):
             p = cfd.image_to_floor((u, v), self.H)
             if p is None:
                 return None
-            return self.robot_point(cx + k * (p[0] - cx), cy + k * (p[1] - cy))
+            a, b = cfd.to_robot_frame(*p, self.cfg['robot_frame'])
+            return self.robot_point(cx + k * (a - cx), cy + k * (b - cy))
         return floor
 
     def _pixel_of(self, x, z, y_cm=0.0):
         """Точка «робот» (x, z) на высоте y_cm → пиксель кадра (обратное отображение)."""
-        r_cm, y_cm_ = self.frames.robot_to_arm(x, z)
-        cx, cy = self.cam_ground
-        k = 1.0 - y_cm / self.frames.cam_height_cm
-        if k <= 0:
-            return (0, 0)
-        p = cv2.perspectiveTransform(np.array([[[cx + (y_cm_ - cx) / k, cy + (r_cm - cy) / k]]], dtype=np.float64),
-                                     np.linalg.inv(self.H)).reshape(2)
+        if y_cm >= self.axis_height:
+            return (-1, -1)
+        point = self._sheet_xy(x, z, y_cm)
+        p = cv2.perspectiveTransform(np.array([[point]], dtype=np.float64), self.inverse_H).reshape(2)
         return (int(round(float(p[0]))), int(round(float(p[1]))))
 
     def _ring_fit(self, contour, shape):
@@ -315,11 +357,10 @@ class ColorFloorVision(VisionBase):
         if not (0.02 <= r_fit <= 0.12) or resid > 0.008 or sag < 0.008:
             return None
         # Осевая линия: кромка — внешний силуэт трубки, смещённый к камере на r·tan(α/2).
-        cam_r = self.frames.robot_to_arm(self.frames.cam_x_m, self.frames.cam_z_m)
         cx, cz = float(sol[0]), float(sol[1])
-        cam_x, cam_z = self.frames.arm_to_robot(cam_r[0], cam_r[1])
+        cam_x, cam_z = self.robot_point(*self.cam_ground)
         d = max(1e-3, math.hypot(cx - cam_x, cz - cam_z) - r_fit)
-        alpha = math.atan2(self.frames.cam_height_cm / 100.0 - TUBE_RADIUS, d)
+        alpha = math.atan2(self.axis_height / 100.0 - TUBE_RADIUS, d)
         return cx, cz, r_fit - TUBE_RADIUS * math.tan(alpha / 2)
 
     @staticmethod
@@ -363,10 +404,62 @@ class ColorFloorVision(VisionBase):
         step = (hi - lo) / n
         return [point(anchor + k * step) for k in range(-n, n + 1) if lo - 1e-6 <= rel + k * step <= hi + 1e-6]
 
-    def _ring_obs(self, fit, rus, t, arc=None):
-        """Наблюдение кольца: точки-кандидаты по осевой линии, лучшая — где касательная смотрит на робота."""
+    def _supported(self, px, mask):
+        u, v = px
+        return (0 <= u < mask.shape[1] and 0 <= v < mask.shape[0] and
+                mask[v, u] != 0 and cfd.point_in_calibrated_region(px, self.hull))
+
+    def _closed_obs(self, mask, hole, rus, t):
+        """Ось по обеим кромкам кольца. Сжатое кольцо может быть овальным."""
+        path = cfd.ring_axis(mask, hole)
+        if path is None:
+            return None
+        floor = self._floor_fn(TUBE_RADIUS * 100)
+        points = [floor(u, v) for u, v in path]
+        if any(p is None for p in points):
+            return None  # только видимая часть дуги — отдельный алгоритм ниже
+        px = np.rint(path).astype(np.int32)
+        fl = np.asarray(points)
+        length = float(np.linalg.norm(np.roll(fl, 1, axis=0) - fl, axis=1).sum())
+        if length < .05:
+            return None
+        tangents = np.roll(fl, -5, axis=0) - np.roll(fl, 5, axis=0)
+        cands = []
+        for (x, z), direction, pixel in zip(fl, tangents, px):
+            uv = tuple(map(int, pixel))
+            if not self._supported(uv, mask):
+                continue
+            phi = axis_deg(direction)
+            score = toward_robot(x, z, phi) - 1.5 * abs(x)
+            cands.append((float(x), float(z), phi, score, uv))
+        if not cands:
+            return None
+        # Равнозначные касательные по разные стороны кольца. Сохраняем сторону,
+        # пока она видна и даёт почти ту же оценку, что и лучшая текущая точка.
+        best = max(cands, key=lambda p: p[3])
+        previous = self._last_rim.get(rus)
+        if previous and 0 < t - previous[0] < .75:
+            close = [p for p in cands if best[3] - p[3] < .02 and
+                     math.hypot(p[0]-previous[1], p[1]-previous[2]) < .008]
+            if close:
+                best = min(close, key=lambda p: math.hypot(p[0]-previous[1], p[1]-previous[2]))
+        self._last_rim[rus] = (t, best[0], best[1])
+        obs = near_obs(rus, *best[:3], conf=.9, px=best[4], t=t, length=length)
+        step = max(1, round(RING_STEP * len(cands) / length))
+        obs.cands = [best[:4]] + [p[:4] for p in cands[::step] if p != best]
+        obs.mid = tuple(map(float, (fl.max(axis=0) + fl.min(axis=0)) / 2))
+        obs.ring = (*obs.mid, length / (2 * math.pi))
+        obs.bend, obs.width, obs.cut, obs.curved = 360., 2*TUBE_RADIUS, False, True
+        obs.path_px, obs.closed = px, True
+        return obs
+
+    def _ring_obs(self, fit, rus, t, mask, arc=None):
+        """Оставить только видимые участки аппроксимированной окружности."""
         cx, cz, R = fit
-        cands = self._ring_cands(cx, cz, R, arc)
+        cands = [q for q in self._ring_cands(cx, cz, R, arc)
+                 if self._supported(self._pixel_of(q[0], q[1], TUBE_RADIUS*100), mask)]
+        if not cands:
+            return None
         best = max(cands, key=lambda q: q[3])
         obs = near_obs(rus, best[0], best[1], best[2], conf=0.7 if arc else 0.9,
                        px=self._pixel_of(best[0], best[1], TUBE_RADIUS * 100.0), t=t, length=2 * math.pi * R)
@@ -379,45 +472,38 @@ class ColorFloorVision(VisionBase):
         obs.ring = (cx, cz, R)
         return obs
 
-    def _is_curved(self, mask):
-        """Кольцо или дуга: у пятна есть дыра, оно заметно вогнуто или его нижняя кромка — дуга окружности."""
-        cnts, hier = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-        if not cnts:
-            return False
-        outer = [i for i in range(len(cnts)) if hier[0][i][3] < 0]
-        if not outer:
-            return False
-        i = max(outer, key=lambda k: cv2.contourArea(cnts[k]))
-        area = cv2.contourArea(cnts[i])
-        if area < 200:
-            return False
-        holes = [cv2.contourArea(cnts[k]) for k in range(len(cnts)) if hier[0][k][3] == i]
-        if holes and max(holes) > 0.08 * area:
-            return True
-        if area / max(1.0, cv2.contourArea(cv2.convexHull(cnts[i]))) < SOLIDITY_ARC:
-            return True
-        return self._ring_fit(cnts[i], mask.shape) is not None
-
     def _curved_obs(self, mask, rus, t):
-        """Изогнутая трубка. Пятно с дырой или вогнутое — осевая линия по скелету пятна; сплошное пятно
-        без дыры (кольцо, видимое сбоку) — окружность по нижней кромке. Лучшая точка — где касательная
-        смотрит на робота: к кольцу подъезжают по касательной, без разворота."""
+        """Return (curved, observation). Never use a failed arc as a straight grasp."""
         cnts, hier = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
-        if not cnts:
-            return None
         outer = [i for i in range(len(cnts)) if hier[0][i][3] < 0]
         if not outer:
-            return None
+            return False, None
         i = max(outer, key=lambda k: cv2.contourArea(cnts[k]))
         area = cv2.contourArea(cnts[i])
-        holes = [cv2.contourArea(cnts[k]) for k in range(len(cnts)) if hier[0][k][3] == i]
-        if not (holes and max(holes) > 0.08 * area) and area / max(1.0, cv2.contourArea(cv2.convexHull(cnts[i]))) >= SOLIDITY_ARC:
-            # Сплошное пятно без дыры: скелет дал бы ось эллипса, поэтому кольцо берётся по нижней кромке.
+        dc = self.cfg['detection']
+        if area < max(200, dc.get('min_area_px', 60)) or (dc.get('max_area_px') and area > dc['max_area_px']):
+            return False, None
+        holes = [cnts[k] for k in range(len(cnts)) if hier[0][k][3] == i]
+        hole = max(holes, key=cv2.contourArea, default=None)
+        if hole is not None and cv2.contourArea(hole) > .06 * area:
+            ring = self._closed_obs(mask, hole, rus, t)
+            if ring is not None:
+                ring.contour = cnts[i]
+                return True, ring
+        elif area / max(1.0, cv2.contourArea(cv2.convexHull(cnts[i]))) >= SOLIDITY_ARC:
             fit = self._ring_fit(cnts[i], mask.shape)
-            return self._ring_obs(fit, rus, t) if fit is not None else None
+            if fit is None:
+                return False, None
+            obs = self._ring_obs(fit, rus, t, mask)
+            if obs is not None:
+                obs.contour = cnts[i]
+            return True, obs
+        return True, self._partial_obs(mask, rus, t, hole is not None and cv2.contourArea(hole) > .06 * area)
+
+    def _partial_obs(self, mask, rus, t, loop):
         g = self._grasp_tools()
         H, W = mask.shape[:2]
-        scale = 320.0 / W
+        scale = min(1.0, 180.0 / W)
         small = cv2.resize(mask, (int(round(W * scale)), int(round(H * scale))), interpolation=cv2.INTER_AREA)
         cs, _ = cv2.findContours(small, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         if not cs:
@@ -426,33 +512,48 @@ class ColorFloorVision(VisionBase):
         filled = np.zeros(small.shape, np.uint8)
         cv2.drawContours(filled, [c], -1, 1, -1)
         # Скелет считается по самому пятну с дырой: у кольца осевая линия — петля, а у залитого пятна — ось диска.
-        path = g.longest_path(g.thin(((small > 0) & (filled > 0)).astype(np.uint8)))
+        skel = g.thin(((small > 0) & (filled > 0)).astype(np.uint8))
+        floor = self._floor_fn(TUBE_RADIUS * 100.0)
+        if loop:
+            # У петли диаметр графа охватывает только половину обода, иногда
+            # целиком за границей калибровки. Для подгонки нужны обе половины.
+            pixels = (np.column_stack(np.nonzero(skel)[::-1]) + .5) / scale - .5
+            visible = np.array([q for p in pixels if (q := floor(*p)) is not None])
+            if len(visible) >= 12:
+                fit = self._arc_fit(visible)
+                if fit is not None:
+                    obs = self._ring_obs(fit[:3], rus, t, mask)
+                    if obs is not None:
+                        obs.cut, obs.conf = True, .7
+                        obs.contour = (c.reshape(-1, 2) / scale).astype(np.int32)
+                        return obs
+        path = g.longest_path(skel)
         if len(path) < 6:
             return None
-        pp = smooth(path / scale, 5)
-        floor = self._floor_fn(TUBE_RADIUS * 100.0)
+        pp = smooth((path + .5) / scale - .5, 5)
         fl = [floor(u, v) for u, v in pp]
         ok = np.array([p is not None for p in fl])
-        if ok.sum() < 6:
+        # Не соединять два участка через разрыв за границей калибровки.
+        spans = np.flatnonzero(np.diff(np.r_[False, ok, False])).reshape(-1, 2)
+        if not len(spans):
             return None
-        pp, fl = pp[ok], smooth(np.array([p for p in fl if p is not None], float), 5)
+        start, end = max(spans, key=lambda ab: ab[1]-ab[0])
+        if end - start < 6:
+            return None
+        pp, fl = pp[start:end], smooth(np.asarray(fl[start:end], float), 5)
         s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(fl, axis=0).T))])
         if s[-1] < 2 * TUBE_RADIUS:
             return None
-        # Концы видимой дуги — не концы трубки (кольцо продолжается за кадром): отступ от краёв пути 1 см.
-        lo, hi = 0.01, s[-1] - 0.01
-        if hi <= lo:
-            lo = hi = s[-1] / 2
-        cands = []
-        # Концы видимой дуги — не концы трубки (кольцо продолжается за кадром): отступ от краёв пути 1 см.
-        lo, hi = 0.01, s[-1] - 0.01
-        if hi <= lo:
-            lo = hi = s[-1] / 2
+        lo, hi = .01, s[-1] - .01
         fit = self._arc_fit(fl)
         if fit is not None:
-            return self._ring_obs(fit[:3], rus, t, arc=fit[3:])
+            obs = self._ring_obs(fit[:3], rus, t, mask, arc=fit[3:])
+            if obs is not None:
+                obs.contour = (c.reshape(-1, 2) / scale).astype(np.int32)
+                obs.path_px = pp.astype(np.int32)
+                return obs
         cands = []
-        for sc in (np.arange(lo, hi + 1e-6, g.CAND_STEP) if hi > lo else [lo]):
+        for sc in (np.arange(lo, hi + 1e-6, RING_STEP) if hi > lo else [lo]):
             i = int(np.argmin(np.abs(s - sc)))
             ia = int(np.argmin(np.abs(s - (sc - g.TANGENT_HALF))))
             ib = int(np.argmin(np.abs(s - (sc + g.TANGENT_HALF))))
@@ -460,8 +561,9 @@ class ColorFloorVision(VisionBase):
                 ia, ib = max(0, i - 2), min(len(fl) - 1, i + 2)
             phi = axis_deg(fl[ib] - fl[ia])
             score = toward_robot(fl[i][0], fl[i][1], phi) - 1.5 * abs(fl[i][0])
-            cands.append((float(fl[i][0]), float(fl[i][1]), float(phi), float(score),
-                          (int(pp[i][0]), int(pp[i][1]))))
+            uv = self._pixel_of(*fl[i], TUBE_RADIUS * 100)
+            if self._supported(uv, mask):
+                cands.append((float(fl[i][0]), float(fl[i][1]), float(phi), float(score), uv))
         if not cands:
             return None
         best = max(cands, key=lambda q: q[3])
@@ -504,14 +606,23 @@ class ColorFloorVision(VisionBase):
                 if self.filter_rus is not None and rus not in self.filter_rus:
                     continue
                 mask = cfd.mask_from_hsv(hsv, ranges, dc)
-                if self._is_curved(mask):
-                    curved = self._curved_obs(mask, rus, t)
+                is_curve, curved = self._curved_obs(mask, rus, t)
+                if not getattr(curved, 'closed', False):
+                    self._last_rim.pop(rus, None)
+                if is_curve:
+                    self.stabilizers[name].miss()
                     if curved is not None:
                         obs.append(curved)
+                        contour = curved.contour
+                        target = dict(contour=contour, bbox=cv2.boundingRect(contour))
+                        if hasattr(curved, 'path_px'):
+                            target.update(axis=curved.path_px, closed=getattr(curved, 'closed', False))
+                        fwd, right = (self.frames.robot_to_arm(curved.x, curved.z)
+                                      if self.frames.calibrated else (100*curved.z, 100*curved.x))
+                        result = dict(contact_px=curved.px, x_cm=right, y_cm=fwd)
+                        items.append((name, mask, target, result, 'изогнутая трубка'))
                     else:
-                        self.stabilizers[name].miss()
-                    items.append((name, mask, None, None,
-                                  'изогнутая трубка' if curved is not None else 'нет осевой линии'))
+                        items.append((name, mask, None, None, 'нет осевой линии'))
                     continue
                 target, note = cfd.find_target(mask, dc, self.hull)
                 res = None

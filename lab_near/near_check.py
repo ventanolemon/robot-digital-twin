@@ -122,16 +122,22 @@ def observe(args, cfg, folder):
         print("ВНИМАНИЕ. Метки далеко от плеча. Проверьте калибровку ближней зоны.")
     tmp = Path(folder)/"check.yaml"
     tmp.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf8")
-    v = create_vision(str(DATA), config=str(tmp), colors=[COLOR_NAMES[args.color]])
+    selected = None if args.color == "ALL" else [COLOR_NAMES[args.color]]
+    v = create_vision(str(DATA), config=str(tmp), colors=selected)
     if not v.frames.calibrated:
         print("Нет измеренного frames.json. Координаты и выбор точки предварительные.")
-    print("Высота и наклон из Frames", v.frames.cam_height_cm, v.frames.cam_pitch_deg)
+    print("Гомография", floor.name)
+    if v.sheet_pose is not None:
+        print(f"Оценка высоты по листу для поправки на толщину трубки {v.axis_height:.1f} см.")
+    else:
+        print("Высота и наклон из Frames", v.frames.cam_height_cm, v.frames.cam_pitch_deg)
     if args.image:
         img = input_frame(args, cfg)
         v.cam = SimpleNamespace(latest=lambda: (time.monotonic(), img, img), error="")
     else:
         v.start()
     count = hits = 0
+    preview = None
     started = time.monotonic()
     try:
         while time.monotonic() - started < 30 and count < (1 if args.image else 20):
@@ -142,12 +148,16 @@ def observe(args, cfg, folder):
                 count += 1
                 if vf.near:
                     hits += 1
-                    q = vf.near[0]
-                    r, x = v.frames.robot_to_arm(q.x, q.z) if v.frames.calibrated else (100*q.z, 100*q.x)
-                    print(f"{count:2d}  {q.color}  от плеча вправо {10*x:+.1f} мм, вперёд {10*r:.1f} мм,"
-                          f" ось {q.phi:+.1f}°, дуга {bool(getattr(q, 'curved', False))}", flush=True)
+                    for q in vf.near:
+                        r, x = v.frames.robot_to_arm(q.x, q.z) if v.frames.calibrated else (100*q.z, 100*q.x)
+                        kind = "кольцо" if getattr(q, "closed", False) else (
+                            "дуга" if getattr(q, "curved", False) else "пятно")
+                        print(f"{count:2d}  {q.color}  {kind}  вправо {10*x:+.1f} мм, вперёд {10*r:.1f} мм,"
+                              f" ось {q.phi:+.1f}°, пиксель {q.px}", flush=True)
                 else:
                     print(count, "цели нет", flush=True)
+                if args.preview and (count == 1 or hits == 1 and vf.near):
+                    preview = v.images().get("near")
             if not args.image:
                 time.sleep(.1)
     finally:
@@ -156,6 +166,14 @@ def observe(args, cfg, folder):
     print(f"Кадров с целью {hits}/{count}. Координаты относятся к выбранной точке захвата.")
     if not count:
         raise RuntimeError("Нет свежих кадров.")
+    if args.preview:
+        if preview is None:
+            raise RuntimeError("Кадр для разметки устарел.")
+        ok, data = cv2.imencode(".jpg", preview, [cv2.IMWRITE_JPEG_QUALITY, 94])
+        if not ok:
+            raise RuntimeError("Не удалось сохранить разметку.")
+        with args.preview.open("xb") as out:
+            out.write(data.tobytes())
 
 
 def main():
@@ -165,7 +183,8 @@ def main():
     action.add_argument("--snap", type=Path, help="снять исходный кадр PNG")
     action.add_argument("--floor", type=Path, help="подставить файл калибровки только для этой проверки")
     p.add_argument("--image", type=Path, help="исходный кадр из --snap вместо камеры")
-    p.add_argument("--color", default="GREEN", choices=sorted(COLOR_NAMES))
+    p.add_argument("--color", default="ALL", choices=["ALL", *sorted(COLOR_NAMES)])
+    p.add_argument("--preview", type=Path, help="сохранить разметку в новый файл JPEG")
     args = p.parse_args()
     cfg = cfd.load_config(str(DET/"detector_config_raspberry_pi.yaml"))
     if args.snap or args.sheet:
