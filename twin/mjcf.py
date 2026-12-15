@@ -175,7 +175,7 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         kind = t.get('kind')
         if kind == 'pop_tube':
             radius = prm['pop_tube_d']['v'] / 2
-        elif kind == 'ring':
+        elif kind in ('ring','flex'):
             radius = t.get('tube_radius', 0.01)
         else:
             radius = prm['target_d']['v'] / 2
@@ -183,21 +183,21 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         target_poses.append(pos)
         add(f'    <body name="target_{i}" pos="{pos}">')
         add(f'      <freejoint name="target_{i}"/>')
-        if kind == 'pop_tube':
+        if kind in ('pop_tube','flex'):
             # Add the mesh after the platform assets are available.
             add('    </body>')
             continue
         if kind == 'ring':
-            # Кольцо из силиконовой трубочки: осевая линия — окружность радиуса ring_radius, сечение — трубка радиуса
-            # tube_radius. Звенья-капсулы перекрываются: при 20 звеньях ломаная отходит от окружности меньше чем на 0,5 мм.
+            # Полуоси осевой линии заданы до захвата. Круг остаётся частным случаем.
             # soft = (solref τ, solimp d0, dwidth, width) — податливость силикона: губки вдавливаются в трубку.
             R, r, n = t.get('ring_radius', 0.0375), radius, int(t.get('segments', 20))
+            minor = t.get('ring_minor', R)
             soft = (' solref="%.4g 1" solimp="%.4g %.4g %.4g"' % tuple(t['soft'])) if t.get('soft') else ''
             for k in range(n):
                 a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
                 add('      <geom name="target_%d_geom_%d" type="capsule" fromto="%.6g %.6g 0 %.6g %.6g 0" size="%.6g" '
                     'mass="%.6g" rgba="%s" friction="%s"%s/>' % (
-                        i, k, R * math.cos(a0), R * math.sin(a0), R * math.cos(a1), R * math.sin(a1), r,
+                        i, k, R * math.cos(a0), minor * math.sin(a0), R * math.cos(a1), minor * math.sin(a1), r,
                         t.get('mass', 0.02) / n, t.get('rgba', '0.2 0.75 0.2 1'), t.get('friction', '0.6 0.005 0.0001'), soft))
             add('    </body>')
             continue
@@ -264,9 +264,18 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     from .assembly import add_accessories
     add_platform(root, geo, motor)
     add_accessories(root, geo)
+    home_key = root.find('./keyframe/key')
+    home_values = home_key.get('qpos').split()
+    extra = home_values[len(home_values)-7*len(targets):]
+    home_values = home_values[:len(home_values)-len(extra)]
     for i, spec in enumerate(targets):
+        home_values.extend(extra[i*7:i*7+7])
+        if spec.get('kind') == 'flex':
+            from .corrugation import add_loop
+            home_values.extend(map(str, add_loop(root, i, spec)))
         if spec.get('kind') == 'pop_tube':
             add_pop_tube(root, i, spec, prm)
+    home_key.set('qpos',' '.join(home_values))
     # MuJoCo reads joints in document order. Keep arm DOFs ahead of the four suspensions.
     chassis = root.find("./worldbody/body[@name='chassis']")
     base = chassis.find("body[@name='arm_base']")

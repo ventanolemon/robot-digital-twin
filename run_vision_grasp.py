@@ -32,7 +32,8 @@ GRIP_KP = 4000.0                      # жёсткость серво захва
 SPOTS = [(30, 0, 0), (30, 10, 0), (45, -15, 0), (20, -8, 0), (60, 0, 0), (15, 5, 0), (10, 0, 0), (40, 20, 0)]
 
 
-def run_spot(spot, limit_s, verbose=False, tol=None, tol_x=None, trace_from=10.0, ambient=0.45):
+def run_spot(spot, limit_s, verbose=False, tol=None, tol_x=None, trace_from=10.0, ambient=0.45,
+             record=None):
     d_cm, y_cm, _ = spot
     with open(os.path.join(PROFILE, 'cameras.json'), encoding='utf-8') as fh:
         prof = json.load(fh)
@@ -55,6 +56,8 @@ def run_spot(spot, limit_s, verbose=False, tol=None, tol_x=None, trace_from=10.0
     while br.t - t0 < limit_s:
         br.step()
         stack.step(manual)
+        if record is not None:
+            record(br, auto.state, mission.sub)
         if verbose and br.t - t0 >= max(10.0, trace_from) and br.t - t_print >= 0.5:
             t_print = br.t
             tube = br.body_pos('target_0')

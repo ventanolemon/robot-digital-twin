@@ -60,10 +60,132 @@
   #panel13 summary { cursor:pointer; color:var(--accent); margin:7px 0; }
   button:disabled { opacity:.55; cursor:default; }
   #fatal { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:40px; text-align:center; font-size:15px; background:var(--bg); z-index:9; }
+  :root { --accent:#006f67; --ink:#152e38; --line:#d6e1e6; --good:#08734c; }
+  [hidden] { display:none !important; }
+  #view { touch-action:none; }
+  button, select { transition:background .15s; }
+  button.on { color:#005b54; background:#dff6ef; border-color:#89cdbf; }
+  button.primary:hover { background:#005c55; }
+  input { accent-color:var(--accent); }
+  #top { justify-content:space-between; align-items:center; }
+  #step1 { background:#142e3b; color:white; font-weight:600; padding:8px 12px; border:none; }
+  .panel { border-radius:15px; padding:16px; scrollbar-width:thin; }
+  h2 { margin-top:16px; }
+  #modes, #presets { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+  #modes button { padding:7px 4px; }
+  #modes { margin:12px 0; }
+  .focus { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding-bottom:14px; }
+  .focus h2 { color:var(--accent); margin-top:12px; }
+  #lab-info, #play-info { font-size:15px; font-weight:600; margin:4px 0; }
+  #collect { flex:1; font-weight:600; }
+  #owner { display:grid; grid-template-columns:1fr 1fr; gap:4px; background:#e7eef1; border-radius:10px; padding:4px; margin:6px 0; }
+  #owner button { border:0; padding:7px 3px; background:transparent; }
+  #owner button.on { color:white; background:#086f68; font-weight:600; }
+  #hand-panel { padding-top:4px; }
+  #hand-panel .field { margin:0; font-size:12px; }
+  #hand-panel input[type=range] { cursor:pointer; accent-color:#087b73; touch-action:none; }
+  #hand-panel .field span { align-items:center; }
+  #hand-panel .field b { font-variant-numeric:tabular-nums; }
+  #hand-panel button { padding:6px 3px; font-size:12px; }
+  #hand-steps, #hand-tools { display:grid; grid-template-columns:1fr 1fr; gap:4px; }
+  #hand-steps button { text-align:left; padding-left:7px; }
+  #hand-steps button span { font-weight:700; color:var(--accent); margin-right:5px; }
+  #hand-steps button.on { background:#d7f3ef; color:#075853; }
+  #hand-steps { margin:5px 0; }
+  #hand-tools { grid-template-columns:1fr 1fr 1fr; margin:2px 0 7px; }
+  #hand-tools button { font-weight:600; }
+  #hand-tools #hand-stop { color:#b23636; }
+  #pause-setting { display:flex; gap:5px; font-size:12px; align-items:center; padding-top:4px; }
+  #grip-reading { font-size:12px; margin:4px 0; font-weight:600; font-variant-numeric:tabular-nums; }
+  body.hands #lab-note { min-height:0; }
+  body.hands #lab-info { font-size:14px; margin:4px 0 0; }
+  body.hands #modes { margin:5px 0; }
+  body.hands #left > .sub { display:none; }
+  body.hands #left > h1 { margin:0; }
+  body.hands #left { padding-top:8px; }
+  body.hands #lab { border-top:0; }
+  body.hands #hand-panel input[type=range] { margin:0; }
+  body.hands #hand-panel .field { margin-bottom:2px; }
+  @media(max-width:759px) {
+    body.hands #left { width:240px; max-height:calc(100% - 58px); padding:8px; left:6px; }
+    body.hands #left #modes { display:none; }
+    body.hands #left > h1 { display:none; }
+    body.hands #owner { margin-right:24px; }
+    body.hands #owner button { font-size:11px; }
+    body.hands #hand-steps button { font-size:11px; padding-left:4px; }
+    body.hands #feeds.floating { left:auto; right:6px; transform:none; width:min(230px,calc(100% - 260px)); }
+    body.hands #feed-buttons { flex-wrap:wrap; }
+  }
+  #lab-run button { padding:10px 8px; }
+  #lab-note { min-height:19px; }
+  #auto-move { vertical-align:middle; }
+  #movie { display:flex; align-items:center; gap:8px; margin-top:10px; }
+  #seek { flex:1; min-width:50px; }
+  .feed { border-radius:9px; display:block; width:100%; margin-top:6px; aspect-ratio:4/3; background:#e6ecef; }
+  #feeds { margin:12px 0; }
+  #feed-buttons { display:flex; gap:3px; background:#eef3f6; border-radius:8px; padding:3px; }
+  #feed-buttons button { border:0; flex:1; padding:5px; font-size:12px; background:transparent; }
+  #feed-buttons .on { background:white; color:#006c64; font-weight:650; box-shadow:0 1px 4px #16364020; }
+  .cam { display:block; width:100%; border:none; padding:0; margin:8px 0; position:relative; cursor:zoom-in; }
+  .cam span { position:absolute; inset:6px auto auto 6px; background:#112d3dcc; color:white; font-weight:600; font-size:11px; padding:2px 7px; border-radius:5px; }
+  #feed-info { font-size:11px; color:#44596c; line-height:1.5; }
+  #feeds.floating { position:fixed; top:50px; right:12px; width:min(320px,calc(100vw - 24px)); background:#ffffffef; border:1px solid #c8d7df; box-shadow:0 3px 14px #12283e20; padding:7px; margin:0; z-index:4; border-radius:12px; }
+  #feeds.floating .pair { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #feeds.floating .cam { margin:5px 0 0; }
+  #feeds.floating .feed { margin:0; }
+  #feeds.floating #feed-info { display:none; }
+  #camera-zoom { padding:10px; border:0; border-radius:15px; width:min(760px,94vw,100vh); color:var(--ink); }
+  #camera-zoom::backdrop { background:#0c2638aa; }
+  #camera-zoom img { width:100%; display:block; border-radius:10px; margin-top:8px; }
+  #camera-zoom .row { align-items:center; justify-content:space-between; }
+  #zoom-legend { padding:7px; }
+  @media (max-width:760px), (max-height:575px) {
+    #feeds.floating { width:min(246px,calc(100vw - 24px)); }
+    #feeds.floating .cam span { font-size:9px; padding:2px 4px; inset:3px auto auto 3px; }
+    #feed-buttons button { padding:4px; }
+  }
+  @media (max-width:570px) {
+    #feeds.floating { right:50%; transform:translateX(50%); }
+    #actions { max-width:96vw; }
+  }
+  #shape, #stiffness { width:100%; margin:8px 0 0; }
+  #strain { border-radius:10px; margin:8px 0; padding:6px 10px; background:#eef6f6; display:flex; align-items:center; gap:10px; }
+  #strain svg { width:82px; flex-shrink:0; }
+  #strain b { font-size:14px; font-variant-numeric:tabular-nums; }
+  #strain small { display:block; font-size:11px; color:#46646b; }
+  #strain-result { font-size:12px; line-height:1.4; padding:3px 0 7px; }
+  .flexMode #hint { font-size:12px; margin:auto; padding:4px 9px; background:#ffffffed; border-radius:8px; width:fit-content; max-width:90%; font-variant-numeric:tabular-nums; }
+  @media (max-height:630px) { #strain svg {width:56px} }
+
+  #shape-note { margin:5px 0; }
+  .dot { color:#087980; }
+  #play-oval { margin:8px 0; width:100%; }
+
+  #feeds h2 { display:flex; justify-content:space-between; align-items:center; margin:10px 0 0; }
+  #feeds h2 span { font-weight:500; color:var(--accent); }
+  #sensor { padding:9px 0; font-variant-numeric:tabular-nums; }
+  #stagebar { position:fixed; left:calc(var(--l) + 10px); right:calc(var(--r) + 10px); bottom:22px; display:flex; justify-content:center; pointer-events:none; }
+  #actions { pointer-events:auto; display:flex; gap:4px; align-items:center; padding:6px; border-radius:12px; background:#fffffff2; box-shadow:0 4px 18px #12304320; }
+  #actions button { border:0; font-weight:600; white-space:nowrap; }
+  body.experiment #hint { bottom:79px; }
+  #fatal { flex-direction:column; gap:12px; white-space:pre-wrap; }
+  #fatal a { color:var(--accent); }
+  #startup { max-width:500px; padding:28px; border-radius:16px; background:white; }
+  #boot-msg { font-weight:600; font-size:18px; margin-bottom:12px; }
+  #stagebar { z-index:4; }
+  #network { position:fixed; top:64px; left:50%; transform:translateX(-50%); color:white; background:#8b392e; border-radius:8px; padding:7px 14px; z-index:7; }
+  @media (max-width:700px) {
+    #top button, #actions button { padding:7px; font-size:12px; }
+    #step1 { font-size:11px; padding:6px; }
+    #t-right { font-size:0 !important; }
+    #t-right::after { content:'Данные'; font-size:12px; }
+    #actions { flex-wrap:wrap; justify-content:center; }
+  }
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="network" hidden role="alert"></div>
 <div id="top">
   <button id="t-left">☰ Управление</button>
   <div id="steps"></div>
@@ -74,12 +196,95 @@
 
 <div class="panel" id="left">
   <button class="close" data-close="left" title="Свернуть панель">✕</button>
-  <h1>Цифровой двойник робота 4WD</h1>
-  <p class="sub">MuJoCo и электрическая модель, расчёт на этом компьютере</p>
-
-  <h2>Управление</h2>
-  <div class="row"><button id="b-13">Комплекс 13_3</button><button id="b-classic">Базовый 4WD</button></div>
+  <h1>Робот 4WD</h1>
+  <p class="sub">Цифровой двойник · MuJoCo</p>
+  <div id="modes">
+    <button id="b-lab">Поиск и захват</button><button id="b-film">Повторы</button>
+    <button id="b-classic">Базовый 4WD</button><button id="b-13">Комплекс 13_3</button>
+  </div>
   <div id="cmd-error" class="bad"></div>
+  <div id="owner" role="group" aria-label="Управление рукой" hidden>
+    <button id="own-auto">Автоматика</button><button id="own-manual">Вручную</button>
+  </div>
+  <div id="strain" hidden>
+    <svg viewBox="-48 -43 96 86" role="img" aria-label="Изменение формы гофры">
+      <polygon id="strain-now" fill="none" stroke="#df383c" stroke-width="21" stroke-linejoin="round"/>
+      <polygon id="strain-rest" fill="none" stroke="#173947" stroke-width="1.35" stroke-dasharray="3 2"/>
+    </svg>
+    <div><small>Между метками обода</small><b id="strain-size"></b><small>Пунктир — ось до сжатия</small></div>
+  </div>
+  <div id="strain-result" hidden></div>
+  <section id="lab" class="focus" hidden>
+    <div id="lab-setup">
+    <select id="shape" aria-label="Форма кольца">
+      <option value="flex">Красная гофра · упругая</option>
+      <option value="round">Зелёный круг · Ø95 мм</option>
+      <option value="oval">Красный овал · 82 × 48 мм</option>
+    </select>
+    <select id="stiffness" aria-label="Жёсткость гофры" hidden>
+      <option value="soft">Мягкая гофра</option>
+      <option value="medium" selected>Средняя жёсткость</option>
+      <option value="firm">Жёсткая гофра</option>
+    </select>
+    <div class="note" id="shape-note">Смена формы создаёт новую сцену.</div>
+    <button id="play-oval">Смотреть укладку в контейнер</button>
+    </div>
+    <div id="lab-info" role="status"></div>
+    <div class="note" id="lab-note"></div>
+    <div id="hand-panel" hidden>
+      <div id="grip-reading"></div>
+      <label class="field"><span>Основание · Q / E<b id="ha-v0"></b></span><input aria-label="Угол основания" type="range" id="ha-0" min="-180" max="180" step="1"></label>
+      <label class="field"><span>Плечо<b id="ha-v1"></b></span><input aria-label="Плечо" type="range" id="ha-1" min="13" max="167" step="1"></label>
+      <label class="field"><span>Локоть<b id="ha-v2"></b></span><input aria-label="Локоть" type="range" id="ha-2" min="13" max="167" step="1"></label>
+      <label class="field"><span>Раскрытие губок<b id="ha-v3"></b></span><input aria-label="Раскрытие губок" type="range" id="ha-3" min="26" max="124" step="1"></label>
+      <div id="hand-tools">
+        <button data-hand="open">Открыть</button><button data-hand="home" title="Вернуть руку вперёд, сохраняя раскрытие губок">Обзор</button><button id="hand-stop">Стоп</button>
+      </div>
+      <div id="hand-steps">
+        <button data-hand="hover"><span>1</span>Над ободом</button>
+        <button data-hand="down"><span>2</span>Опустить</button>
+        <button data-hand="close"><span>3</span>Сжать</button>
+        <button data-hand="lift"><span>4</span>Поднять</button>
+        <button data-hand="carry"><span>5</span>Выше борта</button>
+        <button data-hand="rotate"><span>6</span>К контейнеру</button>
+        <button data-hand="release"><span>7</span>Уложить</button>
+        <button data-hand="clear"><span>8</span>Отвести</button>
+      </div>
+      <label id="pause-setting"><input type="checkbox" id="hand-wait" checked>Пауза после каждого шага</label>
+      <div class="note">Следующий шаг или движение ползунка снимает паузу. Пробел останавливает движение.</div>
+    </div>
+    <div class="row" id="lab-run"><button class="primary" id="collect">Найти и поднять</button><button class="danger" id="halt">Стоп</button></div>
+    <button id="last-pick" style="width:100%;margin-top:8px" hidden>Смотреть мой последний захват</button>
+    <p id="lab-instruction">Перетащите кольцо или щёлкните по полу. Робот продолжит с текущего места.</p>
+    <label id="auto-placement"><input type="checkbox" id="auto-move" checked> Запускать при перемещении</label>
+    <h2>Поставить относительно робота</h2>
+    <div id="presets">
+      <button data-place=".20,.0375">Под рукой</button><button data-place=".44,.08">Впереди</button>
+      <button data-place=".32,-.11">Правее</button><button data-place="-.38,.19">Позади</button>
+    </div>
+    <button id="lab-reset" style="margin-top:8px;width:100%">Вернуть начальную сцену</button>
+  </section>
+  <section id="film" class="focus" hidden>
+    <h2>Записи экспериментов</h2>
+    <div class="row"><select id="film-name" aria-label="Запись">
+      <option id="last-option" value="last" hidden disabled>Мой последний захват</option>
+      <option value="flex-medium">Гофра · средняя</option>
+      <option value="flex-soft">Гофра · мягкая</option>
+      <option value="flex-firm">Гофра · жёсткая</option>
+      <option value="oval">Красный овал · в контейнер</option>
+      <option value="near" selected>С места · 6 см</option>
+      <option value="0">Прямо · 30 см</option>
+      <option value="1">Слева · 30 см, сдвиг 10 см</option>
+      <option value="2">Справа · 45 см, сдвиг 15 см</option>
+    </select></div>
+    <div id="play-info"></div>
+    <div id="movie"><button id="pause">Пауза</button><input id="seek" aria-label="Позиция повтора" type="range" min="0" step=".04" value="0"></div>
+    <div id="play-time" class="note"></div>
+    <div class="row" style="margin-top:8px"><button id="rewind">С начала</button><button id="to-pick">К захвату</button></div>
+    <button id="to-bin" hidden style="width:100%;margin-top:7px">К укладке в контейнер</button>
+    <p class="note">Можно вращать сцену и менять камеру. «Поиск и захват» вернёт вас к живой симуляции.</p>
+  </section>
+  <div id="legacy">
   <div id="panel13" hidden>
     <div class="sub">72 мм · 469 имп/об · MuJoCo</div>
     <div class="row"><button class="primary" id="b-start13">Пуск</button><button class="danger" id="b-stop13">Стоп</button></div>
@@ -99,11 +304,13 @@
     <button id="b-reset">Сброс</button>
   </div>
 
+  </div>
   <h2>Компоновка</h2>
   <div class="row"><select id="layer" aria-label="Показать ярус">
     <option value="all">Вся сборка</option><option value="upper">Верхняя плита и платы</option>
     <option value="lower">Нижняя плита и подвеска</option><option value="fit">Все крепления отдельно</option>
   </select></div>
+  <div id="target-params">
   <h2>Цель для захвата</h2>
   <div class="row">
     <select id="p-target" aria-label="Форма цели">
@@ -123,15 +330,17 @@
   </div>
 
   <p class="note">Нажмите «Сброс», чтобы применить параметры сцены.</p>
+  </div>
+  <div id="driving">
   <h2>Езда</h2>
-  <div class="row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
+  <div class="row" id="bump-row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
   <div class="row"><div class="pad">
     <span></span><button data-key="w">▲</button><span></span>
     <button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
   </div></div>
-  <p class="note">Удерживайте кнопку или клавишу. В режиме сценария езда не действует.</p>
-
-  <h2>Ход подвески 4WD</h2>
+  <p class="note">В ручном режиме удерживайте кнопку или клавишу WASD.</p>
+  </div>
+  <details><summary style="margin-top:14px;cursor:pointer">Ход подвески 4WD</summary>
   <table class="tel">
     <tr><td>Колесо</td><td>Ступица / шток, мм</td></tr>
     <tr><td>Переднее левое</td><td id="t-lf">—</td></tr>
@@ -141,6 +350,8 @@
   </table>
   <p class="note">Отсчёт от сборочной позы. Плюс означает сжатие.</p>
 
+  </details>
+  <div id="arm-controls">
   <h2>Манипулятор</h2>
   <label class="field"><span>Поворот основания (115 — стоп) <b id="v-th1">115</b></span><input type="range" id="th1" min="85" max="145" step="1" value="115"></label>
   <div class="row"><button data-base="140">↺ влево</button><button data-base="115">стоп</button><button data-base="90">↻ вправо</button></div>
@@ -149,15 +360,16 @@
   <label class="field"><span>Захват θ4 <b id="v-th4">0</b></span><input type="range" id="th4" min="0" max="180" step="1" value="0"></label>
   <div class="row"><button id="b-home">Домой</button><button id="b-open">Открыть захват</button><button id="b-close">Закрыть захват</button></div>
 
+  </div>
   <h2>Камера</h2>
   <div class="row" id="cams">
     <button data-cam="axle">Подвеска</button>
-    <button data-cam="cam_near">Pi · 45°</button><button data-cam="cam_far">Дальняя</button>
+    <button data-cam="cam_near">Ближняя</button><button data-cam="cam_far">Дальняя</button>
     <button data-cam="iso" class="on">Общий</button><button data-cam="top">Сверху</button><button data-cam="side">Сбоку</button><button data-cam="grip">Захват</button><button data-cam="res">Резервуар</button><button data-cam="obj">Цель</button>
   </div>
 
   <h2>Скорость симуляции</h2>
-  <label class="field"><span>Множитель <b id="v-speed">1,00×</b></span><input type="range" id="speed" min="0.25" max="1.5" step="0.05" value="1"></label>
+  <label class="field"><span>Множитель <b id="v-speed">1,00×</b></span><input type="range" id="speed" min="0.25" max="4" step="0.05" value="1"></label>
 
   <h2>Сервер</h2>
   <div class="row"><button class="danger" id="b-stop">Остановить симулятор</button></div>
@@ -167,6 +379,17 @@
   <button class="close" data-close="right" title="Свернуть панель">✕</button>
   <h1>Телеметрия</h1>
   <p class="sub" id="conn">связь: подключение…</p>
+  <div id="feed-slot"><section id="feeds" hidden aria-label="Видеокамеры">
+    <div id="feed-buttons">
+      <button data-feed="raw">Кадр</button><button data-feed="overlay" class="on">Контуры</button><button data-feed="mask">Маска</button>
+    </div>
+    <div class="pair">
+      <button class="cam" data-enlarge="far" title="Увеличить дальнюю камеру"><img id="cam-far" class="feed" alt="Дальняя камера"><span>Дальняя ↗</span></button>
+      <button class="cam" data-enlarge="near" title="Увеличить ближнюю камеру"><img id="cam-near" class="feed" alt="Ближняя камера"><span>Ближняя ↗</span></button>
+    </div>
+    <div id="feed-info"></div>
+  </section></div>
+  <div id="sensor"></div><div id="motion" class="note"></div>
   <table class="tel">
     <tr><td>Время</td><td id="t-time">—</td></tr>
     <tr><td>Скорость расчёта</td><td id="t-speed">—</td></tr>
@@ -189,7 +412,35 @@
   </table>
   <div id="result"></div>
 </div>
-<div id="fatal"></div>
+<dialog id="camera-zoom">
+  <div class="row"><b id="zoom-name"></b><button id="zoom-close">Закрыть ×</button></div>
+  <img id="zoom-image" alt="Увеличенный кадр">
+  <div id="zoom-legend"></div>
+</dialog>
+<div id="stagebar" hidden><div id="actions">
+  <button data-cam="iso">Общий</button><button data-cam="top">Сверху</button><button data-cam="grip">Губки</button>
+  <button data-cam="res" id="bin-view" hidden>Контейнер</button>
+  <button id="quick" class="primary">Найти и поднять</button>
+</div></div>
+<div id="fatal" role="alert" style="display:flex"><div id="startup">
+  <div id="boot-msg">Загрузка симулятора…</div>
+  <div id="boot-help">Если сцена не появилась, запустите <b>start_sim.cmd</b> из корня проекта. Оставьте окно сервера открытым.</div>
+  <p><a href="http://127.0.0.1:8767/">Открыть запущенный симулятор</a></p>
+</div></div>
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('boot-msg').textContent = 'Открыт только файл интерфейса';
+    document.getElementById('boot-help').textContent = 'Для расчёта робота нужен локальный сервер. Запустите start_sim.cmd в папке проекта. Браузер откроется автоматически.';
+  } else {
+    window.addEventListener('error', e => {
+      if (e.message && document.getElementById('boot-msg')) document.getElementById('boot-msg').textContent = 'Ошибка запуска. ' + e.message;
+    });
+    setTimeout(() => {
+      const msg = document.getElementById('boot-msg');
+      if (msg && msg.textContent.includes('Загрузка')) msg.textContent = 'Сцена пока не загрузилась. Проверьте подключение к серверу.';
+    }, 8000);
+  }
+</script>
 
 <script type="module">
 import * as THREE from '/vendor/three.module.js';
@@ -200,15 +451,98 @@ const send = (cmd) => fetch('/cmd', { method: 'POST', headers: { 'Content-Type':
   .catch(() => { $('conn').textContent = 'команда не отправлена: нет связи'; });
 
 /* ---------- сцена ---------- */
-let renderer;
-try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-} catch (err) {
-  const box = $('fatal');
-  box.style.display = 'flex';
-  box.textContent = 'Не удалось запустить WebGL в этом браузере: ' + err.message;
-  throw err;
+// Some embedded browsers have no WebGL. Draw the projected silhouette of
+// each mechanical part on Canvas2D using the same poses, camera and controls.
+function canvasRenderer(canvas) {
+  const ctx = canvas.getContext('2d'), vp = new THREE.Matrix4(), mvp = new THREE.Matrix4();
+  if (!ctx) throw new Error('В браузере недоступны WebGL и Canvas 2D');
+  const point = new THREE.Vector3();
+  let w, h, last = -Infinity;
+  function project(vertices, i) {
+    point.fromBufferAttribute(vertices, i).applyMatrix4(mvp);
+    if (Math.abs(point.z) > 1) return null;
+    return [(1 + point.x)*w/2, (1 - point.y)*h/2, point.z];
+  }
+  function half(points) {
+    const edge = [];
+    for (const c of points) {
+      while (edge.length >= 2) {
+        const a = edge[edge.length-2], b = edge[edge.length-1];
+        if ((b[0]-a[0])*(c[1]-a[1]) > (b[1]-a[1])*(c[0]-a[0])) break;
+        edge.pop();
+      }
+      edge.push(c);
+    }
+    return edge;
+  }
+  return {
+    shadowMap: {}, setPixelRatio() {},
+    setSize(width, height) {
+      canvas.width = w = width;
+      canvas.height = h = height;
+      last = -Infinity;
+    },
+    render(scene, camera) {
+      const now = performance.now();
+      if (now-last < 50) return;
+      last = now;
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      ctx.fillStyle = '#e5ebf0';
+      ctx.fillRect(0,0,w,h);
+      mvp.multiplyMatrices(vp, grid.matrixWorld);
+      const lines = grid.geometry.attributes.position;
+      ctx.strokeStyle = '#c7d2dd';
+      ctx.beginPath();
+      for (let i=0; i<lines.count; i+=2) {
+        const a = project(lines,i), b = project(lines,i+1);
+        if (a && b) { ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); }
+      }
+      ctx.stroke();
+      const parts = [];
+      root.traverseVisible(mesh => {
+        if (!mesh.isMesh || mesh === floor) return;
+        mvp.multiplyMatrices(vp, mesh.matrixWorld);
+        const vertices = mesh.geometry.attributes.position;
+        const points = [];
+        let depth = 0;
+        const step = Math.max(1,Math.floor(vertices.count/180));
+        for (let i=0; i<vertices.count; i+=step) {
+          const p = project(vertices,i);
+          if (p) { points.push(p); depth += p[2]; }
+        }
+        if (points.length > 2) parts.push({points, depth:depth/points.length, material:mesh.material});
+      });
+      parts.sort((a,b)=>b.depth-a.depth);
+      ctx.strokeStyle = 'rgba(16,31,46,.32)';
+      for (const {points,material} of parts) {
+        points.sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+        ctx.beginPath();
+        for (const p of half(points).concat(half(points.reverse()))) ctx.lineTo(p[0],p[1]);
+        ctx.closePath();
+        ctx.globalAlpha = material.opacity;
+        ctx.fillStyle = material.color.getStyle();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#556a7e';
+      ctx.font = '12px system-ui';
+      ctx.fillText('Упрощённый вид · Canvas 2D', 15, 24);
+    }
+  };
 }
+
+let renderer;
+if (window.location?.search !== '?canvas=1') {
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  } catch (err) {
+    console.warn('WebGL недоступен, включён Canvas 2D', err);
+  }
+}
+if (!renderer) renderer = canvasRenderer($('view'));
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene();
@@ -336,11 +670,26 @@ async function loadModel(id) {
   }
 }
 const es = new EventSource('/state');
-es.onopen = () => { $('conn').textContent = 'связь: есть'; };
-es.onerror = () => { $('conn').textContent = 'связь: нет (сервер остановлен или перезапускается)'; };
+es.onopen = () => {
+  $('conn').textContent = 'Подключено · локальный сервер';
+  $('network').hidden = true;
+};
+es.onerror = () => {
+  $('conn').textContent = 'Нет связи';
+  $('network').textContent = 'Нет связи с симулятором. Запустите start_sim.cmd';
+  $('network').hidden = false;
+  sceneId = -1;
+};
 es.onmessage = (ev) => {
   const s = JSON.parse(ev.data);
-  if (s.scene !== sceneId) { sceneId = s.scene; loadModel(sceneId); }
+  if (s.scene !== sceneId) {
+    sceneId = s.scene;
+    if (s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
+      selectCamera('iso');
+      $('layer').value = 'all';
+    }
+    loadModel(sceneId);
+  }
   const now = performance.now();
   snapPrev = (snapCur && snapCur.scene === s.scene) ? snapCur : null;
   if (snapPrev) interval = Math.min(0.1, Math.max(0.01, (now - tCur) / 1000));
@@ -388,8 +737,10 @@ function renderFrame(now) {
     cameraMount.getWorldPosition(camera.position);
     cameraMount.getWorldQuaternion(camera.quaternion);
   } else {
-    const ce = Math.cos(cam.el);
-    camera.position.set(tgt.x + cam.dist * ce * Math.cos(cam.az), tgt.y + cam.dist * Math.sin(cam.az), tgt.z + cam.dist * ce * Math.sin(cam.az));
+    const ce = Math.cos(cam.el), dist = cam.dist * fit;
+    const az = (cam.follow === 'tip' || cam.follow === 'res') && snapCur ?
+      cam.az - snapCur.tel.psi * Math.PI / 180 : cam.az;
+    camera.position.set(tgt.x + dist * ce * Math.cos(az), tgt.y + dist * Math.sin(cam.el), tgt.z + dist * ce * Math.sin(az));
     camera.lookAt(tgt);
   }
   sun.target.position.copy(tgt);
@@ -403,7 +754,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   // на узком экране открытая панель закрывает часть сцены: сдвигаем центр вида в свободную часть окна
-  const shift = document.body.classList.contains('narrow') ? (ui.left ? -152 : (ui.right ? 152 : 0)) : 0;
+  const shift = window.innerWidth > 610 && document.body.classList.contains('narrow') ? (ui.left ? -152 : (ui.right ? 152 : 0)) : 0;
   if (shift) camera.setViewOffset(w, h, shift, 0, w, h); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
@@ -411,21 +762,24 @@ function resize() {
 /* ---------- панели ---------- */
 const ui = { left: false, right: false, init: false, last: 'left' };
 function layout() {
-  const wide = window.innerWidth >= 1000;
-  if (!ui.init) { ui.left = wide; ui.right = wide; ui.init = true; }
+  const wide = window.innerWidth >= 1080;
+  if (!ui.init) { ui.left = window.innerWidth >= 760; ui.right = wide; ui.init = true; }
   if (!wide && ui.left && ui.right) { if (ui.last === 'left') ui.right = false; else ui.left = false; }
   const l = (wide && ui.left) ? 316 : 0, r = (wide && ui.right) ? 316 : 0;
   document.documentElement.style.setProperty('--l', l + 'px');
   document.documentElement.style.setProperty('--r', r + 'px');
   $('left').classList.toggle('open', ui.left);
   $('right').classList.toggle('open', ui.right);
+  const dock = $('feeds');
+  dock.classList.toggle('floating', !ui.right);
+  (ui.right ? $('feed-slot') : document.body).appendChild(dock);
   $('t-left').classList.toggle('on', ui.left);
   $('t-right').classList.toggle('on', ui.right);
   document.body.classList.toggle('narrow', !wide);
   resize();
 }
-$('t-left').onclick = () => { ui.left = !ui.left; if (ui.left) { ui.right = false; ui.last = 'left'; } layout(); };
-$('t-right').onclick = () => { ui.right = !ui.right; if (ui.right) { ui.left = false; ui.last = 'right'; } layout(); };
+$('t-left').onclick = () => { ui.left = !ui.left; if (ui.left) { if (window.innerWidth < 1080) ui.right = false; ui.last = 'left'; } layout(); };
+$('t-right').onclick = () => { ui.right = !ui.right; if (ui.right) { if (window.innerWidth < 1080) ui.left = false; ui.last = 'right'; } layout(); };
 document.querySelectorAll('.close').forEach((b) => b.addEventListener('click', () => { ui[b.dataset.close] = false; layout(); }));
 window.addEventListener('resize', layout);
 
@@ -434,37 +788,75 @@ const PRESETS = {
   cam_near: { follow: 'cam_near', off: [0.25, 0, 0.02] },
   cam_far: { follow: 'cam_far', off: [0.65, 0, 0.05] },
   axle: { follow: 'chassis', off: [0.105, 0, 0.052], az: 0, el: 0.06, dist: 0.39 },
-  iso: { follow: 'chassis', off: [0.06, 0.0, 0.10], az: 0.75, el: 0.42, dist: 0.95 },
-  top: { follow: 'chassis', off: [0.10, 0.0, 0.05], az: Math.PI, el: 1.5, dist: 1.0 },
+  iso: { follow: 'pair', off: [0, 0, .08], az: 1.04, el: .54, dist: 1 },
+  top: { follow: 'pair', off: [0, 0, 0], az: Math.PI / 2, el: 1.5707, dist: 1.12 },
   side: { follow: 'chassis', off: [0.08, 0.0, 0.10], az: Math.PI / 2, el: 0.08, dist: 0.8 },
   grip: { follow: 'tip', off: [0, 0, 0], az: 0.9, el: 0.35, dist: 0.4 },
-  res: { follow: 'res', off: [0, 0, 0], az: 0.5, el: 1.0, dist: 0.45 },
+  res: { follow: 'res', off: [0, 0, 0], az: 1.57, el: 1.36, dist: 0.40 },
   obj: { follow: 'obj', off: [0, 0, 0], az: 0.9, el: 0.5, dist: 0.4 }
 };
 const cam = Object.assign({ pan: [0, 0, 0] }, PRESETS.iso);
+let fit = 1;
 function camTarget() {
+  fit = 1;
   const s = snapCur;
   if (!s || !s.bodies.length) return tgt.set(0, 0.1, 0);
   const b = s.bodies[0], t = s.tel;                       // bodies[0] — шасси
   const c = Math.cos(t.psi * Math.PI / 180), sn = Math.sin(t.psi * Math.PI / 180);
   let x, y, z;
-  if (cam.follow === 'tip') { x = t.tip[0]; y = t.tip[1]; z = t.tip[2]; }
+  if (cam.follow === 'pair') {
+    const dx = t.obj[0]-b[0], dy = t.obj[1]-b[1];
+    const gap = Math.hypot(dx, dy);
+    const off = Math.max(0, .5 - .045 / Math.max(.01, gap));
+    x = b[0] + dx*off; y = b[1] + dy*off; z = cam.off[2];
+    fit = Math.max(.87, (gap+.40) / (.61*Math.min(camera.aspect,1.25)));
+  }
+  else if (cam.follow === 'tip') { x = t.tip[0]; y = t.tip[1]; z = t.tip[2]; }
   else if (cam.follow === 'obj') { x = t.obj[0]; y = t.obj[1]; z = t.obj[2]; }
   else if (cam.follow === 'res') { x = b[0] + c * resPos[0] - sn * resPos[1]; y = b[1] + sn * resPos[0] + c * resPos[1]; z = b[2] + resPos[2]; }
   else { x = b[0] + c * cam.off[0] - sn * cam.off[1]; y = b[1] + sn * cam.off[0] + c * cam.off[1]; z = b[2] + cam.off[2]; }
   return tgt.set(x + cam.pan[0], z + cam.pan[2], -(y + cam.pan[1]));
 }
-document.querySelectorAll('#cams button').forEach((b) => b.addEventListener('click', () => {
-  Object.assign(cam, PRESETS[b.dataset.cam], { pan: [0, 0, 0] });
-  document.querySelectorAll('#cams button').forEach((x) => x.classList.toggle('on', x === b));
-}));
+function selectCamera(name) {
+  Object.assign(cam, PRESETS[name], {pan:[0,0,0]});
+  document.querySelectorAll('[data-cam]').forEach(b => b.classList.toggle('on', b.dataset.cam === name));
+}
+document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => selectCamera(b.dataset.cam)));
 let drag = null;
 const view = $('view');
-view.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; view.setPointerCapture(e.pointerId); });
+const pointer = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0,1,0),0);
+const marker = new THREE.Mesh(new THREE.RingGeometry(.0275,.0475,48),
+    new THREE.MeshBasicMaterial({color:0x00ab73, side:THREE.DoubleSide, transparent:true, opacity:.7}));
+marker.visible = false;
+root.add(marker);
+function floorPoint(e) {
+  if (!snapCur?.collection || onboard.has(cam.follow)) return null;
+  const rect = view.getBoundingClientRect();
+  pointer.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1, y:1-2*(e.clientY-rect.top)/rect.height}, camera);
+  const p = pointer.ray.intersectPlane(ground, new THREE.Vector3());
+  return p && [p.x, -p.z];
+}
+function place(x,y) {
+  send({cmd:'place', scene:snapCur.scene, x, y, auto:!snapCur.collection.hand && $('auto-move').checked});
+}
+view.addEventListener('pointerdown', (e) => {
+  const pan = e.button === 2 || e.shiftKey;
+  const p = !pan && floorPoint(e);
+  const obj = snapCur?.tel.obj;
+  const moving = p && pointer.ray.distanceToPoint(new THREE.Vector3(obj[0],obj[2],-obj[1])) < .059;
+  drag = {x:e.clientX, y:e.clientY, pan, moving, distance:0};
+  view.setPointerCapture(e.pointerId);
+});
 view.addEventListener('pointermove', (e) => {
   if (!drag || onboard.has(cam.follow)) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
+  drag.distance += Math.hypot(dx, dy);
+  if (drag.moving) {
+    const p = floorPoint(e);
+    if (p) { marker.visible = true; marker.position.set(p[0], p[1], .004); }
+    return;
+  }
   if (drag.pan) {
     const k = cam.dist * 0.0015;
     const dX = -(Math.sin(cam.az) * dx + Math.cos(cam.az) * dy) * k;
@@ -475,8 +867,15 @@ view.addEventListener('pointermove', (e) => {
     cam.el = Math.max(-0.05, Math.min(1.55, cam.el + dy * 0.006));
   }
 });
-view.addEventListener('pointerup', () => { drag = null; });
-view.addEventListener('pointercancel', () => { drag = null; });
+view.addEventListener('pointerup', e => {
+  if (drag && !drag.pan && (drag.moving || drag.distance < 5)) {
+    const p = floorPoint(e);
+    if (p) place(...p);
+  }
+  marker.visible = false;
+  drag = null;
+});
+view.addEventListener('pointercancel', () => { drag = null; marker.visible = false; });
 view.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(0.12, Math.min(6, cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
 view.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -496,13 +895,150 @@ function setText(id, text, cls) {
   if (el.textContent !== text) el.textContent = text;
   if (cls !== undefined) el.className = cls;
 }
-let profile13 = null, cameraFrame = '';
+let viewMode = 'overlay', zoomCamera = '';
+function updateFeeds(s) {
+  const key = [s.scene, s.camera_frame, viewMode].join('-');
+  if (!s.camera_frame || key === feedFrame) return;
+  const suffix = '-' + viewMode;
+  for (const name of ['far','near']) {
+    const src = '/' + name + suffix + '.jpg?frame=' + key;
+    $('cam-'+name).src = src;
+    if (zoomCamera === name) $('zoom-image').src = src;
+  }
+  const note = viewMode === 'overlay' ? !s.collection && !s.replay ?
+    'Голубым выделена граница цвета. Разметка для просмотра.' : 'Голубой контур — граница цвета. Белая линия — ось обода. ' +
+    (s.replay ? 'Разметка восстановлена по кадрам повтора.' : 'Жёлтый крест — точка захвата.') :
+    viewMode === 'mask' ? 'Белые пиксели проходят фильтр цвета кольца.' : 'Исходное изображение камеры MuJoCo.';
+  setText('feed-info',note);
+  setText('zoom-legend',note);
+  feedFrame = key;
+}
+document.querySelectorAll('[data-feed]').forEach(b => b.onclick = () => {
+  viewMode = b.dataset.feed;
+  document.querySelectorAll('[data-feed]').forEach(el => el.classList.toggle('on',el === b));
+  if (snapCur) updateFeeds(snapCur);
+});
+document.querySelectorAll('[data-enlarge]').forEach(b => b.onclick = () => {
+  zoomCamera = b.dataset.enlarge;
+  setText('zoom-name',zoomCamera==='near' ? 'Ближняя камера' : 'Дальняя камера');
+  $('zoom-image').src = $('cam-'+zoomCamera).src;
+  $('camera-zoom').showModal();
+});
+$('zoom-close').onclick = () => $('camera-zoom').close();
+$('camera-zoom').onclose = () => { zoomCamera = ''; };
+const handInputs = [0,1,2,3].map(i => $('ha-'+i));
+let editingJoint = -1;
+function updateHand(lab,t) {
+  const hand = lab && lab.hand;
+  document.body.classList.toggle('hands',!!hand);
+  $('owner').hidden = !lab;
+  $('own-manual').classList.toggle('on',!!hand);
+  $('own-manual').ariaPressed = String(!!hand);
+  $('own-auto').ariaPressed = String(!hand);
+  $('own-auto').classList.toggle('on',!hand);
+  $('hand-panel').hidden = !hand;
+  $('lab-setup').hidden = $('lab-run').hidden = $('auto-placement').hidden = !!hand;
+  if (!hand) { editingJoint = -1; return; }
+  $('hand-wait').checked = hand.pauseAfter;
+  const grip = lab.inside ? 'Кольцо в контейнере' : lab.gripping ? 'Обод в губках' : 'Губки свободны';
+  setText('grip-reading',grip+' · '+f(t.opening*1000,1)+' мм',lab.inside || lab.gripping ? 'good':'');
+  handInputs.forEach((el,i) => {
+    if (editingJoint !== i) el.value = Math.round(hand.target[i]);
+    const requested = f(el.value,0)+'°';
+    setText('ha-v'+i, i===0 && Math.abs(t.yaw-el.value)>1 ? f(t.yaw,0)+'° → '+requested : requested);
+  });
+  document.querySelectorAll('#hand-steps button').forEach(b => b.disabled = hand.moving && !lab.frozen);
+}
+let profile13 = null, cameraFrame = '', feedFrame = '', seeking = false;
+const oldHint = $('hint').textContent;
+function updateExperiment(s) {
+  const lab = s.collection, film = s.replay, active = !!(lab || film);
+  document.body.classList.toggle('experiment', active);
+  $('lab').hidden = $('sensor').hidden = $('motion').hidden = !lab;
+  $('feeds').hidden = !s.camera_frame;
+  updateFeeds(s);
+  $('bin-view').hidden = !(lab?.oval || film?.oval);
+  $('to-bin').hidden = !film?.oval;
+  $('film').hidden = !film;
+  $('last-pick').hidden = $('last-option').hidden = $('last-option').disabled = !s.has_recording;
+  if (!s.has_recording && $('film-name').value === 'last') $('film-name').value = 'near';
+  $('legacy').hidden = $('target-params').hidden = $('arm-controls').hidden = active;
+  $('driving').hidden = !!film;
+  $('bump-row').hidden = active;
+  $('stagebar').hidden = !active;
+  $('b-lab').classList.toggle('on', !!lab);
+  $('b-film').classList.toggle('on', !!film);
+  setText('hint', lab ? 'Щелчок по полу — поставить кольцо · Потяните фон для вращения · Пробел — стоп' :
+    film ? 'Пробел — пауза · Колесо — масштаб · Мышь — вращение' : oldHint);
+  updateHand(lab,s.tel);
+  const dims = s.tel.flex;
+  $('strain').hidden = !dims || !!lab?.hand;
+  $('stiffness').hidden = !lab?.flex;
+  const finished = dims && (film?.ended || lab?.inside != null);
+  $('strain-result').hidden = !finished;
+  if (dims) {
+    const points = shape => shape.map(([x,y]) => x+','+(-y)).join(' ');
+    $('strain-now').setAttribute('points',points(dims.outline));
+    $('strain-rest').setAttribute('points',points(dims.reference));
+    setText('strain-size', f(dims.length,1)+' × '+f(dims.width,1)+' мм');
+    setText('hint','Поперёк шасси '+f(dims.box[1],1)+' мм · Проём 54 мм · Наклон '+f(dims.tilt,0)+'°');
+    if (finished) {
+      const status = s.tel.inside ? 'Под бортом остался зазор '+f(dims.clearance,1)+' мм' :
+        dims.clearance < 0 && dims.atBin ? 'Край выше борта на '+f(-dims.clearance,1)+' мм' : 'Укладка не подтверждена';
+      setText('strain-result',status+' · Наклон '+f(dims.tilt,1)+'°',s.tel.inside ? 'good' : 'bad');
+    }
+  }
+  document.body.classList.toggle('flexMode',!!dims);
+  if (lab) {
+    if (document.activeElement !== $('shape')) $('shape').value = lab.flex ? 'flex' : lab.oval ? 'oval' : 'round';
+    if (document.activeElement !== $('stiffness')) $('stiffness').value = lab.stiffness;
+    setText('play-oval',lab.flex ? 'Смотреть опыт с этой жёсткостью' : 'Смотреть укладку в контейнер');
+    setText('shape-note',lab.flex ? 'Смена жёсткости вернёт сцену в исходное положение.' : lab.oval ? 'Овал сжат заранее. Проём 90 × 54 мм. Смена формы сбросит сцену.' : 'Смена формы создаёт новую сцену.');
+    setText('lab-info', lab.phase, lab.inside || lab.phase === 'Кольцо поднято' ? 'good' : '');
+    const action = lab.oval ? 'Собрать в контейнер' : 'Найти и поднять';
+    setText('collect',action);
+    setText('lab-note', lab.message || (lab.active ? 'Робот управляется по датчикам' : 'Поставьте цель или нажмите «' + action + '»'));
+    $('collect').disabled = lab.active;
+    setText('quick', lab.active ? 'Стоп' : action, lab.active ? 'danger' : 'primary');
+    setText('lab-instruction',lab.hand ? 'Для тренировки поставьте кольцо кнопкой «Под рукой». Перенос цели не запускает поиск.' :
+        'Перетащите кольцо или щёлкните по полу. Робот продолжит с текущего места.');
+    if (lab.hand) {
+      setText('lab-info',lab.frozen ? 'Рука · пауза' : lab.phase);
+      setText('lab-note',lab.message);
+      setText('quick',lab.frozen ? 'Продолжить' : 'Пауза','primary');
+    } else if (!lab.active && (lab.inside || lab.gripping)) {
+      setText('lab-note',lab.inside ? 'Переставьте кольцо для нового поиска.' : 'Кольцо в губках. Вручную уложите его или переставьте цель.');
+      $('collect').disabled = true;
+      setText('quick','Вручную','primary');
+    }
+    setText('sensor', lab.inside ? 'Укладка подтверждена по контактам с дном' : lab.lifting ? 'При подъёме расстояние по полу не измеряется' : lab.camera ? (lab.camera==='near' ? 'Ближняя' : 'Дальняя') +
+      ' · вперёд ' + f(lab.forward,1) + ' см · ' + (lab.left < 0 ? 'вправо ' : 'влево ') + f(Math.abs(lab.left),1) + ' см' :
+      'Кольцо вне поля зрения');
+    setText('motion', 'Гироскоп ' + f(lab.gyro,1) + ' °/с · Энкодеры ' + lab.ticks.join(' / '));
+  }
+  if (film) {
+    const label = film.ended ? 'Заново' : film.paused ? 'Продолжить' : 'Пауза';
+    setText('pause',label);
+    setText('quick',label,'primary');
+    if (!seeking) {
+      $('seek').max = film.duration;
+      $('seek').value = s.t;
+    }
+    if (document.activeElement !== $('film-name')) $('film-name').value = film.name;
+    const setup = ['0','1','2'].includes(film.name) && s.t < 10;
+    setText('play-info', film.ended ? film.outcome : setup ?
+        'Калибровка гироскопа · ' + Math.ceil(10-s.t) + ' с' : film.task + ' · ' + film.phase);
+    setText('play-time', f(s.t,1) + ' с / ' + f(film.duration,1) + ' с');
+  }
+}
 function updateUI(s) {
   const t = s.tel;
   const p = profile13 = s.stack13;
+  const focused = !!(s.collection || s.replay);
+  updateExperiment(s);
   $('panel13').hidden = !p;
   $('b-13').classList.toggle('on', !!p);
-  $('b-classic').classList.toggle('on', !p);
+  $('b-classic').classList.toggle('on', !p && !focused);
   $('b-scenario').hidden = !!p;
   setText('cmd-error', s.command_error || '');
   if (p) {
@@ -521,11 +1057,12 @@ function updateUI(s) {
     }
     $('near13').style.display = p.camera ? 'block' : 'none';
   }
-  stepsEl.style.display = p ? 'none' : '';
-  $('step1').style.display = p ? 'block' : '';
+  stepsEl.style.display = p || focused ? 'none' : '';
+  $('step1').style.display = p || focused ? 'block' : '';
   setText('t-time', f(s.t, 2) + ' с');
   setText('t-speed', f(s.speed, 2) + '×' + (s.speed < s.speed_set - 0.05 ? ' (задано ' + f(s.speed_set, 2) + '×)' : ''));
-  setText('t-mode', p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : 'ручной');
+  const livePhase = s.collection?.hand && s.collection.frozen ? 'Рука · пауза' : s.collection?.phase;
+  setText('t-mode', s.replay ? 'Повтор' : s.collection ? livePhase : p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : 'ручной');
   $('b-bump').classList.toggle('on', t.bump);
   for (const [tag, q] of Object.entries(t.suspension)) {
     setText('t-' + tag, f(q.travel_mm, 2) + ' / ' + f(q.compression_mm, 2));
@@ -546,7 +1083,7 @@ function updateUI(s) {
   setText('t-flat', t.flat === null ? '—' : (t.flat ? 'да' : 'нет'), t.flat === null ? '' : (t.flat ? 'good' : 'bad'));
   const idx = s.mode === 'scenario' ? STEP_ORDER.indexOf(s.step) : -1;
   stepsEl.querySelectorAll('span').forEach((el, i) => { el.className = i === idx ? 'on' : (i < idx ? 'done' : ''); });
-  setText('step1', p ? '13_3 · ' + p.state : idx < 0 ? 'Ручной режим' : 'Сценарий: ' + STEP_NAMES[s.step] + ' · ' + (idx + 1) + '/' + STEP_ORDER.length);
+  setText('step1', s.replay ? (s.replay.ended ? s.replay.outcome : 'Повтор · ' + s.replay.phase) : s.collection ? livePhase : p ? '13_3 · ' + p.state : idx < 0 ? 'Ручной режим' : 'Сценарий: ' + STEP_NAMES[s.step] + ' · ' + (idx + 1) + '/' + STEP_ORDER.length);
   const r = s.result, box = $('result');
   if (r) {
     box.style.display = 'block';
@@ -585,19 +1122,87 @@ function params() {
     : { kind: 'reference', length: parseFloat(target) };
   return { variant: $('p-variant').value, stop: parseFloat($('p-stop').value), axis: $('p-axis').value, ...shape };
 }
+const playback = options => send({cmd:'playback', ...options});
+function toggleFilm() {
+  const r = snapCur?.replay;
+  if (r) playback(r.ended ? {position:0, paused:false} : {paused:!r.paused});
+}
+function changeOwner(cmd) {
+  keys.clear(); editingJoint = -1;
+  send({cmd,scene:snapCur.scene});
+}
+$('own-manual').onclick = () => { if (!snapCur.collection.hand) changeOwner('manual'); };
+$('own-auto').onclick = () => { if (snapCur.collection.hand) changeOwner('auto'); };
+$('hand-stop').onclick = () => changeOwner('stop');
+function handCommand(options) {
+  if (snapCur?.collection?.hand) send({cmd:'hand',scene:snapCur.scene,...options});
+}
+handInputs.forEach((el,i) => {
+  el.addEventListener('pointerdown',()=> { editingJoint = i; });
+  el.addEventListener('input',()=> {
+    setText('ha-v'+i,f(el.value,0)+'°');
+    handCommand({axis:i,value:+el.value});
+  });
+  const done=()=> { editingJoint=-1; };
+  for (const event of ['pointerup','pointercancel','blur']) el.addEventListener(event,done);
+});
+document.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => handCommand({preset:b.dataset.hand}));
+$('hand-wait').onchange = () => handCommand({pauseAfter:$('hand-wait').checked});
+$('shape').onchange = $('stiffness').onchange = () => {
+  keys.clear(); send({cmd:'shape',shape:$('shape').value,stiffness:$('stiffness').value});
+};
+$('play-oval').onclick = () => { keys.clear(); send({cmd:'replay',name:snapCur.collection.flex ? 'flex-'+snapCur.collection.stiffness : 'oval'}); };
+$('to-bin').onclick = () => { selectCamera('res'); playback({position:snapCur.replay.drop,paused:false}); };
+$('b-lab').onclick = () => { keys.clear(); send({cmd:'lab'}); };
+$('collect').onclick = () => { keys.clear(); send({cmd:'collect'}); };
+$('halt').onclick = () => { keys.clear(); send({cmd:'stop'}); };
+$('lab-reset').onclick = () => { keys.clear(); send({cmd:'reset'}); };
+$('last-pick').onclick = () => { keys.clear(); send({cmd:'replay',name:'last'}); };
+$('b-film').onclick = $('film-name').onchange = () => {
+  keys.clear();
+  const fromLab = snapCur?.collection;
+  send({cmd:'replay', name:fromLab?.flex ? 'flex-'+fromLab.stiffness : $('film-name').value});
+};
+$('pause').onclick = toggleFilm;
+$('quick').onclick = () => {
+  if (snapCur?.replay) toggleFilm();
+  else if (snapCur?.collection) {
+    const lab=snapCur.collection;
+    if (lab.hand) handCommand({paused:!lab.frozen});
+    else changeOwner(lab.active ? 'stop' : lab.inside || lab.gripping ? 'manual' : 'collect');
+  }
+};
+$('rewind').onclick = () => { selectCamera('iso'); playback({position:0, paused:false}); };
+$('to-pick').onclick = () => { selectCamera('grip'); playback({position:snapCur.replay.pick, paused:false}); };
+$('seek').oninput = e => { seeking = true; playback({position:+e.target.value, paused:true}); };
+$('seek').onchange = e => { seeking = false; playback({position:+e.target.value, paused:true}); };
+document.querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
+  const [x,y] = snapCur.collection.oval && b.dataset.place === '.20,.0375'
+    ? [.201,snapCur.collection.flex ? .0214 : .014] : b.dataset.place.split(',').map(Number);
+  const base = snapCur.bodies[0], psi = snapCur.tel.psi * Math.PI / 180;
+  place(base[0]+Math.cos(psi)*x-Math.sin(psi)*y, base[1]+Math.sin(psi)*x+Math.cos(psi)*y);
+  selectCamera('iso');
+});
 $('b-13').onclick = () => { if (!profile13) send({cmd:'stack13', ...params()}); };
-$('b-classic').onclick = () => { if (profile13) send({cmd:'classic', ...params()}); };
+$('b-classic').onclick = () => { send({cmd:'classic', ...params()}); };
 $('b-start13').onclick = () => { keys.clear(); send({cmd:'start'}); };
 $('b-stop13').onclick = () => { keys.clear(); send({cmd:'stop'}); };
 $('b-scenario').onclick = () => send(Object.assign({ cmd: 'scenario' }, params()));
 $('b-reset').onclick = () => send(Object.assign({ cmd: 'reset' }, params()));
 $('b-bump').onclick = () => {
   send(Object.assign({ cmd: 'bump' }, params()));
-  document.querySelector('[data-cam="axle"]').click();
+  selectCamera('axle');
 };
 $('b-manual').onclick = () => send({ cmd: 'manual' });
 $('b-stop').onclick = () => { if (window.confirm('Остановить симулятор? Страница перестанет обновляться.')) send({ cmd: 'shutdown' }); };
 
+// In a narrow side panel a drawer can cover the whole grasp. Close it on launch.
+document.querySelectorAll('#play-oval,#collect,#last-pick,#to-pick,#to-bin,[data-place]').forEach(b =>
+  b.addEventListener('click', () => {
+    if (snapCur?.collection?.hand && b.dataset.place) return;
+    if (window.innerWidth < 760 && ui.left) { ui.left = false; layout(); }
+  })
+);
 const keys = new Set();
 function drive() {
   const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
@@ -634,7 +1239,18 @@ $('speed').addEventListener('input', () => send({ cmd: 'speed', value: parseFloa
 
 const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' };
 window.addEventListener('keydown', (e) => {
-  if (e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
+  if (e.code === 'Space' && (snapCur?.collection || snapCur?.replay)) {
+    e.preventDefault();
+    if (!e.repeat) { keys.clear(); if (snapCur.replay) toggleFilm(); else send({cmd:'stop'}); }
+    return;
+  }
+  if (snapCur?.collection?.hand && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+    e.preventDefault();
+    handCommand({axis:0,value:+handInputs[0].value+(e.code==='KeyQ'?5:-5)});
+    return;
+  }
+  const handDrive = snapCur?.collection?.hand && ['KeyW','KeyA','KeyS','KeyD'].includes(e.code);
+  if (!handDrive && e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
   const k = KEYMAP[e.code];
   if (k) { if (!keys.has(k)) { keys.add(k); drive(); } e.preventDefault(); return; }
   if (e.code === 'KeyQ' || e.code === 'KeyE') { const a = cur(); a[0] = e.code === 'KeyQ' ? 140 : 90; setArm(a); e.preventDefault(); }
@@ -642,8 +1258,8 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code];
-  if (k) { keys.delete(k); drive(); }
-  else if (e.code === 'KeyQ' || e.code === 'KeyE') { const a = cur(); a[0] = 115; setArm(a); }
+  if (k && keys.delete(k)) drive();
+  else if (!snapCur?.collection && (e.code === 'KeyQ' || e.code === 'KeyE')) { const a = cur(); a[0] = 115; setArm(a); }
 });
 window.addEventListener('blur', () => { if (keys.size) { keys.clear(); drive(); } });
 

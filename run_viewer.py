@@ -36,7 +36,7 @@ LIMITS = {'stop': (0.05, 0.15), 'length': (0.03, 0.09)}
 class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
-    def __init__(self, variant='v6', stack13=False):
+    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False):
         self.model = load_model()
         self.geo = load_geometry()
         self.front = self.geo['params']['front_edge_x']['v']
@@ -54,19 +54,39 @@ class Sim:
         self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(HOME)}
         self.result = None
         self.stack = None
+        self.collection = self.replay = self.parked = None
+        self.last_pick = None
+        self.monitor = None
         self.command_error = ''
-        self._build(False, stack13=stack13)
+        self._build(False, stack13=stack13, lab=lab or oval or flex, oval=oval, flex=flex)
 
     # ---- сцена
-    def _build(self, scenario, bump=False, stack13=False):
+    def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
+               flex=False, stiffness='medium'):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
         # В 13_3 контакт с полом должен попасть внутрь области исходной гомографии.
         targets = [{'pos': (.37 if stack13 else x_obj + .40, 0.), 'length': length,
                     'kind': p['kind'], 'axis': p['axis'], 'color': p['color']}]
-        stack = None
-        if stack13:
+        stack = collection = player = None
+        if lab or replay is not None:
+            from twin.collection import Collection, Replay, build_scene
+            if replay is not None:
+                from twin.corrugation import EXPERIMENTS
+                saved = self.last_pick if replay == 'last' else None
+                br = build_scene(oval=saved.oval if saved else replay == 'oval',
+                                 flex=saved.flex if saved else replay in EXPERIMENTS,
+                                 stiffness=saved.stiffness if saved else EXPERIMENTS.get(replay,'medium'))
+                player = Replay(replay, br, self.last_pick)
+            elif self.parked:
+                collection = self.parked
+                self.parked = None
+                br = collection.br
+            else:
+                br = build_scene(oval=oval,flex=flex,stiffness=stiffness)
+                collection = Collection(br)
+        elif stack13:
             from twin.stack13 import Stack13, build_bridge
             br = build_bridge(p['variant'], targets, bump)
             stack = Stack13(br)
@@ -75,13 +95,32 @@ class Sim:
         sc = GraspScenario(br, stop=p['stop'], length=length) if scenario else None
         if self.stack:
             self.stack.close()
+        if self.replay:
+            self.replay.close()
+        if self.monitor:
+            self.monitor.close()
+        self.monitor = None
+        if self.collection:
+            if player:
+                self.parked = self.collection
+            else:
+                self.collection.close()
+        if self.parked and not player:
+            self.parked.close()
+            self.parked = None
         with self.lock:
             self.stack = stack
+            self.collection, self.replay = collection, player
             self.command_error = ''
             self.br, self.sc = br, sc
             self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
             self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else HOME)}
+            if collection:
+                self.manual['th'] = [115., *collection.pose]
+                self.mode = 'auto' if collection.active else 'manual'
+            if player:
+                self.mode = 'replay'
             self.result = None
             self.body_ids = list(range(1, br.m.nbody))
             self.scene_id += 1
@@ -107,10 +146,74 @@ class Sim:
 
     def _apply(self, cmd):
         name = cmd.get('cmd')
-        if name in ('scenario', 'reset', 'bump', 'stack13', 'classic'):
+        if 'scene' in cmd and cmd['scene'] != self.scene_id:
+            return
+        if name == 'lab':
+            if not self.collection:
+                self._build(False, lab=True)
+        elif name == 'replay':
+            self._build(False, replay=str(cmd.get('name', 'near')))
+        elif name == 'playback' and self.replay:
+            if 'position' in cmd:
+                self.replay.seek(float(cmd['position']))
+            if 'paused' in cmd:
+                self.replay.paused = bool(cmd['paused'])
+        elif name in ('reset','shape') and self.collection:
+            oval = self.br.oval if name == 'reset' else cmd.get('shape') == 'oval'
+            flex = self.br.flex if name == 'reset' else cmd.get('shape') == 'flex'
+            stiffness = self.br.stiffness if name == 'reset' else cmd.get('stiffness','medium')
+            self._build(False, lab=True, oval=oval,flex=flex,stiffness=stiffness)
+        elif name in ('scenario', 'reset', 'bump', 'stack13', 'classic'):
             self._set_params(cmd)
             use13 = name == 'stack13' or (self.stack is not None and name in ('reset', 'bump'))
             self._build(name == 'scenario', name == 'bump', stack13=use13)
+        elif self.replay and name not in ('shutdown', 'speed'):
+            return
+        elif self.collection and name in ('place', 'collect', 'stop', 'manual', 'auto'):
+            c = self.collection
+            self.command_error = ''
+            if name == 'place':
+                from twin.collection import place_on_floor
+                place_on_floor(self.br, float(cmd['x']), float(cmd['y']))
+                if c.hand:
+                    c.manual_place()
+                else:
+                    c.restart(bool(cmd.get('auto', c.active)))
+            elif name == 'collect':
+                if c.hand or c.active:
+                    return
+                if c.inside or c.gripping():
+                    raise ValueError('Кольцо в захвате или контейнере. Переставьте его для нового поиска.')
+                c.restart()
+            elif name in ('manual', 'auto'):
+                c.switch_control(name == 'manual')
+            elif c.hand:
+                c.stop('Ручное управление')
+                c.hand.ready(c)
+                c.frozen = True
+            elif c.active:
+                c.stop()
+                c.pick = None
+                c.inside = None
+            self.mode = 'auto' if c.active else 'manual'
+            self.manual.update(vl=0, vr=0, th=[115., *c.pose])
+        elif self.collection and name == 'hand':
+            c = self.collection
+            if not c.hand:
+                return
+            self.command_error = ''
+            if 'axis' in cmd:
+                c.hand.set_axis(c, cmd['axis'], float(cmd['value']))
+            elif 'preset' in cmd:
+                c.hand.preset(c, cmd['preset'])
+            elif 'pauseAfter' in cmd:
+                c.hand.pause_after = bool(cmd['pauseAfter'])
+            elif 'paused' in cmd:
+                c.frozen = bool(cmd['paused'])
+                if c.frozen:
+                    self.manual.update(vl=0, vr=0)
+        elif self.collection and (name == 'arm' or (self.collection.active and name == 'drive')):
+            return
         elif self.stack and name in ('start', 'stop', 'manual'):
             self.stack.command(name)
             self.mode = 'manual' if self.stack.manual else 'auto'
@@ -125,6 +228,13 @@ class Sim:
         elif name == 'drive' and self.sc is None:
             self.manual['vl'] = max(-100.0, min(100.0, float(cmd.get('vl', 0.0))))
             self.manual['vr'] = max(-100.0, min(100.0, float(cmd.get('vr', 0.0))))
+            if self.collection and self.collection.frozen and (self.manual['vl'] or self.manual['vr']):
+                if self.collection.hand:
+                    self.collection.frozen = False
+                else:
+                    self.collection.stop('Ручное управление')
+                    self.collection.pick = None
+                    self.collection.inside = None
         elif name == 'arm' and self.sc is None:
             th = cmd.get('angles')
             if isinstance(th, (list, tuple)) and len(th) == 4:
@@ -138,7 +248,25 @@ class Sim:
 
     def step(self):
         br = self.br
-        if self.stack is not None:
+        if self.replay:
+            self.replay.update(br.mj_dt)
+            return
+        if self.collection:
+            if self.collection.frozen:
+                return
+            try:
+                self.collection.tick(self.manual)
+            except Exception as exc:
+                self.command_error = str(exc)
+                self.collection.stop('Ошибка датчика')
+                self.manual.update(vl=0, vr=0)
+            self.manual['th'] = [self.collection.rotation, *self.collection.pose]
+            self.mode = 'auto' if self.collection.active else 'manual'
+            if self.collection.frozen:
+                if not self.collection.hand and (not br.oval or self.collection.inside):
+                    self.last_pick = self.collection.recording
+                return
+        elif self.stack is not None:
             self.stack.step(self.manual)
         elif self.sc is not None:
             self.sc(br, br.t)
@@ -163,22 +291,65 @@ class Sim:
 
     def loop(self):
         last = 0.0
+        prev = time.perf_counter()
         while self.running:
             self._drain()
             if not self.running:
                 break
+            if self.replay or (self.collection and self.collection.frozen):
+                now = time.perf_counter()
+                if self.replay:
+                    self.replay.update(min(.1, now - prev) * self.speed)
+                    try:
+                        self.replay.refresh()
+                    except Exception as exc:
+                        self.command_error = f'Камеры повтора недоступны. {exc}'
+                else:
+                    self.t_wall, self.k_wall = now, self.br.k
+                prev = now
+                self._publish()
+                time.sleep(.03)
+                continue
+            prev = time.perf_counter()
             self.step()
             now = time.perf_counter()
             due = self.t_wall + (self.br.k - self.k_wall) * self.br.mj_dt / self.speed
             if now - due > 0.1:                              # отстаём больше чем на 100 мс — сдвигаем шкалу, не догоняем
                 self.t_wall, self.k_wall = now, self.br.k
             if now - last >= 0.033:
+                if not self.collection:
+                    self._monitor_cameras()
                 self._publish()
                 last = now
             if due > now:
                 time.sleep(min(0.02, due - now))
         if self.stack:
             self.stack.close()
+        for experiment in (self.collection, self.parked, self.replay, self.monitor):
+            if experiment:
+                experiment.close()
+
+    def _monitor_cameras(self):
+        # Legacy scenarios retain their own perception and control loops.
+        if self.monitor is False:
+            return
+        try:
+            if self.monitor is None:
+                from twin.camera_views import CameraViews
+                red = self.params['kind'] != 'pop_tube' or self.params['color'] == 'red'
+                self.monitor = CameraViews(self.br,legacy_red=red)
+            if self.monitor.last_t is None or self.br.t-self.monitor.last_t >= .2:
+                self.monitor.capture(self.br,on_floor=False)
+        except Exception as exc:
+            self.command_error = f'Нет изображения камер. {exc}'
+            if self.monitor:
+                self.monitor.close()
+            self.monitor = False
+
+    @property
+    def views(self):
+        experiment = self.collection or self.replay
+        return experiment.views if experiment else self.monitor
 
     # ---- состояние для браузера
     def _publish(self):
@@ -188,7 +359,7 @@ class Sim:
         meas = (br.k - self.k_wall) * br.mj_dt / span if span > 1e-6 else 0.0
         line = tw.lines[0]
         peak = tw.peak.get('v_' + line, (0.0, 0.0))
-        if self.params['kind'] == 'pop_tube':
+        if self.collection or self.replay or self.params['kind'] == 'pop_tube':
             tilt = math.degrees(math.acos(min(1., abs(d.body('target_0').xmat[8]))))
         else:
             tilt = math.degrees(math.asin(min(1., abs(d.geom('target_0_geom').xmat[8]))))
@@ -209,10 +380,22 @@ class Sim:
             'obj': [round(v, 3) for v in br.body_pos('target_0')], 'obj_tilt': round(tilt, 1),
             'inside': None, 'flat': None, 'max_squeeze': None,
         }
+        if getattr(br, 'flex', False):
+            from twin.corrugation import dimensions
+            shape = dimensions(br)
+            tel.update(flex=shape, obj=shape['center'], obj_tilt=shape['tilt'])
         if self.sc is not None:
             res = self.sc.result()
             tel['inside'], tel['flat'], tel['max_squeeze'] = res['inside_reservoir'], res['placed_flat'], res['max_squeeze_n']
+        elif self.collection:
+            tel['inside'] = self.collection.inside
+        elif self.replay and self.replay.paused and self.replay.position >= self.replay.duration and br.oval:
+            tel['inside'] = self.replay.delivered
         snap = {
+            'camera_frame': self.views.frame if self.views else 0,
+            'has_recording': self.last_pick is not None,
+            'collection': self.collection.status() if self.collection else None,
+            'replay': self.replay.status(tel) if self.replay else None,
             'stack13': self.stack.status() if self.stack else None, 'command_error': self.command_error,
             'scene': self.scene_id, 't': round(br.t, 3), 'mode': self.mode,
             'step': self.sc.step if self.sc is not None else None,
@@ -222,6 +405,8 @@ class Sim:
             'tel': tel, 'manual': {'vl': self.manual['vl'], 'vr': self.manual['vr'], 'th': list(self.manual['th'])},
             'params': dict(self.params), 'result': self.result,
         }
+        if self.replay:
+            snap['speed'] = 0 if self.replay.paused else self.speed
         with self.lock:
             self.snapshot = snap
 
@@ -291,16 +476,19 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, self.three, 'text/javascript; charset=utf-8')
         elif path == '/model':
             self._send(200, json.dumps(self.sim.describe()).encode('utf-8'), 'application/json; charset=utf-8')
-        elif path == '/near.jpg':
-            stack = self.sim.stack
-            jpeg = stack.cam.jpeg if stack else None
+        elif path in ('/near.jpg', '/far.jpg', '/near-raw.jpg','/far-raw.jpg','/near-overlay.jpg', '/far-overlay.jpg',
+                      '/near-mask.jpg', '/far-mask.jpg'):
+            stack, views = self.sim.stack, self.sim.views
+            jpeg = views.images.get(path[1:-4].removesuffix('-raw')) if views else None
+            if stack and path == '/near.jpg':
+                jpeg = stack.cam.jpeg
             self._send(200 if jpeg else 404, jpeg or b'', 'image/jpeg')
         elif path == '/snapshot':
             with self.sim.lock:
                 snap = self.sim.snapshot
             self._send(200, json.dumps(snap, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         elif path == '/health':
-            self._send(200, b'{"ok": true}', 'application/json')
+            self._send(200, b'{"ok": true, "app": "robot-twin"}', 'application/json')
         elif path == '/state':
             self._stream()
         else:
@@ -348,7 +536,11 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser(description='Интерактивный симулятор цифрового двойника')
     ap.add_argument('--port', type=int, default=8765)
-    ap.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
+    modes = ap.add_mutually_exclusive_group()
+    modes.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
+    modes.add_argument('--lab', action='store_true', help='свободная постановка цели и поиск по камерам')
+    modes.add_argument('--oval', action='store_true', help='красный овал с укладкой в контейнер')
+    modes.add_argument('--flex', action='store_true', help='упругое кольцо из секций гофры')
     ap.add_argument('--open', action='store_true', help='открыть страницу в браузере')
     ap.add_argument('--variant', choices=('v6', 'ont'), default='v6')
     ap.add_argument('--stop', action='store_true', help='остановить запущенный сервер')
@@ -367,11 +559,21 @@ def main():
         Handler.index = fh.read()
     with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
         Handler.three = fh.read()
-    sim = Sim(args.variant, stack13=args.stack13)
+    sim = Sim(args.variant, stack13=args.stack13, lab=args.lab, oval=args.oval, flex=args.flex)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     except OSError as exc:
+        if args.open:
+            try:
+                with urllib.request.urlopen(url + '/health', timeout=2) as response:
+                    if json.load(response).get('app') == 'robot-twin':
+                        import webbrowser
+                        webbrowser.open(url + '/')
+                        print('Симулятор уже работает на %s/' % url)
+                        return 0
+            except (OSError, ValueError, AttributeError):
+                pass
         print('порт %d занят: %s' % (args.port, exc))
         sim.running = False
         return 1

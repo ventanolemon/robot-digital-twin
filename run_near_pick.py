@@ -17,8 +17,10 @@ OBSERVE = (90, 90, 124)
 
 class Bench:
     """Use the simulated Uno link for commands and the three ADC inputs for feedback."""
-    def __init__(self, bridge):
+    def __init__(self, bridge, record=None):
         self.br = bridge
+        self.record = record
+        self.phase = 'Наблюдение'
         self.port = sim.UnoPort(bridge.tw, sim.app.Battery(str(PROFILE)))
         self.link = sim.protocol.Link(self.port)
         self.fb = sim.app.ArmFeedback(PROFILE, clock=lambda: bridge.t)
@@ -59,6 +61,8 @@ class Bench:
             raise RuntimeError('nonstationary command')
         for _ in range(ticks * round(.05 / self.br.mj_dt)):
             self.br.step()
+            if self.record is not None:
+                self.record(self.br, self.phase, 'Ближний захват')
 
     def pick(self, snapshots=None):
         gate = Lock(self.table)
@@ -83,6 +87,7 @@ class Bench:
         cmd = OBSERVE
         for k in range(400):
             phase = control.stage
+            self.phase = phase
             self.advance(cmd)
             cmd = control.tick(self.br.t, self.feedback(), lambda: self.sense()[1])
             if cmd is None:
@@ -148,14 +153,14 @@ class Snapshots:
             path.write_bytes(cv2.imencode('.jpg', np.hstack(tiles), [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tobytes())
 
 
-def run(forward_mm=60., left_mm=37.5, preview=None):
+def run(forward_mm=60., left_mm=37.5, preview=None, record=None):
     # Only the scene builder is given the placement. The controller never receives it.
     prof = json.loads((PROFILE / 'cameras.json').read_text(encoding='utf8'))
     obj = dict(RING, pos=(FRONT+forward_mm/1000, left_mm/1000))
     br = sim.build_bridge('ont', [obj], cameras=prof['cameras'], parts=prof['parts'], grip_kp=GRIP_KP)
     br.tw.battery.soc = 1.
     br.m.vis.headlight.ambient[:] = .45
-    bench = Bench(br)
+    bench = Bench(br, record)
     snapshots = Snapshots() if preview else None
     try:
         result = bench.pick(snapshots)
