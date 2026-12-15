@@ -7,7 +7,7 @@
 import math
 import xml.etree.ElementTree as ET
 
-from .suspension import add_platform
+from .suspension import add_platform, mesh_data, vector
 
 
 def quat_from_axes(x, y, z):
@@ -58,9 +58,33 @@ def f(v):
     return ' '.join('%.6g' % c for c in v)
 
 
+def add_pop_tube(root, i, spec, params):
+    """Жёсткое кольцо по обмерам. STL виден, а контактные капсулы оставляют отверстие."""
+    assets = root.find('asset')
+    if assets.find("mesh[@name='pop_tube']") is None:
+        vertices, faces = mesh_data('pop_tube.stl')
+        ET.SubElement(assets, 'mesh', name='pop_tube', vertex=vertices, face=faces, scale='.001 .001 .001')
+    body = root.find(f"./worldbody/body[@name='target_{i}']")
+    cross = spec.get('axis') == 'y'
+    color = '.85 .15 .15 1' if spec.get('color') == 'red' else '.12 .78 .29 1'
+    ET.SubElement(body, 'geom', name=f'target_{i}_geom', type='mesh', mesh='pop_tube', rgba=color,
+                  euler=vector((0, 0, math.pi / 2 if cross else 0)), mass='0', contype='0', conaffinity='0')
+    a, b = params['ring_axes']['v']
+    if cross:
+        a, b = b, a
+    points = [(a / 2 * math.cos(math.tau * k / 32), b / 2 * math.sin(math.tau * k / 32), 0)
+              for k in range(32)]
+    segments = list(zip(points, points[1:] + points[:1]))
+    mass_per_m = spec.get('mass', .05) / sum(math.dist(p, q) for p, q in segments)
+    for k, (p, q) in enumerate(segments):
+        ET.SubElement(body, 'geom', name=f'target_{i}_rib_{k}', type='capsule', fromto=vector(p + q),
+                      size=str(params['pop_tube_d']['v'] / 2), mass=str(mass_per_m * math.dist(p, q)),
+                      rgba='0 0 0 0', friction='0.6 0.005 0.0001')
+
+
 def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=False, contacts=False, targets=(), bump=False,
                 grip_kp=400.0):
-    """contacts=True: полый резервуар, сталкивающиеся губки и целевые объекты (свободные цилиндры)."""
+    """contacts=True: полый резервуар, сталкивающиеся губки и свободные цилиндры и кольца."""
     P = lambda n: model['params'][n]['v']
     sh, prm, arm = geo['shared'], geo['params'], geo['arm']
     if sonars is None:
@@ -112,8 +136,10 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         if p['name'] in ('reservoir', 'yaw_plate', 'cam_mount', 'cam_near_body'):
             continue
         half = [s / 2.0 for s in p['size']]
+        # Keep board inertia in the box. The detailed PCB and ports are visual only.
+        rgba = '0 0 0 0' if p['name'] in ('pi', 'uno_shield', 'pca9685') else f(p['rgba'])
         add('      <geom name="%s" type="box" pos="%s" size="%s" mass="%.6g" rgba="%s" contype="0" conaffinity="0"/>' % (
-            p['name'], f(p['pos']), f(half), p['mass'], f(p['rgba'])))
+            p['name'], f(p['pos']), f(half), p['mass'], rgba))
     if contacts:
         resv = next(p for p in geo['parts'] if p['name'] == 'reservoir')
         rx, ry, rz = resv['pos']
@@ -138,21 +164,35 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
             add('      <site name="%s" pos="%s" zaxis="%.6g %.6g 0" size="0.004"/>' % (s['name'], f(s['pos']), math.cos(yaw), math.sin(yaw)))
     for cam in geo['cameras']:
         q = camera_quat(0.0, cam['pitch_deg'])
-        add('      <camera name="%s" pos="%s" quat="%s" fovy="%.6g"/>' % (cam['name'], f(cam['pos']), f(q), cam['fovy_deg']))
+        add('      <camera name="%s" pos="%s" quat="%s" fovy="%.6g"/>' % (cam['name'], f(cam['pos']), vector(q), cam['fovy_deg']))
     add('    </body>')
     if bump:
         add('    <body name="bump" pos="0.25 0.09 0.003">')
         add('      <geom name="bump" type="box" contype="3" size="0.03 0.035 0.003" mass="0" rgba="1 0.55 0.03 1"/>')
         add('    </body>')
+    target_poses = []
     for i, t in enumerate(targets):
-        if t.get('kind') == 'ring':
+        kind = t.get('kind')
+        if kind == 'pop_tube':
+            radius = prm['pop_tube_d']['v'] / 2
+        elif kind == 'ring':
+            radius = t.get('tube_radius', 0.01)
+        else:
+            radius = prm['target_d']['v'] / 2
+        pos = vector((*t['pos'][:2], radius + .0005))
+        target_poses.append(pos)
+        add(f'    <body name="target_{i}" pos="{pos}">')
+        add(f'      <freejoint name="target_{i}"/>')
+        if kind == 'pop_tube':
+            # Add the mesh after the platform assets are available.
+            add('    </body>')
+            continue
+        if kind == 'ring':
             # Кольцо из силиконовой трубочки: осевая линия — окружность радиуса ring_radius, сечение — трубка радиуса
             # tube_radius. Звенья-капсулы перекрываются: при 20 звеньях ломаная отходит от окружности меньше чем на 0,5 мм.
             # soft = (solref τ, solimp d0, dwidth, width) — податливость силикона: губки вдавливаются в трубку.
-            R, r, n = t.get('ring_radius', 0.0375), t.get('tube_radius', 0.01), int(t.get('segments', 20))
+            R, r, n = t.get('ring_radius', 0.0375), radius, int(t.get('segments', 20))
             soft = (' solref="%.4g 1" solimp="%.4g %.4g %.4g"' % tuple(t['soft'])) if t.get('soft') else ''
-            add('    <body name="target_%d" pos="%.6g %.6g %.6g">' % (i, t['pos'][0], t['pos'][1], r + 0.0005))
-            add('      <freejoint name="target_%d"/>' % i)
             for k in range(n):
                 a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
                 add('      <geom name="target_%d_geom_%d" type="capsule" fromto="%.6g %.6g 0 %.6g %.6g 0" size="%.6g" '
@@ -166,10 +206,8 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
             euler = '0 1.5707963 %.6g' % t['yaw']
         else:
             euler = '0 1.5707963 0' if t.get('axis', 'x') == 'x' else '1.5707963 0 0'
-        add('    <body name="target_%d" pos="%.6g %.6g 0.0105">' % (i, t['pos'][0], t['pos'][1]))
-        add('      <freejoint name="target_%d"/>' % i)
-        add('      <geom name="target_%d_geom" type="cylinder" size="0.01 %.6g" euler="%s" mass="%.6g" rgba="0.85 0.15 0.15 1" friction="0.6 0.005 0.0001"/>' % (
-            i, length / 2.0, euler, t.get('mass', 0.05)))
+        add('      <geom name="target_%d_geom" type="cylinder" size="%.6g %.6g" euler="%s" mass="%.6g" rgba="0.85 0.15 0.15 1" friction="0.6 0.005 0.0001"/>' % (
+            i, radius, length / 2.0, euler, t.get('mass', 0.05)))
         add('    </body>')
     add('  </worldbody>')
     add('  <tendon>')
@@ -216,8 +254,8 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     # Free chassis, arm, then four coordinates per corner (arm, wheel, eye, rod).
     lift = wheel_r - min(w['pos'][2] for w in geo['wheels'])
     key_qpos = f([0, 0, lift, 1, 0, 0, 0, 0, hj['q1'], hj['q2'], 0, 0] + [0] * (4 * len(geo['wheels'])))
-    for t in targets:
-        key_qpos += '  %.6g %.6g 0.0105 1 0 0 0' % (t['pos'][0], t['pos'][1])
+    for pos in target_poses:
+        key_qpos += f'  {pos} 1 0 0 0'
     add('    <key name="home" qpos="%s" ctrl="0 0 0 0  0 %.6g %.6g %.6g"/>' % (key_qpos, hj['q1'], hj['q2'], hj['opening']))
     add('  </keyframe>')
     add('</mujoco>')
@@ -226,6 +264,9 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     from .assembly import add_accessories
     add_platform(root, geo, motor)
     add_accessories(root, geo)
+    for i, spec in enumerate(targets):
+        if spec.get('kind') == 'pop_tube':
+            add_pop_tube(root, i, spec, prm)
     # MuJoCo reads joints in document order. Keep arm DOFs ahead of the four suspensions.
     chassis = root.find("./worldbody/body[@name='chassis']")
     base = chassis.find("body[@name='arm_base']")

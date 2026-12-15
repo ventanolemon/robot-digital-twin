@@ -1,7 +1,7 @@
 {
   "spot": [
-    -0.0009,
-    0.1954,
+    -0.001,
+    0.1986,
     -0.3
   ],
   "pose": [
@@ -10,5 +10,5 @@
   ],
   "place_pose": null,
   "grip_open": 124,
-  "grip_closed": 62
+  "grip_closed": 66
 }

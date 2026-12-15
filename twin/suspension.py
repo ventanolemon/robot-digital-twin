@@ -16,10 +16,11 @@ def relative(point, origin):
     return tuple(a - b for a, b in zip(point, origin))
 
 
-@lru_cache(maxsize=24)
+@lru_cache(maxsize=64)
 def mesh_data(file):
     """Embed the binary STL as indexed triangles. XML also works on non-ASCII Windows paths."""
-    data = (CAD / 'meshes' / file).read_bytes()
+    folder = 'camera_mount' if file in ('Fixed_66.stl', 'Fixed_68.stl', 'Fixed_70.stl') else 'meshes'
+    data = (CAD / folder / file).read_bytes()
     dtype = [('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('attr', '<u2')]
     triangles = np.frombuffer(data, dtype=dtype, offset=84)
     vertices, faces = np.unique(triangles['vertices'].reshape(-1, 3), axis=0, return_inverse=True)
@@ -35,14 +36,21 @@ def add_platform(root, geo, motor):
     assets = source.find('asset')
     root.insert(list(root).index(root.find('worldbody')), assets)
     for mesh in assets.findall('mesh'):
-        vertices, faces = mesh_data(mesh.attrib.pop('file'))
+        file = mesh.attrib.pop('file')
+        vertices, faces = mesh_data('pivot_72.stl' if file == 'pivot_bracket.stl' else file)
         mesh.set('vertex', vertices)
         mesh.set('face', faces)
     parts = {p['name']: p for p in geo['parts']}
     geometry = {g.get('name'): g for g in source.findall('./worldbody/body/geom')}
 
+    dz_top = params['support_h']['v'] - .030
+    dz_pin = geo['shared']['wheel_d']/2 - deck + .038
     def position(name):
         x, y, z = map(float, geometry[name].get('pos', '0 0 0').split())
+        if name.startswith(('arm_', 'pivot_pin_', 'shock_pin_lower_')):
+            z += dz_pin
+        elif name.startswith(('shock_bracket_', 'shock_pin_upper_', 'shock_body_')):
+            z += dz_top
         return x, y, z + deck
 
     def mount(body, name, origin=(0, 0, 0), mass=0.0, local=False):
@@ -108,13 +116,19 @@ def add_platform(root, geo, motor):
                       euler='1.570796327 0 0', mass=str(w['mass']), rgba='0.08 0.08 0.08 1')
 
         # The local +Z axis runs from the upper eye to the lower eye.
+        dy, dz = (bottom[1]-top[1])/length, (bottom[2]-top[2])/length
         damper = ET.SubElement(chassis, 'body', name='damper_' + tag, pos=vector(top),
-                               xyaxes=geometry[shock_name].get('xyaxes'))
+                               xyaxes=vector((1,0,0,0,dz,-dy)))
         ET.SubElement(damper, 'joint', name='eye_' + tag, type='hinge', axis='1 0 0',
                       damping='0', armature='0')
         mass = params['shock_mass']['v']
         mount(damper, shock_name, mass=mass * 0.5, local=True)
         mount(damper, 'spring_visual_' + suffix, mass=mass * 0.25, local=True)
+        # Both eye centres stay on their pins. Compress only the visible coil.
+        original = math.hypot(.058,.040)
+        scale = (length-.022)/(original-.022)
+        assets.find("mesh[@name='spring_visual']").set('scale',vector((.001,.001,.001*scale)))
+        damper.find("geom[@name='spring_visual_"+suffix+"']").set('pos',vector((0,0,.011*(1-scale))))
         rod = ET.SubElement(damper, 'body', name='rod_' + tag)
         ET.SubElement(rod, 'joint', name='shock_' + tag, type='slide', axis='0 0 1',
                       damping='0', armature='0')
@@ -128,6 +142,7 @@ def add_platform(root, geo, motor):
         ET.SubElement(spring, 'site', site='top_' + tag)
         ET.SubElement(spring, 'site', site='bottom_' + tag)
         mount(rod, 'shock_rod_' + suffix, mass=mass * 0.25, local=True)
+        rod.find('geom').set('pos', vector((0,0,length-original)))
         # One point constraint leaves the lower eye free to rotate about its pin.
         ET.SubElement(equality, 'connect', name='lower_eye_' + tag,
                       body1=rod.get('name'), body2=arm.get('name'), anchor=vector((0, 0, length)),

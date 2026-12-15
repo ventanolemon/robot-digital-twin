@@ -13,8 +13,15 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = 'robot-digital-twin'
 INCLUDE = ('README.md', 'requirements.txt', 'run_demo.py', 'run_grasp.py', 'run_viewer.py',
+           'run_vision_grasp.py', 'run_near_pick.py', 'start_near_pick.cmd',
+           'lab_near/near_pick.py', 'lab_near/pick_control.py', 'lab_near/angles.csv',
+           'lab_near/README.md', 'lab_near/check_ring.py', 'lab_near/near_check.py',
            'model', 'sources', 'tools', 'twin', 'tests', 'viewer', 'logs', 'start_4wd.cmd', 'start_13_3.cmd')
-EXTRA = ('out/grasp/results.json', 'out/mjcf/robot_v6.xml', 'out/mjcf/robot_ont.xml',
+EXTRA = ('out/grasp/results.json', 'out/grasp/pop_tube/results.json', 'out/near_pick/results.json',
+         'out/vision_grasp/report.md', 'out/vision_grasp/results.json',
+         'out/mjcf/robot_v6.xml', 'out/mjcf/robot_ont.xml',
+         'out/mjcf/4WD.glb', 'out/mjcf/overview.png', 'out/mjcf/assembly.png',
+         'out/mjcf/upper.png', 'out/mjcf/lower.png', 'out/mjcf/fittings.png',
          'out/mjcf/robot_4wd_bump.xml', 'out/mjcf/view_iso.png', 'out/mjcf/suspension.png',
          'out/mjcf/front_unit.png', 'out/mjcf/cam_near.png', 'out/mjcf/cam_far.png', 'out/mjcf/view_side.png')
 SKIP_DIRS = {'.venv', '__pycache__', '.git', 'out', 'build'}

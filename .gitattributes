@@ -1,0 +1,5 @@
+# Preserve CAD exports byte for byte on Windows and Linux.
+*.step binary
+*.m3d binary
+*.stl binary
+*.glb binary

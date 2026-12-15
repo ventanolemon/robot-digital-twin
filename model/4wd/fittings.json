@@ -1,0 +1,142 @@
+{
+  "tray_uno": {
+    "size_mm": [
+      74.0,
+      77.8,
+      6.3
+    ],
+    "volume_mm3": 10735.3,
+    "triangles": 2954,
+    "watertight": true
+  },
+  "tray_pi": {
+    "size_mm": [
+      90.0,
+      80.8,
+      6.3
+    ],
+    "volume_mm3": 13100.2,
+    "triangles": 2946,
+    "watertight": true
+  },
+  "tray_pca": {
+    "size_mm": [
+      67.0,
+      49.8,
+      6.3
+    ],
+    "volume_mm3": 7048.1,
+    "triangles": 2968,
+    "watertight": true
+  },
+  "pcb_clamp": {
+    "size_mm": [
+      9.0,
+      13.1,
+      4.8
+    ],
+    "volume_mm3": 289.3,
+    "triangles": 268,
+    "watertight": true
+  },
+  "battery_saddle": {
+    "size_mm": [
+      78.0,
+      65.0,
+      11.0
+    ],
+    "volume_mm3": 19936.9,
+    "triangles": 2342,
+    "watertight": true
+  },
+  "micro_servo": {
+    "size_mm": [
+      22.8,
+      12.2,
+      28.5
+    ],
+    "volume_mm3": 6359.2,
+    "triangles": 678,
+    "watertight": true
+  },
+  "pop_tube": {
+    "size_mm": [
+      97.0,
+      84.0,
+      27.0
+    ],
+    "volume_mm3": 99547.1,
+    "triangles": 12288,
+    "watertight": true
+  },
+  "standoff_25": {
+    "size_mm": [
+      8.8,
+      7.621,
+      25.0
+    ],
+    "volume_mm3": 1169.7,
+    "triangles": 276,
+    "watertight": true
+  },
+  "shock_support": {
+    "size_mm": [
+      30.0,
+      10.0,
+      20.0
+    ],
+    "volume_mm3": 2874.8,
+    "triangles": 576,
+    "watertight": true
+  },
+  "shock_front": {
+    "size_mm": [
+      30.0,
+      10.0,
+      20.0
+    ],
+    "volume_mm3": 2684.3,
+    "triangles": 584,
+    "watertight": true
+  },
+  "pivot_72": {
+    "size_mm": [
+      34.0,
+      48.0,
+      27.0
+    ],
+    "volume_mm3": 6930.4,
+    "triangles": 596,
+    "watertight": true
+  },
+  "bridge_camera": {
+    "size_mm": [
+      42.0,
+      48.0,
+      13.0
+    ],
+    "volume_mm3": 5835.4,
+    "triangles": 548,
+    "watertight": true
+  },
+  "sonar_fit": {
+    "size_mm": [
+      48.8,
+      223.934,
+      61.61
+    ],
+    "volume_mm3": 66360.8,
+    "triangles": 6204,
+    "watertight": true
+  },
+  "sonar_bolt": {
+    "size_mm": [
+      6.44,
+      6.44,
+      12.8
+    ],
+    "volume_mm3": 143.5,
+    "triangles": 340,
+    "watertight": true
+  }
+}

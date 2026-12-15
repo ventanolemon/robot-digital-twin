@@ -48,3 +48,17 @@ for (const view of ['iso','cam_near','cam_far','iso']) {
   assert.equal(typeof next, 'function');
 }
 assert.equal(renders, 4);
+// Layer switches must affect geometry only, leaving onboard cameras available.
+for (const [layer, shown, hidden] of [
+  ['upper', 'tray_pi', 'tray_uno'], ['lower', 'tray_uno', 'target_0_geom'],
+  ['fit', 'sonar_mount', 'pi_pcb'], ['all', 'target_0_geom', null]
+]) {
+  const visible = vm.runInContext(`
+    $('layer').value = '${layer}';
+    showLayer();
+    bodyGroups.flatMap(g => g.children.filter(o => o.isMesh && o.visible).map(o => o.name))
+  `, ctx);
+  assert.ok(visible.includes(shown), layer + ': missing ' + shown);
+  if (hidden) assert.ok(!visible.includes(hidden), layer + ': still visible ' + hidden);
+  assert.equal(vm.runInContext('onboard.size', ctx), 2);
+}

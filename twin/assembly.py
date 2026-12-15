@@ -26,8 +26,13 @@ def mesh(body, name, asset, pos, color, mass=0, **attrs):
 
 def add_accessories(root, geo):
     assets = root.find('asset')
+    cams = {c['name']: c for c in geo.get('cameras', ())}
+    pitch = -cams.get('cam_near', {}).get('pitch_deg', -45.0)
+    holder = f'Fixed_{int(pitch)}' if pitch in (66, 68, 70) else 'Fixed_45'
     for name in ('custom_base', 'base_attach', 'first_arm', 'second_arm', 'arm_gear',
-                 'arm_servo_gear', 'custom_bin', 'Fixed_45', 'standoff_30', 'front_bridge', 'rear_bridge'):
+                 'arm_servo_gear', 'custom_bin', holder, 'standoff_25', 'bridge_camera', 'rear_bridge',
+                 'tray_uno','tray_pi','tray_pca','pcb_clamp','battery_saddle','sonar_fit','micro_servo',
+                 'shock_support','shock_front','sonar_bolt'):
         v, f = mesh_data(name + '.stl')
         ET.SubElement(assets, 'mesh', name=name, vertex=v, face=f, scale='0.001 0.001 0.001')
     parts = {p['name']: p for p in geo['parts']}
@@ -35,7 +40,8 @@ def add_accessories(root, geo):
     for name, p in parts.items():
         if name.startswith('bin_post_'):
             x, y, z = p['pos']
-            mesh(chassis, name, 'standoff_30', (x, y, z - p['size'][2]/2), vector(p['rgba']), p['mass'])
+            mesh(chassis, name, 'standoff_25', (x, y, z - p['size'][2]/2), vector(p['rgba']), p['mass'],
+                 euler='0 0 3.141592654' if x<0 else '0 0 0')
     p = parts['reservoir']
     x, y, z = p['pos']
     # KOMPAS bin floor is the z=0 face. The four mounting ears project past the walls.
@@ -45,35 +51,99 @@ def add_accessories(root, geo):
     for geom in chassis.findall('geom'):
         if geom.get('name', '').startswith('reservoir_'):
             geom.set('rgba', '0 0 0 0')
-    # The upper shock eyes remain at the designed station. The bridge stands on
-    # the lower plate, sharing its four Ø3 holes with the lower pivot bracket.
+    # Two saddle supports on each lower plate station.
     deck = geo['params']['tier1_z']['v'] + geo['params']['plate_th']['v']/2
     for station, x in enumerate((-.105, .105)):
-        for i, dx in enumerate((-.0095, .0095)):
-            for j, dy in enumerate((-.020, .020)):
-                mesh(chassis, f'bridge_post_{station}_{i}_{j}', 'standoff_30',
-                     (x+dx, dy, deck), METAL, euler='0 0 0.523598775598')
+        for j, dy in enumerate((-.020, .020)):
+            mesh(chassis, f'support_{station}_{j}', 'shock_front' if x>0 else 'shock_support',
+                 (x, dy, deck), DARK)
         bridge = 'front_bridge' if x > 0 else 'rear_bridge'
-        mesh(chassis, bridge, bridge, (x, 0, deck+.030), METAL)
-    mesh(chassis, 'cam_mount', 'Fixed_45', (.117,0,.106), DARK, parts['cam_mount']['mass'])
-    cams = {c['name']: c for c in geo.get('cameras', ())}
+        mesh(chassis, bridge, 'bridge_camera' if x>0 else bridge,
+             (x, 0, deck+geo['params']['support_h']['v']), METAL)
+    mount_electronics(chassis,parts,deck)
+    mesh(chassis, 'cam_mount', holder, (.117,0,.106), DARK, parts['cam_mount']['mass'])
 
-    def lens(name, back, radius, half, color):
-        """Объектив: цилиндр на оптической оси камеры, чуть позади оптического центра."""
+    def behind(c, distance):
+        angle = math.radians(-c['pitch_deg'])
+        x, y, z = c['pos']
+        return x - distance * math.cos(angle), y, z + distance * math.sin(angle)
+
+    def lens(name, depth, radius, color):
+        """Цилиндр от оптического центра вдоль оси объектива."""
         c = cams.get(name)
         if c is None:
             return
         t = math.radians(-c['pitch_deg'])
-        visual(chassis, name[4:] + '_lens', 'cylinder',
-               (c['pos'][0] - back * math.cos(t), c['pos'][1], c['pos'][2] + back * math.sin(t)), color,
-               size='%g %g' % (radius, half), euler='0 %.6g 0' % (math.pi / 2 + t))
+        visual(chassis, name[4:] + '_lens', 'cylinder', behind(c, depth / 2), color,
+               size='%g %g' % (radius, depth / 2), euler='0 %.6g 0' % (math.pi / 2 + t))
 
+    # Keep the original mass envelopes (including cables) separate from the visible PCBs.
     p = parts['cam_near_body']
-    box(chassis, 'cam_near_body', p['pos'], p['size'], '0.12 0.45 0.23 1', p['mass'],
-        euler='0 %.6g 0' % math.radians(-cams['cam_near']['pitch_deg']))
-    lens('cam_near', .004, .0042, .004, DARK)
-    lens('cam_far', .001, .008, .0009, '0.12 0.20 0.29 1')
+    orientation = '0 %.6g 0' % math.radians(pitch)
+    box(chassis, 'cam_near_mass', p['pos'], p['size'], '0 0 0 0', p['mass'], euler=orientation)
+    if 'cam_near' in cams:
+        depth = .0082 if holder == 'Fixed_45' else .0055
+        center = behind(cams['cam_near'], depth + p['size'][0] / 2)
+        box(chassis, 'cam_near_body', center, p['size'], '0.12 0.45 0.23 1', euler=orientation)
+        lens('cam_near', depth, .0042, DARK)
+    # The 28° simulation camera fits between the front bracket and the plate edge.
+    tilted = cams.get('cam_far', {}).get('pitch_deg') == -28
+    if tilted:
+        p = parts['cam_far_body']
+        inertia = chassis.find("geom[@name='cam_far_body']")
+        inertia.set('name', 'cam_far_mass')
+        inertia.set('rgba', '0 0 0 0')
+        box(chassis, 'cam_far_body', p['pos'], (.012, *p['size'][1:]), vector(p['rgba']))
+    lens('cam_far', .0058 if tilted else .001, .008, '0.12 0.20 0.29 1')
     add_arm(root, chassis, geo['arm'])
+
+
+def mount_electronics(body, parts, deck):
+    # Mounts are included in the existing unassigned fastener/wiring mass budget.
+    mount_color = '.18 .20 .23 1'
+    mesh(body,'battery_saddle','battery_saddle',(.0485,0,deck),mount_color)
+    mesh(body,'sonar_mount','sonar_fit',(.176,0,deck-.074),DARK,xyaxes='0 0 1 0 1 0')
+    for y in (-24,-12,12,24):
+        x=.131
+        mesh(body,'sonar_bolt_'+str(y),'sonar_bolt',(x,y/1000,deck),METAL)
+    for label, key, stops, rgba in [('uno','uno_shield',(-16,15),'.03 .31 .50 1'),
+                                   ('pi','pi',(-27,27),'.05 .44 .23 1'),
+                                   ('pca','pca9685',(-14,14),'.08 .29 .56 1')]:
+        p=parts[key]
+        x,y,z=p['pos']
+        z-=p['size'][2]/2
+        across=label=='pca'
+        w=p['size'][0 if across else 1]
+        yaw=1.570796327 if across else 0
+        mesh(body,'tray_'+label,'tray_'+label,(x,y,z-.0049),mount_color,euler=f'0 0 {yaw}')
+        for i,a in enumerate(stops):
+            for side in (-1,1):
+                dx,dy=a*.001,side*w/2
+                if across:
+                    dx,dy=-dy,dx
+                mesh(body,f'clip_{label}_{i}_{side}','pcb_clamp',(x+dx,y+dy,z-.0014),DARK,
+                     euler=f'0 0 {yaw+(3.141592654 if side<0 else 0)}')
+                tx,ty=(-.006*side,0) if across else (0,.006*side)
+                visual(body,f'clip_screw_{label}_{i}_{side}','cylinder',
+                       (x+dx+tx,y+dy+ty,z+.002),METAL,size='.00235 .0008')
+        box(body,key+'_pcb',(x,y,z+.0008),(*p['size'][:2],.0016),rgba)
+        if label=='pi':
+            for i,dy in enumerate((-.017,0,.017)):
+                box(body,'pi_port_'+str(i),(x+.032,y+dy,z+.0095),(.021,.014,.0158),METAL)
+            box(body,'pi_cpu',(x-.008,y,z+.0034),(.015,.015,.0036),DARK)
+            box(body,'pi_gpio',(x-.013,y+.024,z+.0056),(.051,.005,.008),DARK)
+        if label=='uno':
+            box(body,'uno_usb',(x-.027,y+.012,z+.008),(.015,.012,.0128),METAL)
+            for side in (-1,1):
+                box(body,'uno_header_'+str(side),(x,y+.022*side,z+.010),(.050,.005,.0168),DARK)
+            box(body,'motor_shield',(x,y,z+.019),(.067,.051,.002),'.06 .22 .28 1')
+            for i in (-1,1):
+                box(body,'uno_terminal_'+str(i),(x,y+.018*i,z+.025),(.044,.008,.010),'.11 .56 .47 1')
+        if label=='pca':
+            for i in range(16):
+                box(body,'pca_out_'+str(i),(x-.006,y+.00254*(i-7.5),z+.006),
+                    (.0075,.0021,.0088),DARK if i%4 else '.85 .61 .11 1')
+            box(body,'pca_chip',(x+.003,0,z+.0031),(.006,.011,.003),DARK)
 
 
 def add_arm(root, chassis, arm):
@@ -89,15 +159,15 @@ def add_arm(root, chassis, arm):
         return body
     base = link(chassis, 'arm_base', b, b['pos'])
     mesh(base, 'base_attach', 'base_attach', (0,0,.001), ORANGE, .004, xyaxes=XY)
-    box(base, 'servo_base', (-.00525,0,.017), (.0225,.0122,.0228), BLUE,.005)
-    box(base, 'servo_lower', (-.00525,-.00475,arm['shoulder_h']), (.0225,.022,.0122), BLUE,l1['servo_mass'])
+    mesh(base,'servo_base','micro_servo',(0,0,.0295),BLUE,.005,xyaxes='1 0 0 0 -1 0')
+    mesh(base,'servo_lower','micro_servo',(0,-.01575,arm['shoulder_h']),DARK,l1['servo_mass'],xyaxes='1 0 0 0 0 -1')
     first = link(base, 'link1', l1, (0,0,arm['shoulder_h']))
     mesh(first, 'link1_geom', 'first_arm', (0,0,-.03995), ORANGE,l1['link_mass'],xyaxes=XY)
     second = link(first, 'link2', l2, (0,0,l1['len']))
     mesh(second, 'link2_geom', 'second_arm', (.153931,0,0), ORANGE,
          l2['link_mass']+g['palm_mass'],xyaxes=FORE)
-    box(second, 'servo_middle', (0,-.00475,.00525), (.0122,.022,.0225), BLUE,l2['servo_mass'])
-    box(second, 'servo_gripper', (.005,.00921,.07175), (.022,.0122,.0225), BLUE,g['servo_mass'])
+    mesh(second,'servo_middle','micro_servo',(0,-.01575,0),DARK,l2['servo_mass'],xyaxes='0 0 -1 -1 0 0')
+    mesh(second,'servo_gripper','micro_servo',(.015,g['pivot_y'],l2['len']),DARK,g['servo_mass'],xyaxes='0 0 1 0 1 0')
     wrist = ET.SubElement(second,'body',name='gripper',pos=vector((g['offset_x'],0,l2['len'])))
     ET.SubElement(wrist,'site',name='grip_tip',pos=vector((0,0,g['jaw_len'])),size='0.001')
     # Mirrored positive joint coordinates, enforced 1:1 by the gear constraint.

@@ -312,8 +312,8 @@ def check_twin():
     out.append(issue('T-19', 'twin', 'info',
                      'Уставка 100 %% недостижима: на полном ШИМ скорость %.2f м/с (%.0f %% от v_max = %.3f м/с)' % (v, pct, P('v_max')),
                      'Падение на ключах L298P (≈2,2 В) и сопротивление моста ограничивают напряжение на моторе: при 11,1 В на шине мотор получает '
-                     'около 8,6 В вместо 11,1 В. Если прошивка считает 100 %% скорости как 280 об/мин (v_max = %.3f м/с при D = 66 мм), '
-                     'ПИД на больших уставках упирается в насыщение. Нужно либо ограничить уставку (≈70 %%), либо калибровать v_max по факту.' % P('v_max'),
+                     'около 8,6 В вместо 11,1 В. При исходной уставке ПИД 100 %% (v_max = %.3f м/с) и колёсах Ø%.0f мм '
+                     'регулятор выходит на насыщение. Уточните v_max по измерениям скорости.' % (P('v_max'), 1000 * P('wheel.d')),
                      [{'source': 'twin', 'locator': 'v6, полный ШИМ', 'line': None,
                        'text': 'v = %.3f м/с, напряжение на моторе %.2f В, ток канала %.3f А' % (v, tw.bridges[0].v_motor(), tw.bridges[0].i_out)}],
                      'twin_simulation'))
@@ -368,9 +368,9 @@ def check_geometry():
     out = [issue('T-22', 'twin', 'info',
                  'Вылет манипулятора на уровне пола %.1f см при требовании 10 см' % reach,
                  'Геометрия (звенья %.1f и %.1f см, база на верхней пластине) даёт вылет %.1f см от переднего края.%s '
-                 'Из %d деталей %d взяты из CAD-сборки, %d — допущения, %d — из онтологии.'
+                 'Из %d деталей %d взяты из CAD-сборки, %d — допущения, %d — из онтологии, %d — по обмерам.'
                  % (l1 * 100, l2 * 100, reach, enough, len(geo['parts']), srcs.get('cad', 0), srcs.get('assumed', 0),
-                    srcs.get('ontology', 0)),
+                    srcs.get('ontology', 0), srcs.get('measured', 0)),
                  [{'source': 'geometry', 'locator': 'model/geometry.json', 'line': None,
                    'text': 'поза захвата цели на 10 см: невязка %.4f м; поза размещения над резервуаром: невязка %.4f м' % (
                        pose_dist(geo), r['place']['dist'])}], 'geometry_check')]
@@ -476,7 +476,8 @@ def check_grasp():
                          'В целевом варианте линия управления не проседает (%.2f В). Подтверждает T-05. Ограничения модели: провал '
                          'питания смоделирован как сброс тока Pi до 0,1 А и пауза связи 2 с, а не реальная перезагрузка; жёсткость '
                          'сервоприводов (kp = 1,5 Н·м/рад) — допущение, от неё зависит провисание руки.'
-                         % (min(v['min_5v'] for v in brown.values()), max(v['min_5v'] for v in brown.values()), len(brown), len(brown),
+                         % (min(v['min_5v'] for v in brown.values()), max(v['min_5v'] for v in brown.values()), len(brown),
+                            sum(k.startswith('v6') for k in main_cases),
                             ', '.join(sorted(where)), max(amps), touch, min(ont_v) if ont_v else 0.0),
                          [{'source': 'twin', 'locator': 'out/grasp/results.json', 'line': None, 'text': '; '.join(ev)}],
                          'grasp_simulation', prior='T-05'))

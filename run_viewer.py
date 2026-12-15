@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
 from twin.geometry import load_geometry          # noqa: E402
-from twin.grasp import GraspScenario             # noqa: E402
+from twin.grasp import GraspScenario, target_length  # noqa: E402
 from twin.mujoco_bridge import MuJoCoBridge      # noqa: E402
 from twin.twin import load_model                 # noqa: E402
 
@@ -40,7 +40,8 @@ class Sim:
         self.model = load_model()
         self.geo = load_geometry()
         self.front = self.geo['params']['front_edge_x']['v']
-        self.params = {'variant': variant, 'stop': 0.10, 'length': 0.05, 'axis': 'x'}
+        self.params = {'variant': variant, 'stop': 0.10, 'kind': 'pop_tube',
+                       'length': 0.05, 'axis': 'x', 'color': 'green'}
         self.cmds = queue.Queue()
         self.lock = threading.RLock()
         self.snapshot = None
@@ -59,9 +60,11 @@ class Sim:
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False):
         p = self.params
-        x_obj = self.front + p['stop'] + p['length'] / 2.0
+        length = target_length(self.geo, p['kind'], p['axis'], p['length'])
+        x_obj = self.front + p['stop'] + length / 2.0
         # В 13_3 контакт с полом должен попасть внутрь области исходной гомографии.
-        targets = [{'pos': (.37 if stack13 else x_obj + .40, 0.), 'length': p['length'], 'axis': p['axis']}]
+        targets = [{'pos': (.37 if stack13 else x_obj + .40, 0.), 'length': length,
+                    'kind': p['kind'], 'axis': p['axis'], 'color': p['color']}]
         stack = None
         if stack13:
             from twin.stack13 import Stack13, build_bridge
@@ -69,15 +72,13 @@ class Sim:
             stack = Stack13(br)
         else:
             br = MuJoCoBridge(self.model, p['variant'], contacts=True, bump=bump, targets=targets)
-        sc = GraspScenario(br, stop=p['stop'], length=p['length']) if scenario else None
-        import mujoco
-        tgeom = mujoco.mj_name2id(br.m, mujoco.mjtObj.mjOBJ_GEOM, 'target_0_geom')
+        sc = GraspScenario(br, stop=p['stop'], length=length) if scenario else None
         if self.stack:
             self.stack.close()
         with self.lock:
             self.stack = stack
             self.command_error = ''
-            self.br, self.sc, self.tgeom = br, sc, tgeom
+            self.br, self.sc = br, sc
             self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
             self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else HOME)}
@@ -93,6 +94,12 @@ class Sim:
             p['variant'] = cmd['variant']
         if cmd.get('axis') in ('x', 'y'):
             p['axis'] = cmd['axis']
+        if cmd.get('kind') in ('pop_tube', 'reference'):
+            p['kind'] = cmd['kind']
+        elif 'length' in cmd:  # Старые клиенты задают длину цилиндра без kind.
+            p['kind'] = 'reference'
+        if cmd.get('color') in ('green', 'red'):
+            p['color'] = cmd['color']
         for k in ('stop', 'length'):
             if k in cmd:
                 lo, hi = LIMITS[k]
@@ -181,7 +188,10 @@ class Sim:
         meas = (br.k - self.k_wall) * br.mj_dt / span if span > 1e-6 else 0.0
         line = tw.lines[0]
         peak = tw.peak.get('v_' + line, (0.0, 0.0))
-        tilt = math.degrees(math.asin(max(-1.0, min(1.0, abs(float(d.geom_xmat[self.tgeom][8]))))))
+        if self.params['kind'] == 'pop_tube':
+            tilt = math.degrees(math.acos(min(1., abs(d.body('target_0').xmat[8]))))
+        else:
+            tilt = math.degrees(math.asin(min(1., abs(d.geom('target_0_geom').xmat[8]))))
         tel = {
             'suspension': br.suspension_state(), 'bump': self.bump,
             'x': round(float(d.qpos[0]), 3), 'y': round(float(d.qpos[1]), 3), 'psi': round(math.degrees(tw.psi), 1),
@@ -239,6 +249,7 @@ class Sim:
                     if int(m.geom_bodyid[g]) != b or float(m.geom_rgba[g][3]) <= 0.0:
                         continue
                     geoms.append({
+                        'name': m.geom(g).name,
                         'type': int(m.geom_type[g]),
                         'mesh': int(m.geom_dataid[g]),
                         'spring': m.body(b).name.removeprefix('damper_')

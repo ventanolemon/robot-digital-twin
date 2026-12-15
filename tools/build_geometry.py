@@ -33,11 +33,10 @@ def main():
     def prm(v, u, source, note=''):
         return {'v': v, 'u': u, 'source': source, 'note': note}
 
-    # В сборке 4WD ось ступицы находится на 38 мм ниже нижней грани основания.
-    deck = wheel_r + 0.038
-    front = max(0.140, 0.105 + wheel_r)
+    deck = .071
+    front = .140
     params = {
-        'wheelbase': prm(0.210, 'м', 'cad', 'база 4WD'),
+        'wheelbase': prm(2*(front-wheel_r), 'м', 'derived', 'передний торец вровень с шиной'),
         'wheel_w': prm(0.035, 'м', 'cad', 'ширина по чертежу'),
         'plate_len': prm(0.280, 'м', 'cad', 'длина оснований'),
         'plate_wid': prm(0.090, 'м', 'cad', 'ширина оснований'),
@@ -47,7 +46,8 @@ def main():
         'front_edge_x': prm(front, 'м', 'derived', 'передний край платформы с колёсами'),
         'arm_base_x': prm(0.131, 'м', 'cad', 'середина передних отверстий, шаг 70 мм'),
         'post_h': prm(0.060, 'м', 'derived', 'стойки верхнего основания 2 × 30 мм'),
-        'bin_post_h': prm(0.030, 'м', 'cad', 'отдельные стойки резервуара'),
+        'bin_post_h': prm(0.025, 'м', 'measured', 'чистый зазор до дна контейнера'),
+        'support_h': prm(.020,'м','measured','опоры площадок 30 × 10 × 20 мм'),
         'shock_k': prm(2000.0, 'Н/м', 'assumed', 'жёсткость одной пружины'),
         'shock_c': prm(35.0, 'Н·с/м', 'assumed', 'вязкое демпфирование вдоль штока'),
         'shock_preload': prm(0.00425, 'м', 'assumed', 'поджатие пружины при номинальной длине'),
@@ -68,6 +68,8 @@ def main():
         'stall_sg90': prm(0.15, 'Н·м', 'assumed', 'момент упора SG90 при 5 В'),
         'target_len': prm((0.05, 0.07), 'м', 'ontology', 'log144: длина целевого объекта 5–7 см'),
         'target_d': prm(0.02, 'м', 'ontology', 'диаметр целевого объекта 2 см'),
+        'pop_tube_d': prm(.027, 'м', 'measured', 'диаметр гофры Pop Tube'),
+        'ring_axes': prm((.070,.057), 'м', 'measured', 'оси эллипса по средней линии'),
         'stop_range': prm((0.07, 0.10), 'м', 'ontology', 'log113: остановка в 7–10 см от ближайшей точки цели'),
     }
 
@@ -88,14 +90,14 @@ def main():
             part('standoff%d' % (2*i+j+1), (0.00635, 0.0055, 0.060), (x, side*0.035, z1+0.030),
                  0.005, 'metal', source='cad', note='стойка 4WD', tier=0)
     # первый ярус
-    part('battery', (0.070, 0.058, 0.022), (-0.0565, 0.0, z1 + 0.011), 0.170, 'power', onto='batteryPack',
-         source='ontology', note='EV1865-3S1P; онтология: съёмная батарея (phy036)', tier=1)
-    part('bms', (0.040, 0.060, 0.008), (-0.063, 0.0, z1 + 0.026), 0.030, 'board', onto='batteryProtection', tier=1)
-    part('lm2596', (0.043, 0.021, 0.012), (0.070, 0.0, z1 + 0.006), 0.025, 'board', onto='powerConverter', tier=1)
-    part('uno_shield', (0.069, 0.053, 0.030), (0.0135, 0.0, z1 + 0.015), 0.065, 'board', onto='actuatorController',
+    part('battery', (.073,.060,.020), (.0485,0,z1+.015), .170, 'power', onto='batteryPack',
+         source='measured', note='съёмная батарея 73 × 60 × 20 мм', tier=1)
+    part('bms', (.040,.060,.008), (.0485,0,z1+.029), .030, 'board', onto='batteryProtection', tier=1)
+    part('lm2596', (.021,.043,.012), (-.048,0,z2+.006), .025, 'board', onto='powerConverter', tier=2)
+    part('uno_shield', (.069,.053,.030), (-.0475,0,z1+.0199), .065, 'board', onto='actuatorController',
          source='ontology', note='Uno R3 с надетым Motor Shield; онтология: крепление к ярусу стойками (phy019, phy022)', tier=1)
-    part('term_left', (0.029, 0.013, 0.008), (0.070, 0.027, z1 + 0.004), 0.010, 'misc', onto='terminalBlockLeft', tier=1)
-    part('term_right', (0.029, 0.013, 0.008), (0.070, -0.027, z1 + 0.004), 0.010, 'misc', onto='terminalBlockRight', tier=1)
+    part('term_left', (.013,.029,.008), (0,.016,z1+.004), .010, 'misc', onto='terminalBlockLeft', tier=1)
+    part('term_right', (.013,.029,.008), (0,-.016,z1+.004), .010, 'misc', onto='terminalBlockRight', tier=1)
     # моторы под первым ярусом
     wheels = []
     wb = params['wheelbase']['v']
@@ -114,17 +116,18 @@ def main():
          source='cad', note='Резервуар.m3d, дно с ушами шириной 80 мм', tier=2)
     for i, dx in enumerate((-0.043, 0.043)):
         for j, dy in enumerate((-0.035, 0.035)):
-            part('bin_post_%d' % (2*i+j+1), (0.00635, 0.0055, 0.030), (bx+dx, dy, z2+0.015),
+            h = params['bin_post_h']['v']
+            part('bin_post_%d' % (2*i+j+1), (.0088, .00762, h), (bx+math.copysign(.0425,dx), dy, z2+h/2),
                  0.005, 'metal', source='cad', note='стойка резервуара', tier=2)
     part('yaw_plate', (0.034641, 0.08875, 0.005), (0.131, 0, z2+0.0025), 0.010, 'plate',
          source='cad', note='база.m3d', tier=2)
-    part('pi', (0.085, 0.056, 0.020), (-0.072, 0.010, z2 + 0.010), 0.045, 'board', onto='onboardComputer',
+    part('pi', (0.085, 0.056, 0.020), (.057, 0, z2 + .0149), 0.045, 'board', onto='onboardComputer',
          source='ontology', note='Raspberry Pi 3 B+; онтология: второй ярус (phy165)', tier=2)
-    part('pca9685', (0.062, 0.025, 0.012), (-0.072, -0.032, z2 + 0.006), 0.015, 'board', onto='servoController',
+    part('pca9685', (.025, .062, .012), (-.098, 0, z2 + .0109), 0.015, 'board', onto='servoController',
          source='ontology', note='онтология: крепление к ярусу стойками (phy053)', tier=2)
-    part('mpu6050', (0.021, 0.016, 0.003), (0.014, -0.015, z2 + 0.0015), 0.005, 'sensor', onto='motionSensor6Axis', tier=2)
-    part('rx_8bitdo', (0.025, 0.015, 0.008), (0.004, 0.029, z2 + 0.004), 0.010, 'misc', note='USB-приёмник пульта', tier=2)
-    part('cam_far_body', (0.030, 0.060, 0.025), (0.134, 0, z1+0.0125), 0.050, 'camera',
+    part('mpu6050', (.021,.016,.003), (-.008,-.015,z2+.0015), .005, 'sensor', onto='motionSensor6Axis', tier=2)
+    part('rx_8bitdo', (.025,.015,.008), (-.008,.014,z2+.004), .010, 'misc', note='USB-приёмник пульта', tier=2)
+    part('cam_far_body', (0.030, 0.060, 0.025), (0.134, 0, z1+0.0175), 0.050, 'camera',
          onto='farCamera', note='нижний ряд', tier=1)
     part('cam_mount', (0.041213, 0.034, 0.024427), (0.1376065, 0, 0.1182135), 0.010, 'metal',
          source='cad', note='Fixed_45.stl', tier=1)
@@ -164,7 +167,7 @@ def main():
     cameras = [
         {'name': 'cam_near', 'onto': 'nearCamera', 'pos': [0.15078, 0.0, 0.12017], 'pitch_deg': params['near_cam_pitch']['v'],
          'fovy_deg': params['near_cam_fovy']['v'], 'source': 'наклон — phy151; положение и поле зрения — допущения'},
-        {'name': 'cam_far', 'onto': 'farCamera', 'pos': [0.150, 0.0, round(z1 + 0.0125, 5)], 'pitch_deg': 0.0,
+        {'name': 'cam_far', 'onto': 'farCamera', 'pos': [0.150, 0.0, round(z1 + 0.0175, 5)], 'pitch_deg': 0.0,
          'fovy_deg': params['far_cam_fovy']['v'], 'source': 'положение и поле зрения — допущения'},
     ]
     sonars = [
@@ -176,12 +179,12 @@ def main():
         'meta': {
             'frame': 'x — вперёд, y — влево, z — вверх; начало координат — центр колёсной базы на полу',
             'units': 'м, кг, рад',
-            'sources': 'cad — сборка и чертёж 4WD; ontology — требование онтологии; assumed — допущение; derived — выведено; model — из robot_model.json',
+            'sources': 'cad — сборка и чертёж 4WD, measured — обмеры, ontology — требование онтологии, assumed — допущение, derived — выведено, model — из robot_model.json',
             'decisions': '07.12.2026: шасси 4WD; сонары не установлены; измерение напряжения батареи не реализовано',
         },
         'shared': {'wheel_d': wheel_d, 'track': track, 'mass': P('chassis.mass'), 'mu_roll': P('chassis.mu_roll'),
                    'gear': P('motor.gear'), 'stop_deg': P('servo360.stop_deg'), 'slew_deg_s': P('servo.slew_deg_s'),
-                   'servo360_max_deg_s': P('servo360.max_deg_s'), 'wheel_d_note': 'диаметр 66 мм принят из исходного двойника'},
+                   'servo360_max_deg_s': P('servo360.max_deg_s'), 'wheel_d_note': 'Ø72 мм по обмеру 4WD'},
         'params': params,
         'parts': parts,
         'wheels': wheels,

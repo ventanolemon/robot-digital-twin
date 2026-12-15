@@ -203,6 +203,17 @@ class ColorFloorVision(VisionBase):
         self.ranges = cfd.load_color_settings(os.path.join(DETECTOR_DIR, "color_settings.json"))
         self.cam = PiCam(self.cfg)
         self.frames = Frames.load(calib_dir)
+        if config:
+            # A portable camera profile can live outside the Pi detector directory.
+            for key in ('intrinsics_file', 'floor_file'):
+                path = os.path.join(os.path.dirname(os.path.abspath(config)), self.cfg['calibration'][key])
+                if os.path.isfile(path):
+                    self.cfg['calibration'][key] = path
+            mount = self.cfg.get('mount')
+            if mount:
+                self.frames.cam_height_cm = float(mount['height_cm'])
+                self.frames.cam_pitch_deg = float(mount['pitch_deg'])
+                self.frames.mount_from = os.path.basename(config)
         self.filter_rus = list(colors) if colors else None   # --color у robot_main
         self.stabilizers = {n: cfd.CoordinateStabilizer(self.cfg["stabilization"])
                             for n in self.ranges}

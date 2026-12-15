@@ -96,9 +96,9 @@ class TestMjcf(unittest.TestCase):
 
     def test_cad_suspension(self):
         m, d = self._model('v6')
-        self.assertEqual(m.nmesh, 22)
+        self.assertEqual(m.nmesh, 32)
         self.assertEqual(m.neq, 5)
-        self.assertEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 64)
+        self.assertEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 85)
         for tag in ('lf', 'lr', 'rf', 'rr'):
             self.assertEqual(m.body('wheel_' + tag).parentid[0], m.body('swing_' + tag).id)
             self.assertEqual(m.geom('m' + tag).bodyid[0], m.body('swing_' + tag).id)
@@ -121,7 +121,10 @@ class TestMjcf(unittest.TestCase):
         state = br.suspension_state()
         self.assertGreater(state['lf']['travel_mm'] - state['rf']['travel_mm'], 1.0)
         self.assertGreater(state['lf']['compression_mm'], 0.1)
-        self.assertLess(state['rf']['compression_mm'], 0)
+        # With the battery forward both sides have static sag. The threshold
+        # must compress the loaded side more than the opposite side.
+        self.assertGreater(state['lf']['compression_mm']-state['rf']['compression_mm'],.8)
+        self.assertLess(state['lr']['compression_mm'], 0)
         self.assertLess(max(abs(d.efc_pos[:12])), 1e-5)
         self.assertIn(m.geom('bump').id, d.contact.geom)
         m.body('bump').pos[2] = -0.01
@@ -137,12 +140,11 @@ class TestMjcf(unittest.TestCase):
             self.assertEqual(m.geom('m'+tag+'_encoder').bodyid[0], m.body('swing_'+tag).id)
             self.assertLess(d.site('top_'+tag).xpos[2], d.geom('upper_plate').xpos[2] - .03)
         for i in range(1,5):
-            self.assertAlmostEqual(d.geom('bin_post_%d' % i).xpos[2], .150, places=5)
-        # Both rows of rear bridge posts clear the battery envelope.
+            self.assertAlmostEqual(d.geom('bin_post_%d' % i).xpos[2], .1475, places=5)
         for i in range(2):
             for j in range(2):
-                post = d.geom(f'bridge_post_0_{i}_{j}')
-                self.assertLess(post.xpos[0]+.00275, d.geom('battery').xpos[0]-m.geom('battery').size[0])
+                post = d.geom(f'support_{i}_{j}')
+                self.assertGreater(abs(post.xpos[0]-d.geom('battery').xpos[0]), .015+m.geom('battery').size[0])
         for camera in ('cam_near', 'cam_far'):
             z = d.camera(camera).xpos[2]
             self.assertGreater(z,.073)
@@ -324,11 +326,14 @@ class TestGrasp(unittest.TestCase):
         self.assertGreaterEqual(res['yaw_rotate_end_deg'], 178.0)      # обратная связь держит позу: поворот не застревает
 
     def test_target_across_motion_is_not_placed(self):
-        """Цель поперёк движения: губки сжимают её торцы, цель выбрасывает."""
+        """Поперечный цилиндр откатывается по полу и не переносится в контейнер."""
         br, sc, res = self._run(variant='v6', stop=0.10, length=0.05, axis='y')
+        self.assertEqual(res['step'], 'done')
+        self.assertLess(abs(res['stop_error_m']), 0.01)
         self.assertFalse(res['inside_reservoir'])
-        far = math.hypot(res['object_pos'][0] - res['robot_x'], res['object_pos'][1])
-        self.assertTrue(res['max_object_z'] > 0.1 or far > 0.5, res)
+        self.assertLess(res['max_object_z'], GEO['params']['target_d']['v'])
+        self.assertLess(res['object_pos'][0], res['robot_x'] - GEO['params']['plate_len']['v'] / 2)
+        self.assertFalse(any(br.d.warning.number))
 
     def test_e12_reservoir_outside_near_camera(self):
         """E-12: резервуар вне поля зрения ближней камеры (угол от оптической оси больше 45°)."""

@@ -1,8 +1,8 @@
 {
-  "cam_x_m": -0.0,
-  "cam_z_m": 0.15073,
-  "arm_right_of_cam_cm": -0.0,
-  "arm_ahead_of_cam_cm": -1.973,
+  "cam_x_m": 1e-05,
+  "cam_z_m": 0.15087,
+  "arm_right_of_cam_cm": 0.001,
+  "arm_ahead_of_cam_cm": -1.987,
   "arm_yaw_deg": 0.0,
   "calibrated": true
 }

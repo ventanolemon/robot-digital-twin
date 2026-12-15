@@ -11,52 +11,52 @@ camera:
   flip_vertical: false
   controls: {}
 calibration:
-  intrinsics_file: C:\Users\Егор\Documents\MiniMax\Моделирование робота\model\sim13\far\camera_intrinsics_far_sim.json
-  floor_file: C:\Users\Егор\Documents\MiniMax\Моделирование робота\model\sim13\far\floor_calibration_far_sim.json
+  intrinsics_file: camera_intrinsics_far_sim.json
+  floor_file: floor_calibration_far_sim.json
 mount:
-  height_cm: 8.55
+  height_cm: 9.05
   pitch_deg: 28.0
 floor_calibration:
   points_cm:
-  - - -5.48
+  - - -5.6
     - 8.9
-  - - -1.93
+  - - -1.98
     - 8.9
-  - - 1.93
+  - - 1.98
     - 8.9
-  - - 5.48
+  - - 5.6
     - 8.9
-  - - -10.72
+  - - -10.84
     - 20.9
-  - - -3.79
+  - - -3.83
     - 20.9
-  - - 3.79
+  - - 3.83
     - 20.9
-  - - 10.72
+  - - 10.84
     - 20.9
-  - - -19.46
+  - - -19.58
     - 40.9
-  - - -6.87
+  - - -6.91
     - 40.9
-  - - 6.87
+  - - 6.91
     - 40.9
-  - - 19.46
+  - - 19.58
     - 40.9
-  - - -32.57
+  - - -32.69
     - 70.9
-  - - -11.5
+  - - -11.54
     - 70.9
-  - - 11.5
+  - - 11.54
     - 70.9
-  - - 32.57
+  - - 32.69
     - 70.9
-  - - -42.18
+  - - -42.3
     - 92.9
-  - - -14.89
+  - - -14.93
     - 92.9
-  - - 14.89
+  - - 14.93
     - 92.9
-  - - 42.18
+  - - 42.3
     - 92.9
 robot_frame:
   yaw_deg: 0.0

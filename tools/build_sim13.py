@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Калибровка комплекса 13_3 для цифрового двойника (model/sim13) — две камеры.
+r"""Калибровка комплекса 13_3 для цифрового двойника (model/sim13) — две камеры.
 
 Размещение камер — по исследованию tools/camera_study.py:
   * ближняя: верхнее крепление, объектив в 1,1 см перед передним краем, высота 12 см, наклон 70° вниз.
     Видит пол в 0,4–12,6 см от края — зону, где рука берёт трубку;
-  * дальняя: нижний ряд, объектив на линии переднего края, высота 8,5 см, наклон 28° вниз.
-    Видит пол от 7 см до горизонта.
+  * дальняя: нижний ряд, объектив на линии переднего края, высота 9,05 см, наклон 28° вниз.
+    Первый ряд меток расположен в 8 см от края.
 
 Строится:
   * метки на полу в зоне видимости каждой камеры и гомография по их проекции (поза камеры берётся из сцены);
@@ -35,9 +35,9 @@ W, H = 1280, 960
 FAR_SIZE = (640, 480)                # дальняя камера — вдвое меньше кадр: её удел — подъезд
 FOVY = 48.8                        # Pi Camera v2, полное поле 4:3 (как в frames_ver_13)
 NEAR = dict(name='cam_near', pos=(0.15078, 0.0, 0.12017), pitch_deg=-70.0, fovy_deg=FOVY)
-FAR_CAM = dict(name='cam_far', pos=(0.140, 0.0, 0.0855), pitch_deg=-28.0, fovy_deg=FOVY)
+FAR_CAM = dict(name='cam_far', pos=(0.140, 0.0, 0.0905), pitch_deg=-28.0, fovy_deg=FOVY)
 # Корпуса камер: плата ближней — по её оптической оси; корпус дальней не выступает за передний край.
-PARTS = {'cam_near_body': (0.1487, 0.0, 0.1258), 'cam_far_body': (0.125, 0.0, 0.0855)}
+PARTS = {'cam_near_body': (0.1487, 0.0, 0.1261), 'cam_far_body': (0.125, 0.0, FAR_CAM['pos'][2])}
 ROWS_NEAR = (0.9, 6.5, 12.2)       # ряды меток, см от переднего края
 ROWS_FAR = (8.0, 20.0, 40.0, 70.0, 92.0)
 STOP, LENGTH, RADIUS = 0.03, 0.05, 0.01   # ближний конец трубки в 3 см от края, дальний — в 8 см
@@ -117,8 +117,8 @@ def build_camera(br, cam, rows_cm, folder, tag, front, size):
     with open(os.path.join(DET, 'detector_config_raspberry_pi.yaml'), encoding='utf-8') as fh:
         cfg = yaml.safe_load(fh)
     cfg['camera'].update(backend='opencv', rotate_180=False, width=w, height=h)
-    cfg['calibration'] = {'intrinsics_file': os.path.join(folder, 'camera_intrinsics_%s.json' % tag),
-                          'floor_file': os.path.join(folder, 'floor_calibration_%s.json' % tag)}
+    cfg['calibration'] = {'intrinsics_file': 'camera_intrinsics_%s.json' % tag,
+                          'floor_file': 'floor_calibration_%s.json' % tag}
     cfg['mount'] = {'height_cm': round(cam['pos'][2] * 100, 3), 'pitch_deg': -cam['pitch_deg']}
     cfg['floor_calibration'] = {'points_cm': floor}
     # Две камеры передают трубку друг другу: пятно, обрезанное краем кадра, не отклоняется.
@@ -210,9 +210,9 @@ def choose_pose(br, geo, x_obj, top=8):
             best, best_reached = (dist, t2, t3, target), reached
         if reached == len(configs):
             break
-    print('  выбрана поза %s: рука доходит до неё в %d из %d положений кольца' % (best[1:3], best_reached, len(configs)))
     if best is None:
         raise RuntimeError('нет позы захвата с невязкой меньше 1 см')
+    print('  выбрана поза %s: рука доходит до неё в %d из %d положений кольца' % (best[1:3], best_reached, len(configs)))
     br.d.qpos[adr:adr + 7] = [x_obj, RING_R, RADIUS + 0.0005, 1.0, 0.0, 0.0, 0.0]
     br.d.qvel[vadr:vadr + 6] = 0.0
     br.tw.uno.corr[:] = [0.0] * 4

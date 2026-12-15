@@ -1,0 +1,581 @@
+{
+ "v6, стоп 10 см, кольцо вдоль": {
+  "step": "done",
+  "object_pos": [
+   0.6746,
+   0.0005,
+   0.0135
+  ],
+  "inside_reservoir": false,
+  "placed_flat": false,
+  "object_tilt_deg": 0.0,
+  "carry_tilt_deg": 0.0,
+  "release_tilt_deg": 0.0,
+  "yaw_rotate_end_deg": 178.0,
+  "tip_carry_z": 0.2703,
+  "steps": {
+   "drive": {
+    "min_5v": 5.017,
+    "max_servo_i_a": 1.581,
+    "max_wall_n": 0.0
+   },
+   "pre": {
+    "min_5v": 5.022,
+    "max_servo_i_a": 1.432,
+    "max_wall_n": 0.0
+   },
+   "grasp": {
+    "min_5v": 5.028,
+    "max_servo_i_a": 1.204,
+    "max_wall_n": 0.0
+   },
+   "close": {
+    "min_5v": 5.038,
+    "max_servo_i_a": 0.873,
+    "max_wall_n": 0.0
+   },
+   "lift": {
+    "min_5v": 5.027,
+    "max_servo_i_a": 1.256,
+    "max_wall_n": 0.0
+   },
+   "rotate": {
+    "min_5v": 5.039,
+    "max_servo_i_a": 0.845,
+    "max_wall_n": 0.0
+   },
+   "place": {
+    "min_5v": 5.054,
+    "max_servo_i_a": 0.348,
+    "max_wall_n": 0.0
+   },
+   "release": {
+    "min_5v": 5.057,
+    "max_servo_i_a": 0.236,
+    "max_wall_n": 0.0
+   },
+   "retreat": {
+    "min_5v": 5.036,
+    "max_servo_i_a": 0.966,
+    "max_wall_n": 0.0
+   },
+   "done": {
+    "min_5v": 5.025,
+    "max_servo_i_a": 1.314,
+    "max_wall_n": 0.0
+   }
+  },
+  "object_speed": 0.0,
+  "max_object_z": 0.0207,
+  "max_squeeze_n": 1.264,
+  "max_servo_current_a": 0.7,
+  "min_5v": 5.017,
+  "robot_x": 0.3996,
+  "stop_error_m": -0.0004,
+  "energy_wh": 0.0394,
+  "pi_brownout_ever": false,
+  "diag": [],
+  "log": [
+   [
+    "pre",
+    2.068
+   ],
+   [
+    "grasp",
+    3.068
+   ],
+   [
+    "close",
+    3.968
+   ],
+   [
+    "lift",
+    4.868
+   ],
+   [
+    "rotate",
+    6.168
+   ],
+   [
+    "place",
+    9.442
+   ],
+   [
+    "release",
+    11.042
+   ],
+   [
+    "retreat",
+    12.042
+   ],
+   [
+    "done",
+    13.242
+   ]
+  ]
+ },
+ "v6, стоп 7 см, кольцо вдоль": {
+  "step": "done",
+  "object_pos": [
+   0.645,
+   0.0,
+   0.0135
+  ],
+  "inside_reservoir": false,
+  "placed_flat": false,
+  "object_tilt_deg": 0.0,
+  "carry_tilt_deg": 0.0,
+  "release_tilt_deg": 0.0,
+  "yaw_rotate_end_deg": 178.0,
+  "tip_carry_z": 0.2711,
+  "steps": {
+   "drive": {
+    "min_5v": 5.017,
+    "max_servo_i_a": 1.581,
+    "max_wall_n": 0.0
+   },
+   "pre": {
+    "min_5v": 5.022,
+    "max_servo_i_a": 1.432,
+    "max_wall_n": 0.0
+   },
+   "grasp": {
+    "min_5v": 5.023,
+    "max_servo_i_a": 1.383,
+    "max_wall_n": 0.0
+   },
+   "close": {
+    "min_5v": 5.01,
+    "max_servo_i_a": 1.808,
+    "max_wall_n": 0.0
+   },
+   "lift": {
+    "min_5v": 5.025,
+    "max_servo_i_a": 1.328,
+    "max_wall_n": 0.0
+   },
+   "rotate": {
+    "min_5v": 5.04,
+    "max_servo_i_a": 0.824,
+    "max_wall_n": 0.0
+   },
+   "place": {
+    "min_5v": 5.054,
+    "max_servo_i_a": 0.35,
+    "max_wall_n": 0.0
+   },
+   "release": {
+    "min_5v": 5.057,
+    "max_servo_i_a": 0.236,
+    "max_wall_n": 0.0
+   },
+   "retreat": {
+    "min_5v": 5.036,
+    "max_servo_i_a": 0.966,
+    "max_wall_n": 0.0
+   },
+   "done": {
+    "min_5v": 5.025,
+    "max_servo_i_a": 1.315,
+    "max_wall_n": 0.0
+   }
+  },
+  "object_speed": 0.0,
+  "max_object_z": 0.014,
+  "max_squeeze_n": 2.014,
+  "max_servo_current_a": 0.7,
+  "min_5v": 5.01,
+  "robot_x": 0.4012,
+  "stop_error_m": 0.0012,
+  "energy_wh": 0.04109,
+  "pi_brownout_ever": false,
+  "diag": [],
+  "log": [
+   [
+    "pre",
+    2.068
+   ],
+   [
+    "grasp",
+    3.068
+   ],
+   [
+    "close",
+    3.968
+   ],
+   [
+    "lift",
+    4.868
+   ],
+   [
+    "rotate",
+    6.168
+   ],
+   [
+    "place",
+    9.44
+   ],
+   [
+    "release",
+    11.04
+   ],
+   [
+    "retreat",
+    12.04
+   ],
+   [
+    "done",
+    13.24
+   ]
+  ]
+ },
+ "ont, стоп 10 см, кольцо вдоль": {
+  "step": "done",
+  "object_pos": [
+   0.6749,
+   0.0001,
+   0.0135
+  ],
+  "inside_reservoir": false,
+  "placed_flat": false,
+  "object_tilt_deg": 0.0,
+  "carry_tilt_deg": 0.0,
+  "release_tilt_deg": 0.0,
+  "yaw_rotate_end_deg": 178.0,
+  "tip_carry_z": 0.2717,
+  "steps": {
+   "drive": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.581,
+    "max_wall_n": 0.0
+   },
+   "pre": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.432,
+    "max_wall_n": 0.0
+   },
+   "grasp": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.295,
+    "max_wall_n": 0.0
+   },
+   "close": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.049,
+    "max_wall_n": 0.0
+   },
+   "lift": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.186,
+    "max_wall_n": 0.0
+   },
+   "rotate": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.842,
+    "max_wall_n": 0.0
+   },
+   "place": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.347,
+    "max_wall_n": 0.0
+   },
+   "release": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.236,
+    "max_wall_n": 0.0
+   },
+   "retreat": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.967,
+    "max_wall_n": 0.0
+   },
+   "done": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.324,
+    "max_wall_n": 0.0
+   }
+  },
+  "object_speed": 0.0,
+  "max_object_z": 0.0214,
+  "max_squeeze_n": 1.863,
+  "max_servo_current_a": 0.7,
+  "min_5v": 5.068,
+  "robot_x": 0.4002,
+  "stop_error_m": 0.0002,
+  "energy_wh": 0.03898,
+  "pi_brownout_ever": false,
+  "diag": [
+   "D-11"
+  ],
+  "log": [
+   [
+    "pre",
+    2.082
+   ],
+   [
+    "grasp",
+    3.082
+   ],
+   [
+    "close",
+    3.982
+   ],
+   [
+    "lift",
+    4.882
+   ],
+   [
+    "rotate",
+    6.182
+   ],
+   [
+    "place",
+    9.46
+   ],
+   [
+    "release",
+    11.06
+   ],
+   [
+    "retreat",
+    12.06
+   ],
+   [
+    "done",
+    13.26
+   ]
+  ]
+ },
+ "ont, стоп 7 см, кольцо вдоль": {
+  "step": "done",
+  "object_pos": [
+   0.6451,
+   -0.0,
+   0.0135
+  ],
+  "inside_reservoir": false,
+  "placed_flat": false,
+  "object_tilt_deg": 0.0,
+  "carry_tilt_deg": 0.0,
+  "release_tilt_deg": 0.0,
+  "yaw_rotate_end_deg": 178.0,
+  "tip_carry_z": 0.2668,
+  "steps": {
+   "drive": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.581,
+    "max_wall_n": 0.0
+   },
+   "pre": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.432,
+    "max_wall_n": 0.0
+   },
+   "grasp": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.445,
+    "max_wall_n": 0.0
+   },
+   "close": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.894,
+    "max_wall_n": 0.0
+   },
+   "lift": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.435,
+    "max_wall_n": 0.0
+   },
+   "rotate": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.812,
+    "max_wall_n": 0.0
+   },
+   "place": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.347,
+    "max_wall_n": 0.0
+   },
+   "release": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.24,
+    "max_wall_n": 0.0
+   },
+   "retreat": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 0.97,
+    "max_wall_n": 0.0
+   },
+   "done": {
+    "min_5v": 5.068,
+    "max_servo_i_a": 1.317,
+    "max_wall_n": 0.0
+   }
+  },
+  "object_speed": 0.0,
+  "max_object_z": 0.014,
+  "max_squeeze_n": 2.253,
+  "max_servo_current_a": 0.7,
+  "min_5v": 5.068,
+  "robot_x": 0.4033,
+  "stop_error_m": 0.0033,
+  "energy_wh": 0.04241,
+  "pi_brownout_ever": false,
+  "diag": [
+   "D-11"
+  ],
+  "log": [
+   [
+    "pre",
+    2.082
+   ],
+   [
+    "grasp",
+    3.082
+   ],
+   [
+    "close",
+    3.982
+   ],
+   [
+    "lift",
+    4.882
+   ],
+   [
+    "rotate",
+    6.182
+   ],
+   [
+    "place",
+    9.46
+   ],
+   [
+    "release",
+    11.06
+   ],
+   [
+    "retreat",
+    12.06
+   ],
+   [
+    "done",
+    13.26
+   ]
+  ]
+ },
+ "v6, стоп 10 см, кольцо поперёк": {
+  "step": "done",
+  "object_pos": [
+   0.6594,
+   0.0,
+   0.0135
+  ],
+  "inside_reservoir": false,
+  "placed_flat": false,
+  "object_tilt_deg": 0.0,
+  "carry_tilt_deg": 0.0,
+  "release_tilt_deg": 0.0,
+  "yaw_rotate_end_deg": 178.0,
+  "tip_carry_z": 0.2708,
+  "steps": {
+   "drive": {
+    "min_5v": 5.017,
+    "max_servo_i_a": 1.581,
+    "max_wall_n": 0.0
+   },
+   "pre": {
+    "min_5v": 5.022,
+    "max_servo_i_a": 1.432,
+    "max_wall_n": 0.0
+   },
+   "grasp": {
+    "min_5v": 5.032,
+    "max_servo_i_a": 1.074,
+    "max_wall_n": 0.0
+   },
+   "close": {
+    "min_5v": 5.048,
+    "max_servo_i_a": 0.564,
+    "max_wall_n": 0.0
+   },
+   "lift": {
+    "min_5v": 5.031,
+    "max_servo_i_a": 1.115,
+    "max_wall_n": 0.0
+   },
+   "rotate": {
+    "min_5v": 5.041,
+    "max_servo_i_a": 0.786,
+    "max_wall_n": 0.0
+   },
+   "place": {
+    "min_5v": 5.054,
+    "max_servo_i_a": 0.35,
+    "max_wall_n": 0.0
+   },
+   "release": {
+    "min_5v": 5.057,
+    "max_servo_i_a": 0.236,
+    "max_wall_n": 0.0
+   },
+   "retreat": {
+    "min_5v": 5.036,
+    "max_servo_i_a": 0.966,
+    "max_wall_n": 0.0
+   },
+   "done": {
+    "min_5v": 5.025,
+    "max_servo_i_a": 1.315,
+    "max_wall_n": 0.0
+   }
+  },
+  "object_speed": 0.0,
+  "max_object_z": 0.015,
+  "max_squeeze_n": 0.856,
+  "max_servo_current_a": 0.7,
+  "min_5v": 5.017,
+  "robot_x": 0.4016,
+  "stop_error_m": 0.0016,
+  "energy_wh": 0.03833,
+  "pi_brownout_ever": false,
+  "diag": [],
+  "log": [
+   [
+    "pre",
+    2.068
+   ],
+   [
+    "grasp",
+    3.068
+   ],
+   [
+    "close",
+    3.968
+   ],
+   [
+    "lift",
+    4.868
+   ],
+   [
+    "rotate",
+    6.168
+   ],
+   [
+    "place",
+    9.43
+   ],
+   [
+    "release",
+    11.03
+   ],
+   [
+    "retreat",
+    12.03
+   ],
+   [
+    "done",
+    13.23
+   ]
+  ]
+ }
+}

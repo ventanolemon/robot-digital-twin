@@ -11,8 +11,8 @@ camera:
   flip_vertical: false
   controls: {}
 calibration:
-  intrinsics_file: C:\Users\Егор\Documents\MiniMax\Моделирование робота\model\sim13\camera_intrinsics_sim.json
-  floor_file: C:\Users\Егор\Documents\MiniMax\Моделирование робота\model\sim13\floor_calibration_sim.json
+  intrinsics_file: camera_intrinsics_sim.json
+  floor_file: floor_calibration_sim.json
 mount:
   height_cm: 12.017
   pitch_deg: 70.0

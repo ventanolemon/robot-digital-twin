@@ -99,16 +99,30 @@
     <button id="b-reset">Сброс</button>
   </div>
 
-  <h2>Параметры сценария</h2>
+  <h2>Компоновка</h2>
+  <div class="row"><select id="layer" aria-label="Показать ярус">
+    <option value="all">Вся сборка</option><option value="upper">Верхняя плита и платы</option>
+    <option value="lower">Нижняя плита и подвеска</option><option value="fit">Все крепления отдельно</option>
+  </select></div>
+  <h2>Цель для захвата</h2>
+  <div class="row">
+    <select id="p-target" aria-label="Форма цели">
+      <option value="pop_tube">Кольцо Pop Tube · Ø27 мм</option>
+      <option value="0.05">Цилиндр · 5 см</option>
+      <option value="0.07">Цилиндр · 7 см</option>
+    </select>
+  </div>
+  <p id="p-ring-info" class="note">Оси 70 × 57 мм, снаружи 97 × 84 мм. Кольцо не помещается плашмя в контейнер.</p>
   <div class="row">
     <select id="p-variant"><option value="v6">v6 — как собрано</option><option value="ont">ont — целевой</option></select>
     <select id="p-stop"><option value="0.10">стоп 10 см</option><option value="0.07">стоп 7 см</option></select>
   </div>
   <div class="row">
-    <select id="p-length"><option value="0.05">цель 5 см</option><option value="0.07">цель 7 см</option></select>
+    <select id="p-color" aria-label="Цвет кольца"><option value="green">Зелёный</option><option value="red">Красный</option></select>
     <select id="p-axis"><option value="x">цель вдоль</option><option value="y">цель поперёк</option></select>
   </div>
 
+  <p class="note">Нажмите «Сброс», чтобы применить параметры сцены.</p>
   <h2>Езда</h2>
   <div class="row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
   <div class="row"><div class="pad">
@@ -169,7 +183,7 @@
   <h2>Цель</h2>
   <table class="tel">
     <tr><td>Положение</td><td id="t-obj">—</td></tr>
-    <tr><td>Наклон оси</td><td id="t-tilt">—</td></tr>
+    <tr><td>Наклон цели</td><td id="t-tilt">—</td></tr>
     <tr><td>В резервуаре</td><td id="t-inside">—</td></tr>
     <tr><td>Плашмя</td><td id="t-flat">—</td></tr>
   </table>
@@ -247,6 +261,19 @@ function makeGeom(gm, meshes) {
   mesh.receiveShadow = true;
   return mesh;
 }
+function showLayer() {
+  const layer = $('layer').value;
+  for (const group of bodyGroups) for (const obj of group.children) {
+    if (!obj.isMesh) continue;
+    const n = obj.name;
+    const top = /^(upper_plate|tray_pi|tray_pca|pi_|pca_|clip_(screw_)?(pi|pca)|mpu6050|rx_8bitdo|lm2596)/.test(n);
+    const mount = /^(tray_|clip_|battery_saddle|sonar_|support_|front_bridge|rear_bridge|bin_post_|standoff_|cam_mount|pivot_bracket)/.test(n);
+    const above = /^(yaw_plate|arm_base|link|jaw_|base_attach|servo_|bin_|reservoir_)/.test(n);
+    obj.visible = layer==='fit' ? mount : layer==='upper' ? top :
+      layer==='lower' ? !top && !above && !n.startsWith('target_') : true;
+  }
+}
+$('layer').onchange = showLayer;
 function buildScene(desc) {
   springs.length = 0;
   const disposed = new Set();
@@ -268,11 +295,15 @@ function buildScene(desc) {
   });
   bodyGroups = desc.bodies.map((b) => {
     const group = new THREE.Group();
-    b.geoms.forEach((gm) => { const mesh = makeGeom(gm, meshes); if (mesh) group.add(mesh); });
+    b.geoms.forEach((gm) => {
+      const mesh = makeGeom(gm, meshes);
+      if (mesh) { mesh.name = gm.name; group.add(mesh); }
+    });
     root.add(group);
     return group;
   });
   onboard.clear();
+  showLayer();
   for (const [name, spec] of Object.entries(desc.cameras)) {
     const frame = new THREE.Object3D();
     frame.position.fromArray(spec.pos);
@@ -542,8 +573,17 @@ function updateUI(s) {
 }
 
 /* ---------- команды ---------- */
+$('p-target').onchange = () => {
+  const cylinder = $('p-target').value !== 'pop_tube';
+  $('p-color').hidden = cylinder;
+  $('p-ring-info').hidden = cylinder;
+};
 function params() {
-  return { variant: $('p-variant').value, stop: parseFloat($('p-stop').value), length: parseFloat($('p-length').value), axis: $('p-axis').value };
+  const target = $('p-target').value;
+  const shape = target === 'pop_tube'
+    ? { kind: 'pop_tube', color: $('p-color').value }
+    : { kind: 'reference', length: parseFloat(target) };
+  return { variant: $('p-variant').value, stop: parseFloat($('p-stop').value), axis: $('p-axis').value, ...shape };
 }
 $('b-13').onclick = () => { if (!profile13) send({cmd:'stack13', ...params()}); };
 $('b-classic').onclick = () => { if (profile13) send({cmd:'classic', ...params()}); };

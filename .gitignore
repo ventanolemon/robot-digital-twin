@@ -9,6 +9,22 @@ out/*
 !out/grasp/
 out/grasp/*
 !out/grasp/results.json
+!out/grasp/pop_tube/
+out/grasp/pop_tube/*
+!out/grasp/pop_tube/results.json
+!out/near_pick/
+out/near_pick/*
+!out/near_pick/results.json
+!out/vision_grasp/
+out/vision_grasp/*
+!out/vision_grasp/report.md
+!out/vision_grasp/results.json
+!out/mjcf/
+out/mjcf/*
+!out/mjcf/4WD.glb
+!out/mjcf/overview.png
+!out/mjcf/front_unit.png
+!out/mjcf/suspension.png
 
 # Архивы
 *.zip

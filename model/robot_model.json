@@ -1,6 +1,6 @@
 {
  "meta": {
-  "generated": "2026-12-13T01:15:01",
+  "generated": "2026-12-15T21:15:09",
   "decisions": [
    {
     "date": "2026-12-07",
@@ -32,7 +32,7 @@
   "topology": "sources/robot_scheme_v6.topology.json",
   "ontology": "sources/ontology_copy.ttl",
   "sha256": {
-   "topology": "7fc6ea47135e073e20719a946a14ef149fd89ac88ea036c7a826c1e8b0f14ca7"
+   "topology": "0419ea4415aba7e41c92f612fb75e11e5717cd6ef915d8c8fd2fe4bc9ec25a84"
   },
   "nodes": 24,
   "wires": 54,
@@ -217,10 +217,10 @@
    "source": "assumed"
   },
   "wheel.d": {
-   "v": 0.066,
+   "v": 0.072,
    "u": "м",
-   "source": "assumed",
-   "note": "исходное допущение двойника, уточнить измерением"
+   "source": "measured",
+   "note": "обмер 4WD"
   },
   "chassis.track": {
    "v": 0.18,
@@ -460,8 +460,8 @@
   "v_max": {
    "v": 0.968,
    "u": "м/с",
-   "source": "derived",
-   "note": "280 об/мин при D = 66 мм"
+   "source": "assumed",
+   "note": "исходная уставка ПИД при 100 %, сохранена до калибровки скорости"
   },
   "protocol.baud": {
    "v": 115200,
