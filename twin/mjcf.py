@@ -158,10 +158,6 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     b, l1, l2, g = arm['base'], arm['link1'], arm['link2'], arm['gripper']
     mpu = next(p for p in geo['parts'] if p['name'] == 'mpu6050')
     add('      <site name="imu" pos="%s" size="0.004"/>' % f(mpu['pos']))
-    if sonars:
-        for s in geo['sonars']:
-            yaw = math.radians(s['yaw_deg'])
-            add('      <site name="%s" pos="%s" zaxis="%.6g %.6g 0" size="0.004"/>' % (s['name'], f(s['pos']), math.cos(yaw), math.sin(yaw)))
     for cam in geo['cameras']:
         q = camera_quat(0.0, cam['pitch_deg'])
         add('      <camera name="%s" pos="%s" quat="%s" fovy="%.6g"/>' % (cam['name'], f(cam['pos']), vector(q), cam['fovy_deg']))
@@ -240,7 +236,7 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     add('    <framepos name="tip" objtype="site" objname="grip_tip"/>')
     if sonars:
         for s in geo['sonars']:
-            add('    <rangefinder name="%s" site="%s"/>' % (s['name'], s['name']))
+            add('    <user name="%s" objtype="site" objname="%s" dim="1" needstage="pos"/>' % (s['name'], s['name']))
     if variant == 'ont':
         add('    <jointpos name="pot_base" joint="%s"/>' % b['joint'])
         add('    <jointpos name="pot_lower" joint="%s"/>' % l1['joint'])
@@ -288,5 +284,8 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         density = resv['mass'] / sum(8 * math.prod(map(float, g.get('size').split())) for g in bin_parts)
         for g in bin_parts:
             g.set('density', str(density))
+    if sonars:
+        from .sonars import install
+        install(root, geo)
     ET.indent(root, space='  ')
     return ET.tostring(root, encoding='unicode') + '\n'

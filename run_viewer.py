@@ -36,7 +36,7 @@ LIMITS = {'stop': (0.05, 0.15), 'length': (0.03, 0.09)}
 class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
-    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False):
+    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False):
         self.model = load_model()
         self.geo = load_geometry()
         self.front = self.geo['params']['front_edge_x']['v']
@@ -58,11 +58,12 @@ class Sim:
         self.last_pick = None
         self.monitor = None
         self.command_error = ''
-        self._build(False, stack13=stack13, lab=lab or oval or flex, oval=oval, flex=flex)
+        self._build(False, stack13=stack13, lab=lab or oval or flex or sonars, oval=oval,
+                    flex=flex or sonars, course='front' if sonars else None)
 
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
-               flex=False, stiffness='medium'):
+               flex=False, stiffness='medium', course=None, layout=None):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
@@ -75,16 +76,18 @@ class Sim:
             if replay is not None:
                 from twin.corrugation import EXPERIMENTS
                 saved = self.last_pick if replay == 'last' else None
-                br = build_scene(oval=saved.oval if saved else replay == 'oval',
+                br = build_scene(course=saved.course if saved else None, oval=saved.oval if saved else replay == 'oval',
                                  flex=saved.flex if saved else replay in EXPERIMENTS,
                                  stiffness=saved.stiffness if saved else EXPERIMENTS.get(replay,'medium'))
                 player = Replay(replay, br, self.last_pick)
-            elif self.parked:
+            elif self.parked and not course:
                 collection = self.parked
                 self.parked = None
                 br = collection.br
             else:
-                br = build_scene(oval=oval,flex=flex,stiffness=stiffness)
+                br = build_scene(oval=oval,flex=flex,stiffness=stiffness,course=course)
+                if layout is not None:
+                    br.course.load(layout)
                 collection = Collection(br)
         elif stack13:
             from twin.stack13 import Stack13, build_bridge
@@ -148,8 +151,29 @@ class Sim:
         name = cmd.get('cmd')
         if 'scene' in cmd and cmd['scene'] != self.scene_id:
             return
-        if name == 'lab':
-            if not self.collection:
+        if name == 'course':
+            layout = cmd.get('layout')
+            preset = 'custom' if layout is not None else cmd.get('preset', 'front')
+            self._build(False, lab=True, flex=True, course=preset, layout=layout)
+            if cmd.get('demo'):
+                self._apply(dict(cmd='collect'))
+        elif name == 'block' and self.collection and self.br.course:
+            self.command_error = ''
+            course = self.br.course
+            if cmd.get('clear'):
+                course.clear()
+            elif cmd.get('ahead'):
+                course.ahead()
+            elif cmd.get('remove'):
+                course.move(int(cmd['index']))
+            else:
+                course.move(int(cmd['index']), float(cmd['x']), float(cmd['y']))
+            course.edited = True
+            self.collection.next_frame = self.br.t
+            if self.collection.frozen:
+                self.collection.observe()
+        elif name == 'lab':
+            if not self.collection or self.br.course:
                 self._build(False, lab=True)
         elif name == 'replay':
             self._build(False, replay=str(cmd.get('name', 'near')))
@@ -162,7 +186,9 @@ class Sim:
             oval = self.br.oval if name == 'reset' else cmd.get('shape') == 'oval'
             flex = self.br.flex if name == 'reset' else cmd.get('shape') == 'flex'
             stiffness = self.br.stiffness if name == 'reset' else cmd.get('stiffness','medium')
-            self._build(False, lab=True, oval=oval,flex=flex,stiffness=stiffness)
+            self._build(False, lab=True, oval=oval, flex=flex, stiffness=stiffness,
+                        course=self.br.course.scene if self.br.course else None,
+                        layout=self.br.course.initial if self.br.course else None)
         elif name in ('scenario', 'reset', 'bump', 'stack13', 'classic'):
             self._set_params(cmd)
             use13 = name == 'stack13' or (self.stack is not None and name in ('reset', 'bump'))
@@ -175,10 +201,15 @@ class Sim:
             if name == 'place':
                 from twin.collection import place_on_floor
                 place_on_floor(self.br, float(cmd['x']), float(cmd['y']))
+                if self.br.course:
+                    self.br.course.edited = True
+                    self.br.course.goal = [float(cmd['x']), float(cmd['y'])]
                 if c.hand:
                     c.manual_place()
                 else:
                     c.restart(bool(cmd.get('auto', c.active)))
+                    if self.br.course and c.frozen:
+                        c.observe()
             elif name == 'collect':
                 if c.hand or c.active:
                     return
@@ -277,6 +308,8 @@ class Sim:
             pi.vl, pi.vr = self.manual['vl'], self.manual['vr']
             pi.angles = list(self.manual['th'])
         br.step()
+        if self.collection and br.course:
+            br.course.record_step()
 
     def _drain(self):
         """Применить все накопившиеся команды."""
@@ -305,6 +338,13 @@ class Sim:
                     except Exception as exc:
                         self.command_error = f'Камеры повтора недоступны. {exc}'
                 else:
+                    # The first camera render belongs to this worker, even
+                    # when a fresh course is waiting for its first command.
+                    if self.br.course and not self.collection.frame and not self.command_error:
+                        try:
+                            self.collection.observe()
+                        except Exception as exc:
+                            self.command_error = f'Камеры полигона недоступны. {exc}'
                     self.t_wall, self.k_wall = now, self.br.k
                 prev = now
                 self._publish()
@@ -392,6 +432,7 @@ class Sim:
         elif self.replay and self.replay.paused and self.replay.position >= self.replay.duration and br.oval:
             tel['inside'] = self.replay.delivered
         snap = {
+            'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,
             'has_recording': self.last_pick is not None,
             'collection': self.collection.status() if self.collection else None,
@@ -445,8 +486,10 @@ class Sim:
                         'rgba': [round(float(v), 3) for v in m.geom_rgba[g]],
                     })
                 bodies.append({'name': mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b), 'geoms': geoms})
-        reservoir = next(p['pos'] for p in self.geo['parts'] if p['name'] == 'reservoir')
-        return {'scene': sid, 'bodies': bodies, 'meshes': meshes, 'reservoir': reservoir, 'cameras': cameras,
+            reservoir = next(p['pos'] for p in self.geo['parts'] if p['name'] == 'reservoir')
+            rays = [dict(pos=m.site(n).pos.tolist(), quat=m.site(n).quat.tolist())
+                    for n in self.br.sonar_adr]
+        return {'scene': sid, 'bodies': bodies, 'rays': rays, 'meshes': meshes, 'reservoir': reservoir, 'cameras': cameras,
                 'floor': 3.0, 'params': dict(self.params)}
 
 
@@ -540,6 +583,7 @@ def main():
     modes.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
     modes.add_argument('--lab', action='store_true', help='свободная постановка цели и поиск по камерам')
     modes.add_argument('--oval', action='store_true', help='красный овал с укладкой в контейнер')
+    modes.add_argument('--sonars', action='store_true', help='учебная сцена с тремя HC-SR04')
     modes.add_argument('--flex', action='store_true', help='упругое кольцо из секций гофры')
     ap.add_argument('--open', action='store_true', help='открыть страницу в браузере')
     ap.add_argument('--variant', choices=('v6', 'ont'), default='v6')
@@ -559,7 +603,7 @@ def main():
         Handler.index = fh.read()
     with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
         Handler.three = fh.read()
-    sim = Sim(args.variant, stack13=args.stack13, lab=args.lab, oval=args.oval, flex=args.flex)
+    sim = Sim(args.variant, stack13=args.stack13, lab=args.lab, oval=args.oval, flex=args.flex, sonars=args.sonars)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)

@@ -36,16 +36,18 @@ def explain_abort(reason):
     }.get(reason, reason)
 
 
-def build_scene(pos=None, oval=False, flex=False, stiffness='medium'):
+def build_scene(pos=None, oval=False, flex=False, stiffness='medium', course=None):
     oval = oval or flex
     profile = json.loads((PROFILE / 'cameras.json').read_text(encoding='utf8'))
+    if pos is None and course:
+        pos = (1.04, .0214 if flex else .014 if oval else .038)
     if pos is None:
         pos = (0.201, 0.0214) if flex else (0.201, 0.014) if oval else (0.44, 0.08)
     ring = OVAL if oval else RING
     if flex:
         bend, axial = STIFFNESS[stiffness]
         ring = dict(FLEX, bend=bend, axial=axial)
-    br = sim.build_bridge('ont', [dict(ring, pos=pos)], **profile, grip_kp=GRIP_KP)
+    br = sim.build_bridge('ont', [dict(ring, pos=pos)], **profile, grip_kp=GRIP_KP, sonars=bool(course))
     br.flex = flex
     br.stiffness = stiffness
     if flex:
@@ -58,6 +60,10 @@ def build_scene(pos=None, oval=False, flex=False, stiffness='medium'):
         materials(br)
     br.tw.battery.soc = 1.0
     br.m.vis.headlight.ambient[:] = 0.45
+    br.course = None
+    if course:
+        from .sonars import Course
+        br.course = Course(br, course)
     return br
 
 
@@ -72,6 +78,10 @@ def place_on_floor(br, x, y):
         raise ValueError('Радиус поиска до 115 см от центра робота')
     if -0.19 < forward < 0.19 and abs(left) < 0.16:
         raise ValueError('Выберите место вне шасси')
+    if br.course:
+        for bx, by, bz in br.d.mocap_pos:
+            if bz > 0 and math.hypot(max(0, abs(x-bx)-bz), max(0, abs(y-by)-bz)) < .06:
+                raise ValueError('Кольцо пересекает блок')
     joint = br.d.joint('target_0')
     if br.flex:
         # Only a new mouse placement restores the unloaded shape.
@@ -97,6 +107,7 @@ class Recording:
     dt = 0.04
 
     def __init__(self):
+        self.course = None
         self.frames = []
         self.start = None
         self.oval = False
@@ -126,6 +137,7 @@ class Recording:
                 [round(float(v), 3) for v in values],
                 [bool(tw.pi.offline), bool(tw.pi_brownout), bool(tw.pi_brownout_ever)],
                 [point.x, point.y] if point else None,
+                *([br.d.mocap_pos.tolist()] if br.course else []),
             ]
         )
 
@@ -134,6 +146,8 @@ class Collection:
     def __init__(self, br):
         self.br = br
         self.bench = Bench(br)
+        if br.course:
+            self.bench.camera.mocap_pos = br.d.mocap_pos
         if br.oval:
             self.bench.table.closed = 79 if br.flex else 75
             self.bench.table.opened = 110 if br.flex else 96
@@ -149,19 +163,27 @@ class Collection:
         self.hand = None
         self.bin_samples = 0
         self.recording = Recording()
+        self.recording.course = self.br.course.scene if self.br.course else None
         self.recording.oval = self.br.oval
         self.recording.flex = self.br.flex
         self.recording.stiffness = self.br.stiffness
         self.start = self.br.t
         self.reacquired = False
         self.active = active
-        self.frozen = False
+        # Keep the floor, suspension and flexible ring at the initial pose
+        # while editing. A mouse delay must not change the first pickup.
+        self.frozen = bool(self.br.course and not active and self.br.k == 0)
         self.phase = 'Подготовка' if active else 'Автоматика готова'
         self.message = ''
         self.prepare()
 
     def prepare(self):
         self.nav = Navigator(self.br.oval, self.br.flex)
+        if self.br.course:
+            from .detour import Detour
+            self.detour = Detour(self.br.geo, self.br.course.cfg)
+            self.br.course.detour = self.detour
+            self.bearing = 0.0
         self.transfer = None
         self.rotation = sim.protocol.ROT_STOP
         self.inside = None
@@ -341,6 +363,8 @@ class Collection:
         if self.active:
             self.recording(b, self.phase, 'Мой заезд', self.pick.point if self.pick else None)
         self.yaw += b.tw.mpu.gz_dps * b.mj_dt
+        if b.course:
+            self.bearing += b.tw.mpu.gz_dps * b.mj_dt
         if b.k < self.next_tick:
             return
         self.next_tick = b.k + round(0.05 / b.mj_dt)
@@ -348,6 +372,34 @@ class Collection:
         if fresh:
             self.observe()
             self.next_frame = b.t + (0.15 if self.active and not self.pick else 0.4)
+        if self.active and b.t - self.start > (64 if b.oval else 48):
+            self.stop('Время истекло', 'Повторите поиск или измените положение кольца.')
+            return
+        if b.course and not self.pick and not self.transfer:
+            from .sonars import blocked
+            # Use the received 0x5B frame, never scene or target coordinates.
+            packet = b.tw.pi.last.get('sonar', ())
+            obstacle = any(blocked(packet))
+            if self.active and b.t >= self.ready:
+                ticks = sum(b.tw.uno.enc_count)
+                dist = ticks * math.pi * sim.protocol.WHEEL_D_M / (4 * sim.protocol.TICKS_PER_REV)
+                action = self.detour.step(b.t, packet, self.bearing, b.tw.mpu.gz_dps, dist)
+                if action is not None:
+                    self.wheels, self.phase = action, self.detour.phase
+                    self.yaw, self.last_counts = 0., ticks
+                    self.nav.still = self.confirms = 0
+                    if self.detour.stage == 'help':
+                        self.stop(self.phase, self.detour.reason + ' Освободите путь и запустите поиск снова.')
+                    elif self.detour.stage is None:
+                        self.gate = Lock(self.bench.table)
+                        refine = self.detour.rear_exit or self.detour.keep > 0 or self.detour.revised
+                        self.nav = Navigator(b.oval, b.flex, refine=refine)
+                        self.next_frame = b.t
+                    self.send()
+                    return
+            if obstacle and max(manual['vl'], manual['vr']) > 0:
+                b.course.last_stop = packet
+                manual.update(vl=0, vr=0)
         if self.hand:
             self.wheels = (manual['vl'], manual['vr'])
             self.frozen = self.hand.advance(self)
@@ -358,19 +410,22 @@ class Collection:
                 self.observe()
         elif not self.active:
             self.wheels = (manual['vl'], manual['vr'])
-        elif b.t - self.start > (64 if b.oval else 48):
-            self.stop('Время истекло', 'Повторите поиск или измените положение кольца.')
         elif self.transfer:
             self.deliver()
         elif self.pick:
             if self.pick.stage == 'done':
                 self.check_hold()
             else:
-                pose = self.pick.tick(b.t, self.bench.feedback(), lambda: self.sense_rim()[1])
+                feedback = self.bench.feedback()
+                pose = self.pick.tick(b.t, feedback, lambda: self.sense_rim()[1])
                 if pose is None and self.pick.error == 'target_moved_or_lost':
                     self.lost_rim(explain_abort(self.pick.error))
                 elif pose is None:
-                    self.stop('Захват прерван', explain_abort(self.pick.error))
+                    message = explain_abort(self.pick.error)
+                    if b.course and self.pick.error == 'no_progress_close':
+                        message += (f' Губки CH6 по датчику {feedback[2]:.1f}°, '
+                                    f'цель {self.bench.table.closed}°.')
+                    self.stop('Захват прерван', message)
                 else:
                     self.pose = pose
                     self.phase = PHASES.get(self.pick.stage, 'Проверка удержания')
@@ -460,6 +515,8 @@ class Replay:
         self.point = Point(*extra[0]) if extra and extra[0] else None
         br = self.br
         br.d.qpos[:] = qpos
+        if br.course:
+            br.d.mocap_pos[:] = extra[1]
         br.mujoco.mj_forward(br.m, br.d)
         br._sync()
 
