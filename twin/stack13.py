@@ -27,7 +27,7 @@ PERIOD = 1.0 / protocol.LOOP_HZ
 ADS_CH = {4: 1, 5: 2, 6: 3}
 
 
-def build_bridge(variant, targets, bump=False, cameras=None, parts=None, grip_kp=400.0):
+def build_bridge(variant, targets, bump=False, cameras=None, parts=None, grip_kp=400.0, sonars=False):
     # Изменения локальны для этой сцены. Энкодер считает оба фронта канала А.
     model, geo = load_model(), load_geometry()
     p = model['params']
@@ -40,7 +40,7 @@ def build_bridge(variant, targets, bump=False, cameras=None, parts=None, grip_kp
             geo['cameras'] = cameras
         for name, pos in (parts or {}).items():
             next(part for part in geo['parts'] if part['name'] == name)['pos'] = pos
-    return MuJoCoBridge(model, variant, contacts=True, sonars=False, targets=targets,
+    return MuJoCoBridge(model, variant, contacts=True, sonars=sonars, targets=targets,
                         bump=bump, geometry=geo, grip_kp=grip_kp)
 
 
@@ -188,6 +188,7 @@ class Camera:
         self.name, self.far_name = name, far_name
         self.clock = clock or time.monotonic
         self.error, self.fps, self.jpeg, self.count = '', 0., None, 0
+        self.mocap_pos = None
         self.frames, self.renderers, self.data, self.last = {}, {}, {}, None
 
     def latest(self):
@@ -204,6 +205,8 @@ class Camera:
             self.data[name] = mujoco.MjData(model)
         data = self.data[name]
         data.qpos[:] = qpos
+        if self.mocap_pos is not None:
+            data.mocap_pos[:] = self.mocap_pos
         mujoco.mj_forward(model, data)
         self.renderers[name].update_scene(data, camera=name)
         return cv2.cvtColor(self.renderers[name].render(), cv2.COLOR_RGB2BGR)

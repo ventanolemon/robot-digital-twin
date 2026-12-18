@@ -118,8 +118,9 @@ class MuJoCoBridge:
         tw.mpu.gz_dps = math.degrees(d.sensordata[g + 2])
         a = self.sens['accel']
         tw.mpu.accel_mg = tuple(d.sensordata[a + i] / 9.81 * 1000.0 for i in range(3))
-        for name, adr in self.sonar_adr.items():
-            self.sonar_mm[name] = d.sensordata[adr] * 1000.0
+        if self.sonar_adr:
+            from .sonars import measure
+            measure(self)
         tw.x, tw.y = float(d.qpos[0]), float(d.qpos[1])
         tw.psi = math.atan2(2.0 * (d.qpos[3] * d.qpos[6] + d.qpos[4] * d.qpos[5]),
                             1.0 - 2.0 * (d.qpos[5] ** 2 + d.qpos[6] ** 2))
