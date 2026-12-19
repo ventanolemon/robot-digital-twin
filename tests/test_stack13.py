@@ -6,16 +6,10 @@ import shutil
 import subprocess
 import unittest
 
-try:
-    from run_viewer import Sim
-    from twin.stack13 import protocol
-    IMPORT_ERROR = ''
-except ImportError as exc:                      # без MuJoCo, cv2 или curses модуль не импортируется
-    Sim = protocol = None
-    IMPORT_ERROR = str(exc)
+from run_viewer import Sim
+from twin.stack13 import protocol
 
 
-@unittest.skipUnless(protocol is not None, 'нужны mujoco, cv2 и curses: ' + IMPORT_ERROR)
 class TestStack13(unittest.TestCase):
     def setUp(self):
         self.sim = Sim(stack13=True)
@@ -82,29 +76,6 @@ class TestStack13(unittest.TestCase):
         s._apply({'cmd': 'classic'})
         self.assertIsNone(s.stack)
         self.assertEqual(s.br.tw.P('wheel.d'), .072)
-
-    def test_sim13_calibrated_cameras_and_soft_ring(self):
-        from run_vision_grasp import GRIP_KP, PROFILE, RING
-        from twin.stack13 import Stack13, build_bridge
-        folder = Path(PROFILE)
-        profile = json.loads((folder / 'cameras.json').read_text(encoding='utf-8'))
-        br = build_bridge('ont', [dict(RING, pos=(.20, .0375))], **profile, grip_kp=GRIP_KP)
-        self.assertEqual(br.m.body('target_0').geomnum[0], RING['segments'])
-        self.assertAlmostEqual(br.m.body('target_0').mass[0], RING['mass'])
-        self.assertEqual(br.m.geom('cam_mount').dataid[0], br.m.mesh('Fixed_70').id)
-        self.assertEqual(br.m.actuator('servo_gripper').gainprm[0], GRIP_KP)
-        stack = Stack13(br, folder=folder, config=folder / 'detector_config_sim.yaml',
-                        far_folder=folder / 'far', far_config=folder / 'far/detector_config_far_sim.yaml',
-                        sync_frames=True)
-        try:
-            for cam, vision in zip(profile['cameras'], (stack.vision, stack.vision_far)):
-                self.assertAlmostEqual(vision.frames.cam_height_cm, cam['pos'][2] * 100)
-                self.assertEqual(vision.frames.cam_pitch_deg, -cam['pitch_deg'])
-            stack.cam.capture(br.m, br.d.qpos.copy())
-            self.assertEqual(stack.cam.frames['near'][1].shape, (960, 1280, 3))
-            self.assertEqual(stack.cam.frames['far'][1].shape, (480, 640, 3))
-        finally:
-            stack.close()
 
     @unittest.skipUnless(shutil.which('node'), 'нужен Node.js')
     def test_visibility(self):

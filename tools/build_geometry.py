@@ -47,7 +47,8 @@ def main():
         'arm_base_x': prm(0.131, 'м', 'cad', 'середина передних отверстий, шаг 70 мм'),
         'post_h': prm(0.060, 'м', 'derived', 'стойки верхнего основания 2 × 30 мм'),
         'bin_post_h': prm(0.025, 'м', 'measured', 'чистый зазор до дна контейнера'),
-        'support_h': prm(.020,'м','measured','опоры площадок 30 × 10 × 20 мм'),
+        'eye_height': prm(.012,'м','derived','ось верхнего пальца над нижней плитой'),
+        'pocket_gap': prm(.005,'м','measured','зазор MG90S плеча и локтя до дна кармана'),
         'shock_k': prm(2000.0, 'Н/м', 'assumed', 'жёсткость одной пружины'),
         'shock_c': prm(35.0, 'Н·с/м', 'assumed', 'вязкое демпфирование вдоль штока'),
         'shock_preload': prm(0.00425, 'м', 'assumed', 'поджатие пружины при номинальной длине'),
@@ -67,8 +68,7 @@ def main():
         'stall_mg90s': prm(0.18, 'Н·м', 'assumed', 'момент упора MG90S при 5 В'),
         'stall_sg90': prm(0.15, 'Н·м', 'assumed', 'момент упора SG90 при 5 В'),
         'target_len': prm((0.05, 0.07), 'м', 'ontology', 'log144: длина целевого объекта 5–7 см'),
-        'target_d': prm(0.02, 'м', 'ontology', 'диаметр целевого объекта 2 см'),
-        'pop_tube_d': prm(.027, 'м', 'measured', 'диаметр гофры Pop Tube'),
+        'target_d': prm(.027, 'м', 'measured', 'диаметр гофры Pop Tube'),
         'ring_axes': prm((.070,.057), 'м', 'measured', 'оси эллипса по средней линии'),
         'stop_range': prm((0.07, 0.10), 'м', 'ontology', 'log113: остановка в 7–10 см от ближайшей точки цели'),
     }
@@ -179,7 +179,7 @@ def main():
         'meta': {
             'frame': 'x — вперёд, y — влево, z — вверх; начало координат — центр колёсной базы на полу',
             'units': 'м, кг, рад',
-            'sources': 'cad — сборка и чертёж 4WD, measured — обмеры, ontology — требование онтологии, assumed — допущение, derived — выведено, model — из robot_model.json',
+            'sources': 'cad — сборка и чертёж 4WD; ontology — требование онтологии; assumed — допущение; derived — выведено; model — из robot_model.json',
             'decisions': '07.12.2026: шасси 4WD; сонары не установлены; измерение напряжения батареи не реализовано',
         },
         'shared': {'wheel_d': wheel_d, 'track': track, 'mass': P('chassis.mass'), 'mu_roll': P('chassis.mu_roll'),

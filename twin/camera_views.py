@@ -5,7 +5,6 @@ import numpy as np
 
 from .corrugation import PATH
 from .ring_navigation import RingDetector, red
-from .stack13 import Camera
 
 
 def annotate(detector, image, label, obs, point=None, on_floor=True, shoulder_mm=131):
@@ -48,9 +47,8 @@ def annotate(detector, image, label, obs, point=None, on_floor=True, shoulder_mm
 
 class CameraViews:
     def __init__(self, br, legacy_red=False):
+        from .stack13 import Camera
         self.camera = Camera()
-        if br.m.nmocap:
-            self.camera.mocap_pos = br.d.mocap_pos
         self.detector = RingDetector(
             br.geo['cameras'], oval=getattr(br, 'oval', False), flex=getattr(br, 'flex', False)
         )

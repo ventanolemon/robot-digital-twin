@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>13_3 · Сбор кольца в MuJoCo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f6;color:#102332;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 4vw}header{font-weight:650;letter-spacing:1px;color:#0c7366}h1{font-size:clamp(23px,3vw,34px);line-height:1.2;margin:12px 0}
+p{margin:9px 0 16px}nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}button,a{font:inherit;color:#145356;cursor:pointer}
+button{border:1px solid #aac2c5;border-radius:8px;padding:8px 11px;background:white}button[aria-pressed=true]{color:white;background:#105a54}
+video{display:block;width:100%;aspect-ratio:16/9;background:#102332;border-radius:10px}
+aside{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0}aside a{margin-left:auto}strong{color:#0a6659}
+</style>
+<main><header>4WD &nbsp;/&nbsp; 13_3_сонары_вкл &nbsp;·&nbsp; MuJoCo</header>
+<h1>Захват и возврат в HOME</h1>
+<p>Во всех пяти прогонах кольцо лежит в 144 мм перед платформой. Сравните показания программы с высотой кольца на видео.</p>
+<nav id="modes" aria-label="Прогоны"></nav>
+<video id="film" controls playsinline preload="metadata"></video>
+<aside><button data-t="10.4">К обнаружению</button><button data-t="14.3">К захвату</button><button data-t="17.4">К проверке</button><a id="trace">Журнал JSON</a></aside>
+<strong id="head"></strong><p id="result"></p>
+<p>Высота на полу после оседания составляет 13,5 мм. Прочерк в показаниях сонара означает отсутствие эха. <a href="../../SONAR_REPORT.md">Полный отчёт</a></p>
+</main>
+<script>
+const runs=[
+['250','250 мм','Исходный подход','Робот видит зелёное кольцо, проезжает мимо и теряет его из кадра.'],
+['50','50 мм · 121°','Кольцо сдвинулось','Контроллер подтвердил позу, затем камера обнаружила кольцо на полу.'],
+['50_tight','50 мм · 118°','Не подтверждена поза губок','Датчик показал около 123,3°. Через 6 секунд ожидания сработал останов.'],
+['50_contact','По контакту','Подъём до 151,3 мм','Плечо вышло за допуск под нагрузкой. После аварийного останова захват потерял кольцо.'],
+['50_loaded','Контакт и −5°','Подъём до 165,1 мм · засчитан 1 объект · удержано 0','В 18,4 с миссия завершилась и отправила HOME. Губки раскрылись. В 19,8 с кольцо снова на полу.']];
+const film=document.querySelector('video');
+function choose(i){
+ const [id,title,head,result]=runs[i],base='approach_'+id;
+ film.poster=base+'_5500.jpg';film.src=base+'.mp4';
+ document.querySelector('#head').textContent=head;document.querySelector('#result').textContent=result;
+ document.querySelector('#trace').href=base+'.json';
+ document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+}
+runs.forEach((r,i)=>{const b=document.createElement('button');b.textContent=r[1];b.onclick=()=>choose(i);document.querySelector('nav').append(b)});
+document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{film.currentTime=+b.dataset.t;film.play()});choose(4);
+</script></html>

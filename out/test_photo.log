@@ -1,0 +1,100 @@
+test_mounting_pattern (test_fittings.Fittings.test_mounting_pattern) ... ok
+test_photo_revision (test_fittings.Fittings.test_photo_revision) ... ok
+test_print_dimensions (test_fittings.Fittings.test_print_dimensions) ... ok
+test_real_hole_and_floor_contacts (test_fittings.Fittings.test_real_hole_and_floor_contacts) ... ok
+test_arm_follows_commands (test_mujoco.TestBridge.test_arm_follows_commands) ... ok
+test_encoder_counts_match_distance (test_mujoco.TestBridge.test_encoder_counts_match_distance) ... ok
+test_forward_drive_signs_and_speed (test_mujoco.TestBridge.test_forward_drive_signs_and_speed) ... ok
+test_ont_feedback_reaches_target (test_mujoco.TestBridge.test_ont_feedback_reaches_target)
+В целевом варианте потенциометры должны подтвердить достижение заданных углов. ... ok
+test_turn_in_place (test_mujoco.TestBridge.test_turn_in_place) ... ok
+test_watchdog_stops (test_mujoco.TestBridge.test_watchdog_stops) ... ok
+test_angle_mapping_roundtrip (test_mujoco.TestGeometryChecks.test_angle_mapping_roundtrip) ... ok
+test_cameras_cover_required_marks (test_mujoco.TestGeometryChecks.test_cameras_cover_required_marks) ... ok
+test_fk_matches_analytic (test_mujoco.TestGeometryChecks.test_fk_matches_analytic) ... ok
+test_mass_matches_model (test_mujoco.TestGeometryChecks.test_mass_matches_model) ... ok
+test_no_overlaps (test_mujoco.TestGeometryChecks.test_no_overlaps) ... ok
+test_place_pose_above_reservoir (test_mujoco.TestGeometryChecks.test_place_pose_above_reservoir) ... ok
+test_reach_covers_e03_cases (test_mujoco.TestGeometryChecks.test_reach_covers_e03_cases)
+E-03: центр цели на 9,5…13,5 см от переднего края — все случаи должны быть достижимы. ... ok
+test_reach_requirement (test_mujoco.TestGeometryChecks.test_reach_requirement) ... ok
+test_stability (test_mujoco.TestGeometryChecks.test_stability) ... ok
+test_e03_cases (test_mujoco.TestGrasp.test_e03_cases)
+Все четыре сочетания «остановка 7/10 см × длина цели 5/7 см» (находка E-03). ... ok
+test_e12_reservoir_outside_near_camera (test_mujoco.TestGrasp.test_e12_reservoir_outside_near_camera)
+E-12: резервуар вне поля зрения ближней камеры (угол от оптической оси больше 45°). ... ok
+test_grasp_and_place (test_mujoco.TestGrasp.test_grasp_and_place) ... ok
+test_target_across_motion_is_not_placed (test_mujoco.TestGrasp.test_target_across_motion_is_not_placed)
+Цель поперёк движения: губки сжимают её торцы, цель выбрасывает. ... ok
+test_target_variant (test_mujoco.TestGrasp.test_target_variant) ... ok
+test_cad_suspension (test_mujoco.TestMjcf.test_cad_suspension) ... ok
+test_contacts_are_wheels_only (test_mujoco.TestMjcf.test_contacts_are_wheels_only) ... ok
+test_geared_jaws (test_mujoco.TestMjcf.test_geared_jaws) ... ok
+test_layout_and_mounts (test_mujoco.TestMjcf.test_layout_and_mounts) ... ok
+test_loads (test_mujoco.TestMjcf.test_loads) ... ok
+test_mass_and_shared_params (test_mujoco.TestMjcf.test_mass_and_shared_params) ... ok
+test_mjcf_matches_analytic_fk (test_mujoco.TestMjcf.test_mjcf_matches_analytic_fk)
+Положение кончика захвата в MuJoCo совпадает с аналитической кинематикой. ... ok
+test_single_wheel_compression_and_rebound (test_mujoco.TestMjcf.test_single_wheel_compression_and_rebound) ... ok
+test_stands_still (test_mujoco.TestMjcf.test_stands_still) ... ok
+test_contact_and_home (test_sonar13.SonarTest.test_contact_and_home) ... ok
+test_sonar_interlock_and_feedback (test_sonar13.SonarTest.test_sonar_interlock_and_feedback) ... ok
+test_manual_protocol_and_profiles (test_stack13.TestStack13.test_manual_protocol_and_profiles) ... ok
+test_strict_auto_and_camera (test_stack13.TestStack13.test_strict_auto_and_camera) ... ok
+test_visibility (test_stack13.TestStack13.test_visibility) ... ok
+test_current_source_and_kcl (test_twin.TestCircuit.test_current_source_and_kcl) ... ok
+test_motor_startup_matches_ode (test_twin.TestCircuit.test_motor_startup_matches_ode)
+Независимая проверка: экспоненциальный интегратор + механика против solve_ivp. ... ok
+test_rc_step_matches_analytic (test_twin.TestCircuit.test_rc_step_matches_analytic) ... ok
+test_rc_with_esr (test_twin.TestCircuit.test_rc_with_esr) ... ok
+test_rl_branch_matches_analytic (test_twin.TestCircuit.test_rl_branch_matches_analytic) ... ok
+test_voltage_divider (test_twin.TestCircuit.test_voltage_divider) ... ok
+test_battery_and_bms (test_twin.TestDevices.test_battery_and_bms) ... ok
+test_bms_cutoff (test_twin.TestDevices.test_bms_cutoff) ... ok
+test_bridge_average_voltage (test_twin.TestDevices.test_bridge_average_voltage) ... ok
+test_buck_current_limit (test_twin.TestDevices.test_buck_current_limit) ... ok
+test_buck_efficiency (test_twin.TestDevices.test_buck_efficiency) ... ok
+test_encoder_counts_per_wheel_revolution (test_twin.TestDevices.test_encoder_counts_per_wheel_revolution) ... ok
+test_fuse_blows_on_short (test_twin.TestDevices.test_fuse_blows_on_short) ... ok
+test_fuse_holds_below_rating (test_twin.TestDevices.test_fuse_holds_below_rating) ... ok
+test_motor_steady_state (test_twin.TestDevices.test_motor_steady_state) ... ok
+test_servo_pulse_to_angle (test_twin.TestDevices.test_servo_pulse_to_angle) ... ok
+test_switch (test_twin.TestDevices.test_switch) ... ok
+test_thermal (test_twin.TestDevices.test_thermal) ... ok
+test_ads1115_conversion (test_twin.TestLogic.test_ads1115_conversion) ... ok
+test_crc8_known_vector (test_twin.TestLogic.test_crc8_known_vector) ... ok
+test_frame_sizes (test_twin.TestLogic.test_frame_sizes) ... ok
+test_i2c_bus (test_twin.TestLogic.test_i2c_bus) ... ok
+test_mpu_gyro_scaling (test_twin.TestLogic.test_mpu_gyro_scaling) ... ok
+test_pca9685_latches_at_period (test_twin.TestLogic.test_pca9685_latches_at_period) ... ok
+test_pca9685_pulse (test_twin.TestLogic.test_pca9685_pulse) ... ok
+test_serial_link_delay (test_twin.TestLogic.test_serial_link_delay) ... ok
+test_telemetry_parse_and_resync (test_twin.TestLogic.test_telemetry_parse_and_resync) ... ok
+test_uno_accepts_and_rejects_frames (test_twin.TestLogic.test_uno_accepts_and_rejects_frames) ... ok
+test_uno_resync_after_garbage (test_twin.TestLogic.test_uno_resync_after_garbage) ... ok
+test_every_wire_is_on_one_net (test_twin.TestModel.test_every_wire_is_on_one_net) ... ok
+test_model_matches_scheme (test_twin.TestModel.test_model_matches_scheme) ... ok
+test_variant_differences (test_twin.TestModel.test_variant_differences) ... ok
+test_netlist_is_consistent (test_twin.TestSpiceExport.test_netlist_is_consistent) ... ok
+test_steady_state_matches_hand_calculation (test_twin.TestSpiceExport.test_steady_state_matches_hand_calculation)
+Двигатель на полном ШИМ: ток и скорость из закона Ома и баланса моментов. ... ok
+test_energy_is_positive_and_small (test_twin.TestTwin.test_energy_is_positive_and_small) ... ok
+test_idle_power (test_twin.TestTwin.test_idle_power) ... ok
+test_servo_follows_command (test_twin.TestTwin.test_servo_follows_command) ... ok
+test_servo_stall_sags_single_converter (test_twin.TestTwin.test_servo_stall_sags_single_converter)
+В v6 один LM2596: одновременный упор четырёх серво просаживает шину. ... ok
+test_straight_drive (test_twin.TestTwin.test_straight_drive) ... ok
+test_telemetry_streams (test_twin.TestTwin.test_telemetry_streams) ... ok
+test_variant_ont_feedback (test_twin.TestTwin.test_variant_ont_feedback) ... ok
+test_variant_v6_has_no_feedback (test_twin.TestTwin.test_variant_v6_has_no_feedback) ... ok
+test_watchdog_stops_motors (test_twin.TestTwin.test_watchdog_stops_motors) ... ok
+test_bump_drive_and_meshes (test_viewer.TestViewerSim.test_bump_drive_and_meshes) ... ok
+test_http_endpoints (test_viewer.TestViewerSim.test_http_endpoints) ... ok
+test_manual_drive_moves_robot (test_viewer.TestViewerSim.test_manual_drive_moves_robot) ... ok
+test_scenario_and_manual_switch (test_viewer.TestViewerSim.test_scenario_and_manual_switch) ... ok
+test_viewer_frames (test_viewer.TestViewerSim.test_viewer_frames) ... ok
+
+----------------------------------------------------------------------
+Ran 86 tests in 125.963s
+
+OK

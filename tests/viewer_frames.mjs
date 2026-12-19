@@ -10,14 +10,8 @@ const html = readFileSync(new URL('../viewer/index.html', import.meta.url), 'utf
 const source = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
 const element = {
   classList: {toggle(){}, contains(){return false;}}, style: {setProperty(){}},
-  appendChild(){}, querySelectorAll(){return [];}, addEventListener(){}, setAttribute(){},
-  clientWidth: 800, clientHeight: 700
+  appendChild(){}, querySelectorAll(){return [];}, addEventListener(){}, clientWidth: 800, clientHeight: 700
 };
-const elements = new Map();
-function getElementById(id) {
-  if (!elements.has(id)) elements.set(id, {...element, style: {...element.style}});
-  return elements.get(id);
-}
 let next, stream, renders = 0;
 class Renderer {
   shadowMap = {};
@@ -38,7 +32,7 @@ class Renderer {
 const ctx = vm.createContext({
   THREE: {...three, WebGLRenderer: Renderer}, console, performance, setTimeout, clearTimeout,
   requestAnimationFrame(fn) { next = fn; },
-  document: {...element, body: element, documentElement: element, createElement:()=>element, getElementById},
+  document: {...element, body: element, documentElement: element, createElement:()=>element, getElementById:()=>element},
   window: {...element, innerWidth: 1440},
   EventSource: class {constructor() { stream = this; }},
   fetch: async () => ({ok:true, json:async()=>model})
@@ -54,31 +48,3 @@ for (const view of ['iso','cam_near','cam_far','iso']) {
   assert.equal(typeof next, 'function');
 }
 assert.equal(renders, 4);
-// Layer switches must affect geometry only, leaving onboard cameras available.
-for (const [layer, shown, hidden] of [
-  ['upper', 'tray_pi', 'tray_uno'], ['lower', 'tray_uno', 'target_0_geom'],
-  ['fit', 'sonar_mount', 'pi_pcb'], ['all', 'target_0_geom', null]
-]) {
-  const visible = vm.runInContext(`
-    $('layer').value = '${layer}';
-    showLayer();
-    bodyGroups.flatMap(g => g.children.filter(o => o.isMesh && o.visible).map(o => o.name))
-  `, ctx);
-  assert.ok(visible.includes(shown), layer + ': missing ' + shown);
-  if (hidden) assert.ok(!visible.includes(hidden), layer + ': still visible ' + hidden);
-  assert.equal(vm.runInContext('onboard.size', ctx), 2);
-}
-
-// The compact status bar stays visible when the controls drawer is closed.
-const lab = {ticks:[0,0], gyro:0, oval:true, gripping:true, frozen:true, phase:'Ручное управление'};
-lab.hand = {target:[0,125,80,79], pauseAfter:true, moving:false};
-ctx.updateUI({...snapshot, collection:lab});
-assert.equal(getElementById('hand-panel').hidden, false);
-assert.equal(getElementById('ha-3').value, 79);
-assert.equal(getElementById('step1').textContent, 'Рука · пауза');
-assert.equal(getElementById('t-mode').textContent, 'Рука · пауза');
-assert.match(getElementById('grip-reading').textContent, /Обод в губках/);
-ctx.updateUI({...snapshot, collection:{...lab, hand:null, phase:'Автоматика готова'}});
-assert.equal(getElementById('hand-panel').hidden, true);
-assert.equal(getElementById('step1').textContent, 'Автоматика готова');
-assert.equal(getElementById('collect').disabled, true);

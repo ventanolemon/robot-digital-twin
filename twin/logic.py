@@ -209,8 +209,6 @@ class Uno:
         self.adc, self.pots, self.link_up = adc, pots or {}, link_up
         self.enc_invert, self.invert_r = enc_invert, invert_r
         self.rx = bytearray()
-        self.sonar_mm = (0, 0, 0)
-        self.front_blocked = False
         self.setpoint = [0.0, 0.0]
         self.servo_cmd = [90, 90, 90, 90]
         self.flags = 0
@@ -272,13 +270,6 @@ class Uno:
     def step(self, t):
         self.t = t
         self._parse()
-        if self.front_blocked:
-            # Uno ver_10 pollSonars: cut positive commands immediately.
-            # Reverse remains available. Normal PID gains are unchanged.
-            for i, command in enumerate(self.setpoint):
-                if command > 0:
-                    self.setpoint[i] = self.integ[i] = self.err_prev[i] = 0.0
-                    self.out[i] = dict(u=0.0, duty=0.0, fwd=True)
         dt = self.P('pid.dt')
         if t + 1e-12 < self.next_ctrl:
             return
@@ -407,7 +398,7 @@ class Uno:
         if t + 1e-12 >= self.next_tel[0]:
             self.next_tel[0] += 0.020
             gz = int(round(self.mpu.gz_dps * 10))
-            self.link_up.send(t, tel_5b(self.sonar_mm, gz, tuple(int(a) for a in self.mpu.accel_mg),
+            self.link_up.send(t, tel_5b((0, 0, 0), gz, tuple(int(a) for a in self.mpu.accel_mg),
                                         (int(round(self.v_meas[0] * 1000)), int(round(self.v_meas[1] * 1000))),
                                         self.status(), 0, poly))
         if t + 1e-12 >= self.next_tel[1]:

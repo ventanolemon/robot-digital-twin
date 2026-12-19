@@ -297,34 +297,6 @@ def find_target(mask, dc, calibration_hull=None):
     return {"contour": contour, "bbox": bbox, "area": area, "candidate_count": len(valid)}, ""
 
 
-def ring_axis(mask, hole):
-    """Sample the middle of the first material band around a visible hole.
-
-    Uses image coordinates only. Return None for a non-star-shaped hole or
-    missing sectors so the caller can fall back to tracing a partial tube.
-    """
-    moments = cv2.moments(hole)
-    if not moments['m00']:
-        return None
-    center = np.array([moments['m10'], moments['m01']]) / moments['m00']
-    if cv2.pointPolygonTest(hole, tuple(center), False) <= 0:
-        return None
-    angles = np.arange(120) * (2 * np.pi / 120)
-    rays = np.column_stack((np.cos(angles), np.sin(angles)))
-    radii = np.arange(0, np.hypot(*mask.shape), max(1, mask.shape[1] // 640))
-    coords = np.float32(center + rays[:, None, :] * radii[:, None])
-    bands = cv2.remap(mask, coords, None, cv2.INTER_NEAREST)
-    # Small highlights and the corrugations can punch pinholes in the colour.
-    bands = cv2.morphologyEx(bands, cv2.MORPH_CLOSE, np.ones((1, 5), np.uint8))
-    first = (bands > 0).argmax(axis=1)
-    end = ((bands == 0) & (np.arange(len(radii)) > first[:, None])).argmax(axis=1)
-    if np.any(first == 0) or np.any(end <= first + 1):
-        return None
-    mid = center + rays * ((radii[first] + radii[end - 1]) / 2)[:, None]
-    # Smooth periodically, including the seam between the last and first ray.
-    return sum(np.roll(mid, i, axis=0) for i in range(-3, 4)) / 7
-
-
 def estimate_contact_pixel(contour, dc):
     """Ищет нижнюю контактную кромку контура, а не нижний угол прямоугольника.
 
@@ -342,9 +314,9 @@ def estimate_contact_pixel(contour, dc):
     bottom = pts[pts[:, 1] >= max_v - band_px]
     if len(bottom) < 2:
         bottom = pts[pts[:, 1] >= max_v - max(2.0, band_px * 2.0)]
-    # The median can be in the gap between two ends of a bent tube.
-    center = np.median(bottom, axis=0)
-    return bottom[np.argmin(np.sum((bottom - center)**2, axis=1))].tolist()
+    u = float(np.median(bottom[:, 0]))
+    v = float(np.median(bottom[:, 1]))
+    return [u, v]
 
 
 def point_in_calibrated_region(pixel, hull):
@@ -473,10 +445,7 @@ def draw_overlay(frame, items, dc):
         if target is None:
             continue
         color = DRAW_COLORS.get(name, (255, 255, 255))
-        if mask is not None:
-            selection = np.zeros(mask.shape, np.uint8)
-            cv2.drawContours(selection, [target["contour"]], -1, 255, cv2.FILLED)
-            overlay[cv2.bitwise_and(selection, mask) != 0] = color
+        cv2.drawContours(overlay, [target["contour"]], -1, color, thickness=cv2.FILLED)
     # Прозрачная заливка маски показывает реальную форму сегментации, а не только прямоугольник.
     base = cv2.addWeighted(overlay, 0.22, base, 0.78, 0)
     for name, mask, target, result, note in items:
@@ -484,20 +453,18 @@ def draw_overlay(frame, items, dc):
             continue
         color = DRAW_COLORS.get(name, (255, 255, 255))
         cv2.drawContours(base, [target["contour"]], -1, color, 2, cv2.LINE_AA)
-        if "axis" in target:
-            cv2.polylines(base, [target["axis"]], target.get("closed", False),
-                          (255, 255, 255), 2, cv2.LINE_AA)
         if result:
             u, v = [int(round(z)) for z in result["contact_px"]]
-            cv2.circle(base, (u, v), 13, (20, 30, 35), 4, cv2.LINE_AA)
-            cv2.drawMarker(base, (u, v), (0, 255, 255), cv2.MARKER_CROSS, 34, 3)
+            cv2.drawMarker(base, (u, v), (0, 255, 255), cv2.MARKER_CROSS, 18, 2)
             label = "%s X:%+.1f Y:%+.1f cm" % (name, result["x_cm"], result["y_cm"])
         else:
             label = name + " (point outside calibrated area)"
         x, y, _, _ = target["bbox"]
-        pos = (max(5, min(x, base.shape[1]-360)), max(28, y - 9))
-        for ink, weight in [((20, 30, 35), 5), ((255, 255, 255), 2)]:
-            cv2.putText(base, label, pos, cv2.FONT_HERSHEY_SIMPLEX, .7, ink, weight, cv2.LINE_AA)
+        cv2.putText(base, label, (max(5, x), max(18, y - 7)), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55, color, 2, cv2.LINE_AA)
+    cv2.putText(base, "Contour = color mask edge | yellow cross = floor contact point",
+                (10, base.shape[0] - 12), cv2.FONT_HERSHEY_SIMPLEX, 0.42,
+                (255, 255, 255), 1, cv2.LINE_AA)
     return base
 
 
@@ -529,10 +496,9 @@ def process(cfg, args):
 
             now = time.monotonic()
             items, json_result = [], {}
-            hsv = prepare_hsv(frame, cfg["detection"])
             for name, ranges in color_ranges.items():
-                mask = mask_from_hsv(hsv, ranges, cfg["detection"])
-                target, note = find_target(mask, cfg["detection"], calibration_hull)
+                mask = make_mask(frame, ranges, cfg["detection"])
+                target, note = find_target(mask, cfg["detection"])
                 result = None
                 if target is not None:
                     result = build_result(target, frame.shape, H, calibration_hull, cfg["detection"],

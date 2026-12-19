@@ -1,0 +1,68 @@
+camera:
+  backend: opencv
+  opencv_index: 0
+  width: 1280
+  height: 960
+  fps: 15
+  warmup_s: 1.5
+  full_fov_sensor_mode: true
+  rotate_180: false
+  flip_horizontal: false
+  flip_vertical: false
+  controls: {}
+calibration:
+  intrinsics_file: camera_intrinsics_sim.json
+  floor_file: floor_calibration_sim.json
+mount:
+  height_cm: 12.017
+  pitch_deg: 70.0
+floor_calibration:
+  points_cm:
+  - - -5.67
+    - 1.8
+  - - -2.0
+    - 1.8
+  - - 2.0
+    - 1.8
+  - - 5.67
+    - 1.8
+  - - -6.63
+    - 7.4
+  - - -2.34
+    - 7.4
+  - - 2.34
+    - 7.4
+  - - 6.63
+    - 7.4
+  - - -7.62
+    - 13.1
+  - - -2.69
+    - 13.1
+  - - 2.69
+    - 13.1
+  - - 7.62
+    - 13.1
+robot_frame:
+  yaw_deg: 0.0
+  offset_x_cm: 0.0
+  offset_y_cm: 0.0
+detection:
+  blur_ksize: 5
+  morph_open: 3
+  morph_close: 5
+  open_iterations: 1
+  close_iterations: 1
+  min_area_px: 60
+  max_area_px: 0
+  min_fill_ratio: 0.1
+  reject_border_touch: false
+  roi: null
+  contact_band_ratio: 0.04
+  contact_band_min_px: 2
+stabilization:
+  median_window: 3
+  ema_alpha: 0.8
+  max_jump_cm_per_s: 350.0
+  jump_margin_cm: 4.0
+  max_consecutive_rejects: 2
+  reset_after_lost_frames: 5

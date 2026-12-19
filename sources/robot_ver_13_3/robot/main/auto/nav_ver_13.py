@@ -554,7 +554,7 @@ class Navigator:
             for key in list(self.coarse):
                 self.coarse[key] *= self.cfg.coarse_decay
         sonar = self._sonar(st)
-        if 0 < st.dist_cm < 200 and abs(o.rate) < 30:         # в память — сырой замер (0 — датчик не отвечает, не препятствие)
+        if st.dist_cm < 200 and abs(o.rate) < 30:              # в память — сырой замер (не минимум)
             p = o.to_world(0, self.cfg.sonar_ahead + st.dist_cm / 100)
             self.map.mark_occ(*p, 0.2)
             self._add_point(*p, sure=True)

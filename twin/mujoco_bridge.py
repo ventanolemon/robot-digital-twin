@@ -18,8 +18,7 @@ SERVO_ACT = ('servo_base', 'servo_lower', 'servo_middle', 'servo_gripper')
 
 
 class MuJoCoBridge:
-    def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False,
-                 geometry=None, grip_kp=400.0):
+    def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False, geometry=None):
         import mujoco
         self.mujoco = mujoco
         self.model = model if model is not None else load_model()
@@ -30,7 +29,7 @@ class MuJoCoBridge:
         self.contacts = contacts
         self.n_targets = len(targets)
         self.m = mujoco.MjModel.from_xml_string(build_mjcf(
-            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp))
+            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump))
         self.d = mujoco.MjData(self.m)
         self.m.opt.timestep = mj_dt
         self.mj_dt = mj_dt
@@ -118,9 +117,8 @@ class MuJoCoBridge:
         tw.mpu.gz_dps = math.degrees(d.sensordata[g + 2])
         a = self.sens['accel']
         tw.mpu.accel_mg = tuple(d.sensordata[a + i] / 9.81 * 1000.0 for i in range(3))
-        if self.sonar_adr:
-            from .sonars import measure
-            measure(self)
+        for name, adr in self.sonar_adr.items():
+            self.sonar_mm[name] = d.sensordata[adr] * 1000.0
         tw.x, tw.y = float(d.qpos[0]), float(d.qpos[1])
         tw.psi = math.atan2(2.0 * (d.qpos[3] * d.qpos[6] + d.qpos[4] * d.qpos[5]),
                             1.0 - 2.0 * (d.qpos[5] ** 2 + d.qpos[6] ** 2))
@@ -134,9 +132,7 @@ class MuJoCoBridge:
             d.qfrc_applied[w['dof']] = w['sigma'] * ke * tw.motors[w['motor']].i * gear
         target = [(s.pulse_ms - 0.5) / 2.0 * 180.0 for s in tw.servos]
         j = angles_to_joints(self.geo, target, tw.P('servo360.max_deg_s'))
-        # У серво 360° есть мёртвая зона вокруг «стопа» (≈ ±1,5°): без неё квантование ШИМ даёт ползучесть.
-        yaw = 0.0 if abs(target[0] - self.geo['shared']['stop_deg']) < 1.5 else j['yaw_rate']
-        d.ctrl[self.act['servo_base']] = math.radians(yaw)
+        d.ctrl[self.act['servo_base']] = math.radians(j['yaw_rate'])
         # целевые углы сервоприводов движутся к команде со скоростью не выше паспортной (600 °/с)
         slew = math.radians(tw.P('servo.slew_deg_s'))
         dt = self.mj_dt

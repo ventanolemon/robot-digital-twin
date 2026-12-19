@@ -1,13 +1,15 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
+set "PY=.venv\Scripts\python.exe"
+if not exist "%PY%" set "PY=..\robot-digital-twin\.venv\Scripts\python.exe"
+if not exist "%PY%" (
     echo Create a Python environment first. See README.md.
     echo python -m venv .venv
     echo .venv\Scripts\python.exe -m pip install -r requirements.txt
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" run_viewer.py --stack13 --port 8766 --open
+"%PY%" run_viewer.py --stack13 --port 8766 --open
 if errorlevel 1 pause
 

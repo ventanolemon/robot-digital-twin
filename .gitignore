@@ -28,3 +28,9 @@ out/mjcf/*
 
 # Архивы
 *.zip
+
+!out/sonar/
+!out/mjcf/*.png
+!out/mjcf/*.xml
+!out/test_photo.log
+!out/*audit.json

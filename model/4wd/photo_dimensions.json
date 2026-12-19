@@ -1,0 +1,72 @@
+{
+  "axle_tower": {
+    "size_mm": [
+      26.0,
+      47.0,
+      15.5
+    ],
+    "volume_mm3": 3222.9,
+    "triangles": 1436,
+    "watertight": true
+  },
+  "axle_saddle": {
+    "size_mm": [
+      32.0,
+      47.0,
+      27.0
+    ],
+    "volume_mm3": 5991.2,
+    "triangles": 1844,
+    "watertight": true
+  },
+  "camera_shoe": {
+    "size_mm": [
+      22.0,
+      46.8,
+      31.0
+    ],
+    "volume_mm3": 3181.2,
+    "triangles": 616,
+    "watertight": true
+  },
+  "axle_bolt": {
+    "size_mm": [
+      6.1,
+      5.3,
+      11.45
+    ],
+    "volume_mm3": 139.6,
+    "triangles": 428,
+    "watertight": true
+  },
+  "camera_bolt": {
+    "size_mm": [
+      6.1,
+      5.3,
+      13.95
+    ],
+    "volume_mm3": 153.9,
+    "triangles": 428,
+    "watertight": true
+  },
+  "first_arm_gap5": {
+    "size_mm": [
+      13.0,
+      126.995,
+      41.2
+    ],
+    "volume_mm3": 8697.3,
+    "triangles": 2952,
+    "watertight": true
+  },
+  "servo_pivot_bolt": {
+    "size_mm": [
+      6.0,
+      5.2,
+      10.4
+    ],
+    "volume_mm3": 121.5,
+    "triangles": 428,
+    "watertight": true
+  }
+}

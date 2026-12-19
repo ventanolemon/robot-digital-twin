@@ -35,22 +35,25 @@ def add_platform(root, geo, motor):
     source = ET.parse(CAD / 'reference_pose.xml')
     assets = source.find('asset')
     root.insert(list(root).index(root.find('worldbody')), assets)
+    overrides = {'pivot_bracket.stl':'axle_saddle.stl','shock_bracket_end.stl':'axle_tower.stl'}
     for mesh in assets.findall('mesh'):
         file = mesh.attrib.pop('file')
-        vertices, faces = mesh_data('pivot_72.stl' if file == 'pivot_bracket.stl' else file)
+        vertices, faces = mesh_data(overrides.get(file,file))
         mesh.set('vertex', vertices)
         mesh.set('face', faces)
     parts = {p['name']: p for p in geo['parts']}
     geometry = {g.get('name'): g for g in source.findall('./worldbody/body/geom')}
 
-    dz_top = params['support_h']['v'] - .030
+    plate_top = params['plate_th']['v']
     dz_pin = geo['shared']['wheel_d']/2 - deck + .038
     def position(name):
         x, y, z = map(float, geometry[name].get('pos', '0 0 0').split())
         if name.startswith(('arm_', 'pivot_pin_', 'shock_pin_lower_')):
             z += dz_pin
-        elif name.startswith(('shock_bracket_', 'shock_pin_upper_', 'shock_body_')):
-            z += dz_top
+        elif name.startswith('shock_bracket_'):
+            z = plate_top
+        elif name.startswith(('shock_pin_upper_', 'shock_body_')):
+            z = plate_top + params['eye_height']['v']
         return x, y, z + deck
 
     def mount(body, name, origin=(0, 0, 0), mass=0.0, local=False):
@@ -96,19 +99,22 @@ def add_platform(root, geo, motor):
         mount(arm, arm_name, pivot, params['swing_mass']['v'])
         mount(arm, 'shock_pin_lower_' + suffix, pivot)
         drive = parts[w['motor']]
-        # JGA25-370B, cable end towards the chassis centre. Component
-        # lengths partition the existing 56 mm envelope and 95 g budget.
-        for label, offset, radius, depth, fraction, colour in (
-                ('', .019, .0125, .018, .40, '.65 .67 .68 1'),
-                ('_can', -.006, .012, .032, .53, '.44 .48 .51 1'),
-                ('_hall_board', -.023, .011, .002, .04, '.05 .42 .25 1'),
-                ('_encoder', -.026, .006, .004, .03, '.10 .11 .13 1'),
-                ('_shaft', .033, .002, .010, 0, '.76 .72 .52 1')):
-            px, py, pz = relative(drive['pos'], pivot)
-            ET.SubElement(arm, 'geom', name=w['motor'] + label, type='cylinder', rgba=colour,
-                          size=vector((radius, depth/2)), euler='1.570796327 0 0',
+        # Existing contact and inertia primitives stay in the same frame.
+        px, py, pz = relative(drive['pos'], pivot)
+        for label, offset, radius, depth, fraction, asset, colour in (
+                ('', .019, .0125, .018, .40, '370b', '.65 .67 .68 1'),
+                ('_can', -.006, .012, .032, .53, 'can', '.44 .48 .51 1'),
+                ('_hall_board', -.023, .011, .002, .04, 'hall', '.05 .42 .25 1'),
+                ('_encoder', -.026, .006, .004, .03, 'magnet', '.10 .11 .13 1'),
+                ('_shaft', .033, .002, .010, 0, 'shaft', '.76 .72 .52 1')):
+            ET.SubElement(arm, 'geom', name=w['motor'] + label + '_proxy', type='cylinder',
+                          rgba='0 0 0 0', size=vector((radius, depth/2)), euler='1.570796327 0 0',
                           mass=str(drive['mass']*fraction), pos=vector((px,py + side*offset,pz)),
                           contype='0', conaffinity='2')
+            ET.SubElement(arm, 'geom', name=w['motor'] + label, type='mesh',
+                          mesh='jga25_' + asset, rgba=colour, mass='0',
+                          euler=vector((-side*math.pi/2,0,0)),
+                          pos=vector((px,py + side*.028,pz)),contype='0',conaffinity='0')
         wheel = ET.SubElement(arm, 'body', name=w['name'], pos=vector(relative(w['pos'], pivot)))
         ET.SubElement(wheel, 'joint', motor, name=w['joint'], type='hinge', axis='0 1 0')
         ET.SubElement(wheel, 'geom', name=w['name'] + '_geom', type='cylinder',

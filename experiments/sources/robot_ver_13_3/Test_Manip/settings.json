@@ -1,0 +1,65 @@
+{
+  "arm": {
+    "shoulder_limits": [13, 167],
+    "elbow_limits": [13, 167],
+    "grip_limits": [26, 124],
+    "speed_deg_s": 15.0,
+    "slow_speed_deg_s": 8.0,
+    "grip_open": 120,
+    "grip_closed": 40,
+    "settle_s": 0.5,
+    "hold_s": 1.0
+  },
+  "serial": {
+    "port": "auto",
+    "baud": 115200,
+    "rate_hz": 20,
+    "boot_wait_s": 2.0,
+    "telemetry_timeout_s": 1.0,
+    "command_timeout_s": 0.25
+  },
+  "test1": {
+    "cycles": 2,
+    "poses": [[105, 80, 90], [75, 100, 90], [90, 90, 90]]
+  },
+  "test2": {
+    "calibrated": false,
+    "floor_pose": null,
+    "lift_pose": null,
+    "drop_pose": null,
+    "to_rear": null,
+    "to_front": null
+  },
+  "teaching": {
+    "joint_step_deg": 2.0,
+    "base_power": 8,
+    "pulse_s": 0.15
+  },
+  "test3": {
+    "color": "RED",
+    "center_x": 0.5,
+    "deadband_x": 0.10,
+    "base_direction": 1,
+    "max_turn_s": 0.5,
+    "reach_pose": [105, 75],
+    "hold_s": 2.0,
+    "stable_frames": 5,
+    "stable_time_s": 0.5,
+    "max_shift": 0.04,
+    "max_frame_age_s": 1.0,
+    "color_settings": "color_settings.json",
+    "min_area_px": 150,
+    "camera": {
+      "backend": "picamera2",
+      "opencv_index": 0,
+      "width": 640,
+      "height": 480,
+      "fps": 15,
+      "warmup_s": 1.5,
+      "full_fov_sensor_mode": true,
+      "rotate_180": true,
+      "flip_horizontal": false,
+      "flip_vertical": false
+    }
+  }
+}

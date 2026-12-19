@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4WD · Единый стенд MuJoCo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#e9edf1;color:#17283a;font:14px/1.45 "Segoe UI",sans-serif}
+header,nav,.line{display:flex;align-items:center;gap:8px}header{background:#112338;color:white;padding:10px 16px;flex-wrap:wrap}
+b{font-size:17px;letter-spacing:.04em;margin-right:14px}nav{background:#08192b;border-radius:8px;padding:3px;gap:2px}
+button,a,select{cursor:pointer;border:0;border-radius:6px;padding:8px 13px;font:inherit;font-weight:600;background:#29445e;color:white;text-decoration:none}
+button:hover,a:hover{background:#3a5670}nav button{background:transparent;color:#c5d6e8}
+button[aria-pressed=true]{color:#102438;background:#83e5cf}button:disabled{opacity:.55}
+#status{flex:1;color:#c9dbe9;text-align:center;font-size:13px}iframe{display:block;width:100%;border:0;flex:1}
+aside{position:fixed;right:15px;top:78px;border:1px solid #d5dfe6;background:white;padding:18px;border-radius:12px;width:min(760px,95vw);box-shadow:0 12px 60px #13263c40}
+.line{justify-content:space-between;flex-wrap:wrap}.images{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+img{display:block;width:100%;aspect-ratio:4/3;background:#e6edf2;border-radius:6px;margin-top:6px}
+small{color:#486076;font-size:13px}#msg{padding:9px 18px;background:#fff2ce}#msg:empty{display:none}
+@media(max-width:900px){#status{display:none}header{gap:4px;padding:6px}b{display:none}button,a,select{padding:6px 9px;font-size:12px}aside{top:92px}}
+</style></head>
+<body><header><b>4WD</b><nav aria-label="Профиль">
+<button id="robot">Робот · 13_3</button><button id="lab">Лаборатория GitHub</button></nav>
+<span id="status" role="status">Подключение к MuJoCo…</span>
+<button id="inspect">Камеры</button><a id="save" href="/snapshot" download="4wd-state.json">Снимок JSON</a></header>
+<div id="msg" role="alert"></div>
+<iframe title="Управление роботом" id="app"></iframe>
+<aside id="panel" hidden><div class="line"><strong>Обе камеры · одна поза</strong>
+<select id="layer" aria-label="Слой"><option value="overlay">Контуры</option><option value="raw">Исходное изображение</option><option value="mask">Цветовая маска</option></select>
+<button id="close">Закрыть</button></div>
+<div class="images"><div>Ближняя<img id="near" alt="Ближняя камера"></div><div>Дальняя<img id="far" alt="Дальняя камера"></div></div>
+<small id="stamp"></small><br><small>Цветовая маска служит для проверки изображения. Контуры могут включать детали робота и фон.</small></aside>
+<script>
+const $=id=>document.getElementById(id);
+let port,profile,busy=false,frames;
+async function request(path,options){
+ const r=await fetch(path,options),data=await r.json();
+ if(!r.ok)throw Error(data.error||'Нет ответа от симулятора');
+ return data;
+}
+function attach(mode,p){
+ if(!p||port===p)return;
+ port=p;profile=mode;frames=null;$('panel').hidden=true;
+ for(const id of ['robot','lab'])$(id).setAttribute('aria-pressed',String(mode===id));
+ $('status').textContent=mode==='lab'?'Опыт GitHub · камеры 70° / 28°':'По обмерам · Ø27 мм · камеры 45° / 0°';
+ $('app').src='http://127.0.0.1:'+port+'/'+(location.search.includes('canvas=1')?'?canvas=1':'');
+ $('save').download='4wd-'+mode+'.json';
+}
+async function connect(mode){
+ if(busy||mode===profile)return;
+ if(mode&&!confirm('При переключении текущая симуляция завершится. Запустить другой профиль?'))return;
+ busy=true;$('msg').textContent='Загружаю сцену MuJoCo…';
+ try{
+ const s=mode?await request('/'+mode,{method:'POST',headers:{'X-4WD':'local'}}):await request('/session');
+ attach(mode||s.profile,s.port);$('msg').textContent='';
+ }catch(e){$('msg').textContent=e.message;}finally{busy=false}
+}
+function display(){
+ if(!frames)return;
+ for(const key of ['near','far'])$(key).src='data:image/jpeg;base64,'+frames[key+'-'+$('layer').value];
+}
+async function update(){
+ if(!busy)try{
+ const s=await request('/session');attach(s.profile,s.port);
+ if(!$('panel').hidden){
+  const before=port, d=await request('/diagnostics');
+  if(before===port){frames=d.frames;display();$('stamp').textContent='Время '+d.t.toFixed(2)+' с · '+(d.color==='red'?'красная':'зелёная')+' маска'}
+ }
+ }catch(e){$('stamp').textContent=e.message}
+ setTimeout(update,$('panel').hidden?1500:350);
+}
+for(const id of ['robot','lab'])$(id).onclick=()=>connect(id);
+$('inspect').onclick=()=>{$('panel').hidden=!$('panel').hidden};
+$('close').onclick=()=>{$('panel').hidden=true;$('app').focus()};
+$('layer').onchange=display;
+$('app').onload=()=>$('app').focus();
+connect().then(update);
+</script></body></html>

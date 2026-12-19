@@ -95,31 +95,16 @@ class RingDetector:
         return Observation(forward, left, 'far', x < 2 or x + w >= self.size[0] - 1)
 
 
-def yaw_command(angle, gyro):
-    return max(-26, min(26, 1.25 * angle - 0.058 * gyro))
-
-
-def approach_speed(error):
-    return max(-6, min(24, 185 * error))
-
-
-FLEX_TARGET = 0.202
-OVAL_TOLERANCE = 0.004
-
-
-def steer(obs, side, gyro, oval=False, flex=False, refine=False):
+def steer(obs, side, gyro, oval=False, flex=False):
     """Drive beside the ring centre, putting a longitudinal arc under the jaws."""
     offset = rim_offset(side) if flex else side * (0.015 if oval else 0.038)
     angle = math.degrees(math.atan2(obs.left - offset, obs.forward))
-    error = obs.forward - (FLEX_TARGET if flex else 0.199 if oval else 0.204)
-    if obs.camera == 'near' and abs(error) < (OVAL_TOLERANCE if oval else 0.006) and abs(obs.left - offset) < 0.002:
-        if refine and not obs.clipped and error > 0:
-            v = round(approach_speed(error))
-            return v, v
+    error = obs.forward - (0.202 if flex else 0.199 if oval else 0.204)
+    if obs.camera == 'near' and abs(error) < (0.004 if oval else 0.006) and abs(obs.left - offset) < 0.002:
         return 0, 0
     # Feed back yaw rate to brake the skid-steer chassis as it lines up.
-    yaw = yaw_command(angle, gyro)
-    speed = approach_speed(error)
+    yaw = max(-26, min(26, 1.25 * angle - 0.058 * gyro))
+    speed = max(-6, min(24, 185 * error))
     if obs.clipped or abs(angle) > 6 or (abs(error) < 0.026 and abs(angle) > 0.6):
         speed = 0
     return round(speed - yaw), round(speed + yaw)
@@ -128,9 +113,7 @@ def steer(obs, side, gyro, oval=False, flex=False, refine=False):
 class Navigator:
     """A bounded, turn-in-place search. No simulator state or world coordinates."""
 
-    def __init__(self, oval=False, flex=False, refine=False):
-        self.refine = refine and flex
-        self.fine_approach = False
+    def __init__(self, oval=False, flex=False):
         self.oval = oval
         self.flex = flex
         self.phase = 'Осмотр'
@@ -143,7 +126,6 @@ class Navigator:
     def update(self, obs, gyro, distance_step, yaw_step):
         if obs is None:
             self.still = 0
-            self.fine_approach = False
             self.misses += 1
             if self.misses == 1:
                 self.phase = 'Проверка кадра'
@@ -160,18 +142,7 @@ class Navigator:
         if self.side is None:
             self.side = 1 if obs.left >= 0 else -1
         self.direction = 1 if obs.left >= 0 else -1
-        if self.refine and obs.camera == 'near' and not obs.clipped:
-            # Compare in pixels (1 mm), so 206 - 202 is on the boundary,
-            # not just inside it due to floating point subtraction. Finish
-            # that approach at the existing rounded drive command. Inside
-            # the band, let the wheels settle before correcting residuals.
-            delta = round((obs.forward - FLEX_TARGET)*1000)
-            if delta >= round(OVAL_TOLERANCE*1000):
-                self.fine_approach = delta == round(OVAL_TOLERANCE*1000)
-        else:
-            self.fine_approach = False
-        refine = self.refine and (self.fine_approach or self.still >= 3)
-        vl, vr = steer(obs, self.side, gyro, self.oval, self.flex, refine)
+        vl, vr = steer(obs, self.side, gyro, self.oval, self.flex)
         if not vl and not vr:
             self.still = self.still + 1 if abs(gyro) < 1.5 and abs(distance_step) < 0.0015 else 0
             self.phase = 'Проверка обода' if self.still >= 3 else 'Остановка'

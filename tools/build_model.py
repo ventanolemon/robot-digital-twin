@@ -171,7 +171,7 @@ PARAMS = {
     'pid.dt':               dict(v=0.020, u='с', source='scheme'),
     'pid.out_max':          dict(v=255.0, u='', source='scheme'),
     'watchdog_ms':          dict(v=300.0, u='мс', source='scheme'),
-    'v_max':                dict(v=0.968, u='м/с', source='assumed', note='исходная уставка ПИД при 100 %, сохранена до калибровки скорости'),
+    'v_max':                dict(v=0.968, u='м/с', source='derived', note='280 об/мин при D = 66 мм'),
     'protocol.baud':        dict(v=115200, u='бод', source='scheme'),
     'protocol.cmd_bytes':   dict(v=9, u='байт', source='scheme'),
     'protocol.crc_poly':    dict(v=0x07, u='', source='assumed', note='CRC-8/ATM; уточнить по прошивке'),

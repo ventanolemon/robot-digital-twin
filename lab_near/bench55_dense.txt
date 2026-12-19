@@ -1,8 +1,0 @@
-simulation only pose_only False vision e3000caaf9a9786506677763486b36d2f14a60f61aa77e53357ecc31a3ebbb33 mm 55.0 37.5 spot (-0.0009, 0.1962, -1.5) pose (163, 100) close 71
-error mm, mm, deg [2.29 0.06 4.83] True
-error mm, mm, deg [2.29 0.05 4.83] True
-error mm, mm, deg [2.3  0.07 4.83] True
-3.2 ('ЗАХВАТ', 0, 'run') command [115.0, 90, 90, 124] feedback [ 91.2   89.23 124.09] gap mm 35.0 height mm 10.0
-3.7 ('ЗАХВАТ', 1, 'run') command [115.0, 163, 100, 124] feedback [ 91.19  89.23 124.09] gap mm 35.0 height mm 10.0
-9.75 ('ЗАХВАТ', 1, 'arm_fault') command [115, 163, 100, 124] feedback [170.07 100.65 124.19] gap mm 35.0 height mm 10.0
-grasp started True status arm_fault state ЗАХВАТ

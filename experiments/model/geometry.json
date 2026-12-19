@@ -1,0 +1,1334 @@
+{
+  "meta": {
+    "frame": "x — вперёд, y — влево, z — вверх; начало координат — центр колёсной базы на полу",
+    "units": "м, кг, рад",
+    "sources": "cad — сборка и чертёж 4WD, measured — обмеры, ontology — требование онтологии, assumed — допущение, derived — выведено, model — из robot_model.json",
+    "decisions": "07.12.2026: шасси 4WD; сонары не установлены; измерение напряжения батареи не реализовано"
+  },
+  "shared": {
+    "wheel_d": 0.072,
+    "track": 0.18,
+    "mass": 2.0,
+    "mu_roll": 0.02,
+    "gear": 21.3,
+    "stop_deg": 115.0,
+    "slew_deg_s": 600.0,
+    "servo360_max_deg_s": 90.0,
+    "wheel_d_note": "Ø72 мм по обмеру 4WD"
+  },
+  "params": {
+    "wheelbase": {
+      "v": 0.20800000000000002,
+      "u": "м",
+      "source": "derived",
+      "note": "передний торец вровень с шиной"
+    },
+    "wheel_w": {
+      "v": 0.035,
+      "u": "м",
+      "source": "cad",
+      "note": "ширина по чертежу"
+    },
+    "plate_len": {
+      "v": 0.28,
+      "u": "м",
+      "source": "cad",
+      "note": "длина оснований"
+    },
+    "plate_wid": {
+      "v": 0.09,
+      "u": "м",
+      "source": "cad",
+      "note": "ширина оснований"
+    },
+    "plate_th": {
+      "v": 0.002,
+      "u": "м",
+      "source": "cad",
+      "note": "толщина пластин"
+    },
+    "tier1_z": {
+      "v": 0.072,
+      "u": "м",
+      "source": "derived",
+      "note": "центр нижней пластины"
+    },
+    "tier2_z": {
+      "v": 0.134,
+      "u": "м",
+      "source": "derived",
+      "note": "центр верхней пластины"
+    },
+    "front_edge_x": {
+      "v": 0.14,
+      "u": "м",
+      "source": "derived",
+      "note": "передний край платформы с колёсами"
+    },
+    "arm_base_x": {
+      "v": 0.131,
+      "u": "м",
+      "source": "cad",
+      "note": "середина передних отверстий, шаг 70 мм"
+    },
+    "post_h": {
+      "v": 0.06,
+      "u": "м",
+      "source": "derived",
+      "note": "стойки верхнего основания 2 × 30 мм"
+    },
+    "bin_post_h": {
+      "v": 0.025,
+      "u": "м",
+      "source": "measured",
+      "note": "чистый зазор до дна контейнера"
+    },
+    "shock_k": {
+      "v": 2000.0,
+      "u": "Н/м",
+      "source": "assumed",
+      "note": "жёсткость одной пружины"
+    },
+    "shock_c": {
+      "v": 35.0,
+      "u": "Н·с/м",
+      "source": "assumed",
+      "note": "вязкое демпфирование вдоль штока"
+    },
+    "shock_preload": {
+      "v": 0.00425,
+      "u": "м",
+      "source": "assumed",
+      "note": "поджатие пружины при номинальной длине"
+    },
+    "swing_limit": {
+      "v": 0.15,
+      "u": "рад",
+      "source": "assumed",
+      "note": "предел угла рычага в каждую сторону"
+    },
+    "swing_mass": {
+      "v": 0.025,
+      "u": "кг",
+      "source": "assumed",
+      "note": "рычаг с нижним пальцем"
+    },
+    "shock_mass": {
+      "v": 0.016,
+      "u": "кг",
+      "source": "assumed",
+      "note": "амортизатор с пружиной"
+    },
+    "shoulder_h": {
+      "v": 0.04095,
+      "u": "м",
+      "source": "derived",
+      "note": "Y плеча 39,95 от нуля сборки, подошва Y = −1 мм"
+    },
+    "link1": {
+      "v": 0.113995,
+      "u": "м",
+      "source": "cad",
+      "note": "ServoMiniArm, межосевое расстояние"
+    },
+    "link2": {
+      "v": 0.07701,
+      "u": "м",
+      "source": "cad",
+      "note": "до оси шестерён"
+    },
+    "jaw_len": {
+      "v": 0.03615,
+      "u": "м",
+      "source": "cad",
+      "note": "до конца губки от её оси"
+    },
+    "jaw_open_max": {
+      "v": 0.05,
+      "u": "м",
+      "source": "ontology",
+      "note": "phy073: раскрытие захвата от 5 см"
+    },
+    "gripper_lever": {
+      "v": 0.015,
+      "u": "м",
+      "source": "assumed",
+      "note": "плечо рычага захвата: сила сжатия = момент упора / плечо"
+    },
+    "reach_req": {
+      "v": 0.1,
+      "u": "м",
+      "source": "ontology",
+      "note": "phy067: радиус зоны досягаемости 10 см от переднего края"
+    },
+    "near_cam_pitch": {
+      "v": -45.0,
+      "u": "°",
+      "source": "ontology",
+      "note": "phy151: наклон оптической оси ближней камеры 45° вниз"
+    },
+    "near_cam_fovy": {
+      "v": 45.0,
+      "u": "°",
+      "source": "assumed",
+      "note": "вертикальный угол поля зрения Raspberry Pi Camera v2"
+    },
+    "far_cam_fovy": {
+      "v": 40.0,
+      "u": "°",
+      "source": "assumed",
+      "note": "вертикальный угол поля зрения веб-камеры"
+    },
+    "stall_mg90s": {
+      "v": 0.18,
+      "u": "Н·м",
+      "source": "assumed",
+      "note": "момент упора MG90S при 5 В"
+    },
+    "stall_sg90": {
+      "v": 0.15,
+      "u": "Н·м",
+      "source": "assumed",
+      "note": "момент упора SG90 при 5 В"
+    },
+    "target_len": {
+      "v": [
+        0.05,
+        0.07
+      ],
+      "u": "м",
+      "source": "ontology",
+      "note": "log144: длина целевого объекта 5–7 см"
+    },
+    "target_d": {
+      "v": 0.02,
+      "u": "м",
+      "source": "ontology",
+      "note": "диаметр целевого объекта 2 см"
+    },
+    "pop_tube_d": {
+      "v": 0.027,
+      "u": "м",
+      "source": "measured",
+      "note": "диаметр гофры Pop Tube"
+    },
+    "ring_axes": {
+      "v": [
+        0.07,
+        0.057
+      ],
+      "u": "м",
+      "source": "measured",
+      "note": "оси эллипса по средней линии"
+    },
+    "stop_range": {
+      "v": [
+        0.07,
+        0.1
+      ],
+      "u": "м",
+      "source": "ontology",
+      "note": "log113: остановка в 7–10 см от ближайшей точки цели"
+    },
+    "eye_height": {
+      "v": 0.012,
+      "u": "м",
+      "source": "derived",
+      "note": "ось верхнего пальца над нижней плитой"
+    },
+    "pocket_gap": {
+      "v": 0.005,
+      "u": "м",
+      "source": "measured",
+      "note": "зазор MG90S плеча и локтя до дна кармана"
+    }
+  },
+  "parts": [
+    {
+      "name": "tier1",
+      "shape": "box",
+      "size": [
+        0.28,
+        0.09,
+        0.002
+      ],
+      "pos": [
+        0,
+        0,
+        0.072
+      ],
+      "mass": 0.1,
+      "rgba": [
+        0.25,
+        0.27,
+        0.3,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "первый ярус",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "tier2",
+      "shape": "box",
+      "size": [
+        0.28,
+        0.09,
+        0.002
+      ],
+      "pos": [
+        0,
+        0,
+        0.134
+      ],
+      "mass": 0.1,
+      "rgba": [
+        0.25,
+        0.27,
+        0.3,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "второй ярус",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "standoff1",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        -0.131,
+        -0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff2",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        -0.131,
+        0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff3",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        -0.04925,
+        -0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff4",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        -0.04925,
+        0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff5",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        0.04925,
+        -0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff6",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        0.04925,
+        0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff7",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        0.131,
+        -0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "standoff8",
+      "shape": "box",
+      "size": [
+        0.00635,
+        0.0055,
+        0.06
+      ],
+      "pos": [
+        0.131,
+        0.035,
+        0.103
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка 4WD",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "battery",
+      "shape": "box",
+      "size": [
+        0.073,
+        0.06,
+        0.02
+      ],
+      "pos": [
+        0.0485,
+        0,
+        0.088
+      ],
+      "mass": 0.17,
+      "rgba": [
+        0.15,
+        0.3,
+        0.7,
+        1.0
+      ],
+      "onto": "batteryPack",
+      "source": "measured",
+      "note": "съёмная батарея 73 × 60 × 20 мм",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "bms",
+      "shape": "box",
+      "size": [
+        0.04,
+        0.06,
+        0.008
+      ],
+      "pos": [
+        0.0485,
+        0,
+        0.102
+      ],
+      "mass": 0.03,
+      "rgba": [
+        0.1,
+        0.45,
+        0.25,
+        1.0
+      ],
+      "onto": "batteryProtection",
+      "source": "assumed",
+      "note": "",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "lm2596",
+      "shape": "box",
+      "size": [
+        0.021,
+        0.043,
+        0.012
+      ],
+      "pos": [
+        -0.048,
+        0,
+        0.141
+      ],
+      "mass": 0.025,
+      "rgba": [
+        0.1,
+        0.45,
+        0.25,
+        1.0
+      ],
+      "onto": "powerConverter",
+      "source": "assumed",
+      "note": "",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "uno_shield",
+      "shape": "box",
+      "size": [
+        0.069,
+        0.053,
+        0.03
+      ],
+      "pos": [
+        -0.0475,
+        0,
+        0.0929
+      ],
+      "mass": 0.065,
+      "rgba": [
+        0.1,
+        0.45,
+        0.25,
+        1.0
+      ],
+      "onto": "actuatorController",
+      "source": "ontology",
+      "note": "Uno R3 с надетым Motor Shield; онтология: крепление к ярусу стойками (phy019, phy022)",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "term_left",
+      "shape": "box",
+      "size": [
+        0.013,
+        0.029,
+        0.008
+      ],
+      "pos": [
+        0,
+        0.016,
+        0.077
+      ],
+      "mass": 0.01,
+      "rgba": [
+        0.45,
+        0.45,
+        0.45,
+        1.0
+      ],
+      "onto": "terminalBlockLeft",
+      "source": "assumed",
+      "note": "",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "term_right",
+      "shape": "box",
+      "size": [
+        0.013,
+        0.029,
+        0.008
+      ],
+      "pos": [
+        0,
+        -0.016,
+        0.077
+      ],
+      "mass": 0.01,
+      "rgba": [
+        0.45,
+        0.45,
+        0.45,
+        1.0
+      ],
+      "onto": "terminalBlockRight",
+      "source": "assumed",
+      "note": "",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "mlf",
+      "shape": "box",
+      "size": [
+        0.025,
+        0.056,
+        0.025
+      ],
+      "pos": [
+        0.104,
+        0.042,
+        0.036
+      ],
+      "mass": 0.095,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": "motorFrontLeft",
+      "source": "assumed",
+      "note": "Схема v6, JGA25-370B 12 В 280 об/мин с энкодером. Габариты оценочные",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "mlr",
+      "shape": "box",
+      "size": [
+        0.025,
+        0.056,
+        0.025
+      ],
+      "pos": [
+        -0.104,
+        0.042,
+        0.036
+      ],
+      "mass": 0.095,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": "motorRearLeft",
+      "source": "assumed",
+      "note": "Схема v6, JGA25-370B 12 В 280 об/мин с энкодером. Габариты оценочные",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "mrf",
+      "shape": "box",
+      "size": [
+        0.025,
+        0.056,
+        0.025
+      ],
+      "pos": [
+        0.104,
+        -0.042,
+        0.036
+      ],
+      "mass": 0.095,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": "motorFrontRight",
+      "source": "assumed",
+      "note": "Схема v6, JGA25-370B 12 В 280 об/мин с энкодером. Габариты оценочные",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "mrr",
+      "shape": "box",
+      "size": [
+        0.025,
+        0.056,
+        0.025
+      ],
+      "pos": [
+        -0.104,
+        -0.042,
+        0.036
+      ],
+      "mass": 0.095,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": "motorRearRight",
+      "source": "assumed",
+      "note": "Схема v6, JGA25-370B 12 В 280 об/мин с энкодером. Габариты оценочные",
+      "tier": 0,
+      "collide": false
+    },
+    {
+      "name": "reservoir",
+      "shape": "box",
+      "size": [
+        0.096,
+        0.06,
+        0.05
+      ],
+      "pos": [
+        0.021,
+        0,
+        0.185
+      ],
+      "mass": 0.06,
+      "rgba": [
+        0.85,
+        0.75,
+        0.3,
+        0.55
+      ],
+      "onto": "collectionBin",
+      "source": "cad",
+      "note": "Резервуар.m3d, дно с ушами шириной 80 мм",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "bin_post_1",
+      "shape": "box",
+      "size": [
+        0.0088,
+        0.00762,
+        0.025
+      ],
+      "pos": [
+        -0.0215,
+        -0.035,
+        0.1475
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка резервуара",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "bin_post_2",
+      "shape": "box",
+      "size": [
+        0.0088,
+        0.00762,
+        0.025
+      ],
+      "pos": [
+        -0.0215,
+        0.035,
+        0.1475
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка резервуара",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "bin_post_3",
+      "shape": "box",
+      "size": [
+        0.0088,
+        0.00762,
+        0.025
+      ],
+      "pos": [
+        0.0635,
+        -0.035,
+        0.1475
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка резервуара",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "bin_post_4",
+      "shape": "box",
+      "size": [
+        0.0088,
+        0.00762,
+        0.025
+      ],
+      "pos": [
+        0.0635,
+        0.035,
+        0.1475
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "стойка резервуара",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "yaw_plate",
+      "shape": "box",
+      "size": [
+        0.03464,
+        0.08875,
+        0.005
+      ],
+      "pos": [
+        0.131,
+        0,
+        0.1375
+      ],
+      "mass": 0.01,
+      "rgba": [
+        0.25,
+        0.27,
+        0.3,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "база.m3d",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "pi",
+      "shape": "box",
+      "size": [
+        0.085,
+        0.056,
+        0.02
+      ],
+      "pos": [
+        0.057,
+        0,
+        0.1499
+      ],
+      "mass": 0.045,
+      "rgba": [
+        0.1,
+        0.45,
+        0.25,
+        1.0
+      ],
+      "onto": "onboardComputer",
+      "source": "ontology",
+      "note": "Raspberry Pi 3 B+; онтология: второй ярус (phy165)",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "pca9685",
+      "shape": "box",
+      "size": [
+        0.025,
+        0.062,
+        0.012
+      ],
+      "pos": [
+        -0.098,
+        0,
+        0.1459
+      ],
+      "mass": 0.015,
+      "rgba": [
+        0.1,
+        0.45,
+        0.25,
+        1.0
+      ],
+      "onto": "servoController",
+      "source": "ontology",
+      "note": "онтология: крепление к ярусу стойками (phy053)",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "mpu6050",
+      "shape": "box",
+      "size": [
+        0.021,
+        0.016,
+        0.003
+      ],
+      "pos": [
+        -0.008,
+        -0.015,
+        0.1365
+      ],
+      "mass": 0.005,
+      "rgba": [
+        0.55,
+        0.2,
+        0.6,
+        1.0
+      ],
+      "onto": "motionSensor6Axis",
+      "source": "assumed",
+      "note": "",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "rx_8bitdo",
+      "shape": "box",
+      "size": [
+        0.025,
+        0.015,
+        0.008
+      ],
+      "pos": [
+        -0.008,
+        0.014,
+        0.139
+      ],
+      "mass": 0.01,
+      "rgba": [
+        0.45,
+        0.45,
+        0.45,
+        1.0
+      ],
+      "onto": null,
+      "source": "assumed",
+      "note": "USB-приёмник пульта",
+      "tier": 2,
+      "collide": false
+    },
+    {
+      "name": "cam_far_body",
+      "shape": "box",
+      "size": [
+        0.03,
+        0.06,
+        0.025
+      ],
+      "pos": [
+        0.134,
+        0,
+        0.0905
+      ],
+      "mass": 0.05,
+      "rgba": [
+        0.12,
+        0.12,
+        0.12,
+        1.0
+      ],
+      "onto": "farCamera",
+      "source": "assumed",
+      "note": "нижний ряд",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "cam_mount",
+      "shape": "box",
+      "size": [
+        0.04121,
+        0.034,
+        0.02443
+      ],
+      "pos": [
+        0.13761,
+        0,
+        0.11821
+      ],
+      "mass": 0.01,
+      "rgba": [
+        0.7,
+        0.72,
+        0.75,
+        1.0
+      ],
+      "onto": null,
+      "source": "cad",
+      "note": "Fixed_45.stl",
+      "tier": 1,
+      "collide": false
+    },
+    {
+      "name": "cam_near_body",
+      "shape": "box",
+      "size": [
+        0.0016,
+        0.025,
+        0.024
+      ],
+      "pos": [
+        0.1415,
+        0,
+        0.122
+      ],
+      "mass": 0.01,
+      "rgba": [
+        0.12,
+        0.12,
+        0.12,
+        1.0
+      ],
+      "onto": "nearCamera",
+      "source": "assumed",
+      "note": "плата Raspberry Pi за наклонной пластиной",
+      "tier": 1,
+      "collide": false
+    }
+  ],
+  "wheels": [
+    {
+      "name": "wheel_lf",
+      "motor": "mlf",
+      "pos": [
+        0.104,
+        0.09,
+        0.036
+      ],
+      "sigma": 1.0,
+      "onto": "motorFrontLeft",
+      "joint": "wheel_lf",
+      "mass": 0.025
+    },
+    {
+      "name": "wheel_lr",
+      "motor": "mlr",
+      "pos": [
+        -0.104,
+        0.09,
+        0.036
+      ],
+      "sigma": 1.0,
+      "onto": "motorRearLeft",
+      "joint": "wheel_lr",
+      "mass": 0.025
+    },
+    {
+      "name": "wheel_rf",
+      "motor": "mrf",
+      "pos": [
+        0.104,
+        -0.09,
+        0.036
+      ],
+      "sigma": -1.0,
+      "onto": "motorFrontRight",
+      "joint": "wheel_rf",
+      "mass": 0.025
+    },
+    {
+      "name": "wheel_rr",
+      "motor": "mrr",
+      "pos": [
+        -0.104,
+        -0.09,
+        0.036
+      ],
+      "sigma": -1.0,
+      "onto": "motorRearRight",
+      "joint": "wheel_rr",
+      "mass": 0.025
+    }
+  ],
+  "arm": {
+    "base": {
+      "pos": [
+        0.131,
+        0.0,
+        0.135
+      ],
+      "joint": "base_yaw",
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -3.141592653589793,
+        3.141592653589793
+      ],
+      "servo": "SG90 360",
+      "stall_nm": 0.15,
+      "range_note": "±180° для центрального резервуара"
+    },
+    "shoulder_h": 0.04095,
+    "link1": {
+      "len": 0.113995,
+      "joint": "lower_joint",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -0.6981317007977318,
+        2.443460952792061
+      ],
+      "zero_deg": 40.0,
+      "servo": "MG90S",
+      "stall_nm": 0.18,
+      "servo_mass": 0.013,
+      "link_mass": 0.012
+    },
+    "link2": {
+      "len": 0.07701,
+      "joint": "middle_joint",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        0.0,
+        3.141592653589793
+      ],
+      "servo": "MG90S",
+      "stall_nm": 0.18,
+      "servo_mass": 0.013,
+      "link_mass": 0.012
+    },
+    "gripper": {
+      "offset_x": -0.01105,
+      "pivot_y": 0.00921,
+      "angle_max": 0.68651640705335,
+      "jaw_len": 0.03615,
+      "open_max": 0.05,
+      "servo": "MG90S",
+      "stall_nm": 0.15,
+      "lever_m": 0.015,
+      "palm_mass": 0.01,
+      "servo_mass": 0.013,
+      "jaw_mass": 0.004
+    },
+    "mapping": {
+      "base": "скорость, °/с = (θ1 − стоп) · max_deg_s / 90; стоп = servo360.stop_deg",
+      "lower": "угол сустава, рад = (θ2 − 40°) · π/180; θ2 = 90° — звено вертикально",
+      "middle": "угол сустава, рад = (180° − θ3) · π/180",
+      "gripper": "команда θ4 пропорциональна углу двух встречных шестерён"
+    },
+    "poses": {
+      "home": {
+        "desc": "Манипулятор сложен над платформой; захват закрыт",
+        "angles": [
+          115,
+          10,
+          20,
+          0
+        ]
+      },
+      "grasp": {
+        "desc": "Захват раскрыт, находится у целевого объекта в зоне досягаемости",
+        "angles": [
+          115,
+          100,
+          70,
+          180
+        ]
+      },
+      "carry": {
+        "desc": "Захват удерживает целевой объект над платформой",
+        "angles": [
+          115,
+          45,
+          45,
+          60
+        ]
+      },
+      "place": {
+        "desc": "Захват находится над отверстием резервуара на борту",
+        "angles": [
+          115,
+          50,
+          40,
+          60
+        ]
+      }
+    }
+  },
+  "cameras": [
+    {
+      "name": "cam_near",
+      "onto": "nearCamera",
+      "pos": [
+        0.15078,
+        0.0,
+        0.12017
+      ],
+      "pitch_deg": -45.0,
+      "fovy_deg": 45.0,
+      "source": "наклон — phy151; положение и поле зрения — допущения"
+    },
+    {
+      "name": "cam_far",
+      "onto": "farCamera",
+      "pos": [
+        0.15,
+        0.0,
+        0.0905
+      ],
+      "pitch_deg": 0.0,
+      "fovy_deg": 40.0,
+      "source": "положение и поле зрения — допущения"
+    }
+  ],
+  "sonars": [
+    {
+      "name": "sonar_c",
+      "pos": [
+        0.14,
+        0.0,
+        0.075
+      ],
+      "yaw_deg": 0.0,
+      "onto": "ultrasonicCenter"
+    },
+    {
+      "name": "sonar_l",
+      "pos": [
+        0.127,
+        0.04,
+        0.075
+      ],
+      "yaw_deg": 40.0,
+      "onto": "ultrasonicLeft"
+    },
+    {
+      "name": "sonar_r",
+      "pos": [
+        0.127,
+        -0.04,
+        0.075
+      ],
+      "yaw_deg": -40.0,
+      "onto": "ultrasonicRight"
+    }
+  ],
+  "sonars_installed": false
+}

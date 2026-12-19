@@ -226,7 +226,6 @@ def report(geo):
           '- Центр масс: (%.3f, %.3f, %.3f) м; запас устойчивости %.3f м' % (r['com'][0], r['com'][1], r['com'][2], r['stability_margin_m']),
           '- Вылет на уровне пола: %.3f м от переднего края при требовании %.3f м' % (r['reach_floor']['reach_from_front'], r['reach_required_m'])]
     for name, c in r['cameras'].items():
-        far = '%.3f м' % c['far_from_front'] if math.isfinite(c['far_from_front']) else 'горизонта'
-        L.append('- Камера %s: пол в поле зрения от %.3f м от переднего края до %s' % (name, c['near_from_front'], far))
+        L.append('- Камера %s: пол в поле зрения от %.3f м до %s м от переднего края' % (name, c['near_from_front'], ('%.3f' % c['far_from_front']) if c['far_from_front'] != float('inf') else 'горизонта'))
     L.append('- Поза «Размещение» над резервуаром: невязка %.4f м при углах %s (поворот основания %.0f°)' % (r['place']['dist'], r['place']['angles'], r['place']['yaw_deg']))
     return '\n'.join(L) + '\n'

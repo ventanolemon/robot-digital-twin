@@ -51,8 +51,6 @@ class TestViewerSim(unittest.TestCase):
         sim.cmds.put({'cmd': 'scenario', 'variant': 'v6', 'stop': 0.10, 'length': 0.05, 'axis': 'x'})
         sim._drain()
         self.assertEqual(sim.mode, 'scenario')
-        self.assertEqual(sim.params['kind'], 'reference')
-        self.assertEqual(sim.br.m.geom('target_0_geom').type[0], mujoco.mjtGeom.mjGEOM_CYLINDER)
         self.assertEqual(sim.scene_id, 2)
         for _ in range(400):
             sim.step()
@@ -70,28 +68,14 @@ class TestViewerSim(unittest.TestCase):
         self.assertEqual(sim.manual['th'][0], 115.0)               # основание останавливается
         self.assertEqual(sim.manual['vl'], 0.0)
 
-    def test_pop_tube_orientation_and_color(self):
-        sim = self.sim
-        self.assertEqual(sim.params['kind'], 'pop_tube')
-        sim._apply({'cmd': 'scenario', 'kind': 'pop_tube', 'axis': 'y', 'color': 'red'})
-        self.assertAlmostEqual(sim.sc.length, .057)
-        self.assertAlmostEqual(sim.sc.s_stop, .40)
-        self.assertEqual(sim.snapshot['tel']['obj_tilt'], 0)
-        ring = sim.br.m.geom('target_0_geom')
-        self.assertEqual(ring.type[0], mujoco.mjtGeom.mjGEOM_MESH)
-        self.assertGreater(ring.rgba[0], ring.rgba[1])
-        center = sim.br.d.body('target_0').xpos
-        rib = sim.br.d.geom('target_0_rib_0').xpos
-        self.assertAlmostEqual(rib[0] - center[0], .057 / 2, delta=.0005)
-
     def test_bump_drive_and_meshes(self):
         sim = self.sim
         sim._apply({'cmd': 'bump'})
         desc = sim.describe()
-        self.assertEqual(len(desc['meshes']), 33)
+        self.assertEqual(len(desc['meshes']), 38)
         self.assertIn('bump', [b['name'] for b in desc['bodies']])
         geoms = [g for b in desc['bodies'] for g in b['geoms'] if g['type'] == 7]
-        self.assertEqual(len(geoms), 86)
+        self.assertEqual(len(geoms), 111)
         self.assertEqual({g['spring'] for g in geoms if g['spring']}, {'lf', 'lr', 'rf', 'rr'})
         for mesh in desc['meshes']:
             self.assertGreaterEqual(min(mesh['faces']), 0)

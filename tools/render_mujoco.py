@@ -67,10 +67,10 @@ def main():
     model, geo = load_model(), load_geometry()
     with open(os.path.join(ROOT, 'model', 'geometry_report.md'), 'w', encoding='utf-8') as f:
         f.write(report(geo))
-    targets = [{'kind': 'pop_tube', 'pos': (.37, 0.)}]
+    targets=[{'pos':(.37,0.)}]
     for variant in ('v6', 'ont'):
         with open(os.path.join(OUT, 'robot_%s.xml' % variant), 'w', encoding='utf-8') as f:
-            f.write(build_mjcf(geo, model, variant, contacts=True, targets=targets))
+            f.write(build_mjcf(geo, model, variant,contacts=True,targets=targets))
     bump = build_mjcf(geo, model, 'v6', contacts=True, bump=True)
     with open(os.path.join(OUT, 'robot_4wd_bump.xml'), 'w', encoding='utf-8') as f:
         f.write(bump)
@@ -84,7 +84,7 @@ def main():
     camera.lookat[:] = [0.24, 0, 0.055]
     camera.azimuth, camera.elevation, camera.distance = 168, -7, 0.32
     render(mb, db, camera, os.path.join(OUT, 'suspension.png'))
-    m = mujoco.MjModel.from_xml_string(build_mjcf(geo, model, 'v6', contacts=True, targets=targets))
+    m = mujoco.MjModel.from_xml_string(build_mjcf(geo, model, 'v6',contacts=True,targets=targets))
     d = mujoco.MjData(m)
     mujoco.mj_resetDataKeyframe(m, d, 0)
     mujoco.mj_forward(m, d)
@@ -96,7 +96,7 @@ def main():
     render(m, d, camera, os.path.join(OUT, 'front_unit.png'), h=900, w=1000)
     if not ok:
         fallback_plot(geo, os.path.join(OUT, 'fallback.png'))
-    # Проверка камер с кольцом в стартовой позиции профиля 13_3.
+    # проверка камер: модель с отметками на полу
     mm = mujoco.MjModel.from_xml_string(build_mjcf(geo, model, 'v6', targets=targets))
     dd = mujoco.MjData(mm)
     mujoco.mj_resetDataKeyframe(mm, dd, 0)

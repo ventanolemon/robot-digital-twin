@@ -6,19 +6,11 @@
 Pi → Uno → PCA9685 → сервоприводы; контакты губок с целью и резервуаром считает MuJoCo.
 """
 import math
-import numpy as np
 
 from .geometry import pose_for_target
 
 STEPS = ('drive', 'pre', 'grasp', 'close', 'lift', 'rotate', 'place', 'release', 'retreat', 'done')
 DURATION = {'pre': 1.0, 'grasp': 0.9, 'close': 0.9, 'lift': 1.3, 'place': 1.6, 'release': 1.0, 'retreat': 1.2}
-
-
-def target_length(geo, kind, axis, length):
-    """Длина цели вдоль X. Для Pop Tube остановку отсчитываем от осевой линии гофры."""
-    if kind == 'pop_tube':
-        return geo['params']['ring_axes']['v'][int(axis == 'y')]
-    return length
 
 
 class GraspScenario:
@@ -27,10 +19,7 @@ class GraspScenario:
         self.tw = bridge.tw
         self.geo = bridge.geo
         self.target_name = target_name
-        # The mesh is visual only. Both ring models use capsules for contact.
-        m = bridge.m
-        self._tgeom = set(np.flatnonzero(m.geom_bodyid == m.body(target_name).id))
-        self._ribs = [i for i in self._tgeom if m.geom_type[i] == bridge.mujoco.mjtGeom.mjGEOM_CAPSULE]
+        self.ring = bridge.m.body(target_name).geomnum[0] > 1
         self.stop, self.length, self.yaw_gain = stop, length, yaw_gain
         front = self.geo['params']['front_edge_x']['v']
         self.front = front
@@ -136,10 +125,12 @@ class GraspScenario:
     def _wall_force(self):
         """Наибольшая нормальная сила контакта цели со стенками резервуара на этом шаге, Н."""
         import mujoco
+        import numpy as np
         br = self.br
         if self._wall is None:
             self._wall = [mujoco.mj_name2id(br.m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in
                           ('reservoir_wall_f', 'reservoir_wall_b', 'reservoir_wall_l', 'reservoir_wall_r')]
+            self._tgeom = set((br.m.geom_bodyid == br.m.body(self.target_name).id).nonzero()[0])
             self._f = np.zeros(6)
         best = 0.0
         for i in range(br.d.ncon):
@@ -159,8 +150,8 @@ class GraspScenario:
 
     def _tilt(self):
         """Угол между осью цели и горизонталью, градусы (0 — лежит плашмя, 90 — стоит торцом)."""
-        if self._ribs:
-            return math.degrees(math.acos(min(1.0, abs(self.br.d.body(self.target_name).xmat[8]))))
+        if self.ring:
+            return math.degrees(math.acos(min(1.,abs(self.br.d.body(self.target_name).xmat[8]))))
         return math.degrees(math.asin(max(-1.0, min(1.0, abs(self._axis()[2])))))
 
     def _tip_z(self):
@@ -180,24 +171,24 @@ class GraspScenario:
         wall = 0.003
         ch = br.body_pos('chassis')
         # Measure in the pitched and rolled chassis frame on the sprung platform.
-        rot = br.d.body('chassis').xmat.reshape(3, 3)
-        local = (br.d.body(self.target_name).xpos - ch) @ rot
-        if self._ribs:
-            # Check both ends of every capsule in the moving bin frame, including the radius.
-            ids = self._ribs
-            half = br.d.geom_xmat[ids, 2::3] * br.m.geom_size[ids, 1:2]
-            centers = br.d.geom_xpos[ids] - ch
-            ends = np.vstack((centers + half, centers - half)) @ rot
-            radius = br.m.geom_size[ids[0], 0]
-            rest_z = rz - sz / 2 + wall + radius
-            inside = (max(abs(ends[:, 0] - rx)) + radius <= sx / 2 - wall
-                      and max(abs(ends[:, 1] - ry)) + radius <= sy / 2 - wall
-                      and min(ends[:, 2]) >= rest_z - .0005 and max(ends[:, 2]) + radius <= self.top)
-        else:
-            inside = (abs(local[0]-rx) < sx/2-wall and abs(local[1]-ry) < sy/2-wall
-                      and rz-sz/2 < local[2] < self.top-0.004)
-            rest_z = rz - sz / 2 + wall + self.geo['params']['target_d']['v'] / 2
+        local = br.d.body('chassis').xmat.reshape(3,3).T @ (br.d.body(self.target_name).xpos - ch)
+        inside = (abs(local[0]-rx) < sx/2-wall and abs(local[1]-ry) < sy/2-wall
+                  and rz-sz/2 < local[2] < self.top-0.004)
         line = self.tw.lines[0]
+        rest_z = rz - sz / 2 + 0.013
+        if self.ring:
+            import numpy as np
+            # Test the complete ring in the reservoir frame, not its empty centre.
+            b=br.m.body(self.target_name)
+            ids=range(int(b.geomadr[0])+1,int(b.geomadr[0]+b.geomnum[0]))
+            rot=br.d.body('chassis').xmat.reshape(3,3)
+            half=br.d.geom_xmat[ids,2::3]*br.m.geom_size[ids,1:2]
+            ends=np.vstack((br.d.geom_xpos[ids]+half,br.d.geom_xpos[ids]-half))
+            p=(ends-ch)@rot
+            radius=self.geo['params']['target_d']['v']/2
+            inside=(max(abs(p[:,0]-rx))+radius<=sx/2-wall and max(abs(p[:,1]-ry))+radius<=sy/2-wall
+                    and min(p[:,2])-radius>=rz-sz/2 and max(p[:,2])+radius<=self.top)
+            rest_z=rz-sz/2+wall+radius
         tilt = self._tilt()
         flat = bool(inside and abs(local[2] - rest_z) <= 0.004 and tilt <= 10.0)
         return {'step': self.step, 'object_pos': [round(v, 4) for v in pos], 'inside_reservoir': bool(inside),
@@ -217,17 +208,13 @@ class GraspScenario:
                 'diag': sorted(self.tw.uno.diag), 'log': self.log}
 
 
-def run_case(model, variant='v6', stop=0.10, length=0.05, axis='x', start_gap=0.40, t_max=30.0,
-             kind='reference'):
+def run_case(model, variant='v6', stop=0.10, length=0.05, axis='x', start_gap=0.40, t_max=30.0,kind='ring'):
     """Собрать сцену с одной целью и прогнать сценарий до конца."""
     from .mujoco_bridge import MuJoCoBridge
-    from .geometry import load_geometry
-    geo = load_geometry()
-    front = geo['params']['front_edge_x']['v']
-    length = target_length(geo, kind, axis, length)
+    front = load_front(model)
     x_obj = front + stop + length / 2.0
-    br = MuJoCoBridge(model, variant, contacts=True, geometry=geo,
-                      targets=[{'kind': kind, 'pos': (x_obj + start_gap, 0.0), 'length': length, 'axis': axis}])
+    br = MuJoCoBridge(model, variant, contacts=True,
+                      targets=[{'pos': (x_obj + start_gap, 0.0), 'length': length, 'axis': axis,'kind':kind}])
     sc = GraspScenario(br, stop=stop, length=length)
     while br.t < t_max and not sc.finished:
         sc(br, br.t)

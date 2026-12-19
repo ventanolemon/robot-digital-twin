@@ -1,0 +1,1860 @@
+{
+ "meta": {
+  "generated": "2026-12-15T21:15:09",
+  "decisions": [
+   {
+    "date": "2026-12-07",
+    "topic": "напряжение батареи",
+    "decision": "оставить как есть; измерение не реализовано"
+   },
+   {
+    "date": "2026-12-07",
+    "topic": "сонары",
+    "decision": "пока не трогать; в модели не установлены"
+   },
+   {
+    "date": "2026-12-07",
+    "topic": "шасси",
+    "decision": "4WD, четыре приводных колеса"
+   },
+   {
+    "date": "2026-12-07",
+    "topic": "стоп SG90 360",
+    "decision": "115"
+   },
+   {
+    "date": "2026-12-07",
+    "topic": "наклон цели при переносе",
+    "decision": "оставить как есть; кистевой сустав не добавлять, резервуар на втором ярусе"
+   }
+  ],
+  "scheme_html": "sources/robot_scheme_ver_6.html",
+  "topology": "sources/robot_scheme_v6.topology.json",
+  "ontology": "sources/ontology_copy.ttl",
+  "sha256": {
+   "topology": "0419ea4415aba7e41c92f612fb75e11e5717cd6ef915d8c8fd2fe4bc9ec25a84"
+  },
+  "nodes": 24,
+  "wires": 54,
+  "net_flags": 24
+ },
+ "params": {
+  "battery.cells": {
+   "v": 3,
+   "u": "шт",
+   "source": "scheme",
+   "note": "3S"
+  },
+  "battery.capacity_ah": {
+   "v": 3.4,
+   "u": "А·ч",
+   "source": "scheme"
+  },
+  "battery.v_nom": {
+   "v": 11.1,
+   "u": "В",
+   "source": "scheme"
+  },
+  "battery.v_full": {
+   "v": 12.6,
+   "u": "В",
+   "source": "scheme"
+  },
+  "battery.v_min": {
+   "v": 9.0,
+   "u": "В",
+   "source": "ontology",
+   "note": "phy042: защита отключает нагрузку при 9,0 В"
+  },
+  "battery.r_int": {
+   "v": 0.18,
+   "u": "Ом",
+   "source": "assumed",
+   "note": "3 банки 18650 по ~60 мОм; уточнить измерением"
+  },
+  "bms.r_on": {
+   "v": 0.02,
+   "u": "Ом",
+   "source": "assumed",
+   "note": "схема: «единицы…десятки мОм»"
+  },
+  "buck.v_out": {
+   "v": 5.1,
+   "u": "В",
+   "source": "scheme"
+  },
+  "buck.i_limit": {
+   "v": 3.0,
+   "u": "А",
+   "source": "scheme",
+   "note": "предел модуля LM2596"
+  },
+  "buck.eta": {
+   "v": 0.85,
+   "u": "",
+   "source": "scheme"
+  },
+  "buck.i_q": {
+   "v": 0.005,
+   "u": "А",
+   "source": "assumed",
+   "note": "ток покоя LM2596"
+  },
+  "buck.r_out": {
+   "v": 0.03,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "buck.r_th": {
+   "v": 25.0,
+   "u": "°C/Вт",
+   "source": "assumed",
+   "note": "перегрев кристалла без радиатора"
+  },
+  "buck.c_th": {
+   "v": 8.0,
+   "u": "Дж/°C",
+   "source": "assumed"
+  },
+  "hbridge.v_ce0": {
+   "v": 1.1,
+   "u": "В",
+   "source": "assumed",
+   "note": "L298P: V_CE(sat) ≈ 1,4 В при 1 А"
+  },
+  "hbridge.r_ce": {
+   "v": 0.3,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "hbridge.v_f": {
+   "v": 1.3,
+   "u": "В",
+   "source": "assumed",
+   "note": "спадающий диод L298P ≈ 1,3 В при 1 А"
+  },
+  "hbridge.i_k": {
+   "v": 0.05,
+   "u": "А",
+   "source": "assumed",
+   "note": "масштаб сглаживания диода"
+  },
+  "hbridge.i_ch_max": {
+   "v": 2.0,
+   "u": "А",
+   "source": "scheme"
+  },
+  "hbridge.r_th": {
+   "v": 20.0,
+   "u": "°C/Вт",
+   "source": "assumed",
+   "note": "с небольшим радиатором"
+  },
+  "hbridge.c_th": {
+   "v": 25.0,
+   "u": "Дж/°C",
+   "source": "assumed"
+  },
+  "motor.r": {
+   "v": 12.0,
+   "u": "Ом",
+   "source": "assumed",
+   "note": "из условия «ток до 1,0 А при 12 В» (phy105)"
+  },
+  "motor.l": {
+   "v": 0.002,
+   "u": "Гн",
+   "source": "assumed"
+  },
+  "motor.k_e": {
+   "v": 0.0181,
+   "u": "В·с/рад",
+   "source": "derived",
+   "note": "из 280 об/мин на выходе при 21,3:1 и 12 В"
+  },
+  "motor.j": {
+   "v": 1e-06,
+   "u": "кг·м²",
+   "source": "assumed",
+   "note": "ротор 370-го мотора"
+  },
+  "motor.b": {
+   "v": 1.74e-06,
+   "u": "Н·м·с/рад",
+   "source": "derived",
+   "note": "из тока холостого хода 60 мА"
+  },
+  "motor.i_noload": {
+   "v": 0.06,
+   "u": "А",
+   "source": "assumed"
+  },
+  "motor.gear": {
+   "v": 21.3,
+   "u": "",
+   "source": "scheme"
+  },
+  "motor.ppr": {
+   "v": 11,
+   "u": "имп/об",
+   "source": "scheme",
+   "note": "на валу мотора, канал A"
+  },
+  "motor.i_max": {
+   "v": 1.0,
+   "u": "А",
+   "source": "ontology",
+   "note": "phy105: ток до 1,0 А"
+  },
+  "motor.r_th": {
+   "v": 30.0,
+   "u": "°C/Вт",
+   "source": "assumed"
+  },
+  "motor.c_th": {
+   "v": 15.0,
+   "u": "Дж/°C",
+   "source": "assumed"
+  },
+  "wheel.d": {
+   "v": 0.072,
+   "u": "м",
+   "source": "measured",
+   "note": "обмер 4WD"
+  },
+  "chassis.track": {
+   "v": 0.18,
+   "u": "м",
+   "source": "cad",
+   "note": "4WD, расстояние между центрами шин по чертежу"
+  },
+  "chassis.wheels": {
+   "v": 4,
+   "u": "шт",
+   "source": "decision",
+   "note": "07.12.2026: шасси 4WD, четыре приводных колеса"
+  },
+  "chassis.mass": {
+   "v": 2.0,
+   "u": "кг",
+   "source": "assumed"
+  },
+  "chassis.mu_roll": {
+   "v": 0.02,
+   "u": "",
+   "source": "assumed"
+  },
+  "servo.pulse_min_ms": {
+   "v": 0.5,
+   "u": "мс",
+   "source": "scheme"
+  },
+  "servo.pulse_max_ms": {
+   "v": 2.5,
+   "u": "мс",
+   "source": "scheme"
+  },
+  "servo.period_ms": {
+   "v": 20.0,
+   "u": "мс",
+   "source": "scheme"
+  },
+  "servo.i_idle": {
+   "v": 0.01,
+   "u": "А",
+   "source": "assumed"
+  },
+  "servo.i_run": {
+   "v": 0.2,
+   "u": "А",
+   "source": "scheme",
+   "note": "типичный режим, 0,8 А на 4 серво"
+  },
+  "servo.i_stall": {
+   "v": 0.7,
+   "u": "А",
+   "source": "scheme",
+   "note": "пиковый режим, 2,8 А на 4 серво"
+  },
+  "servo.slew_deg_s": {
+   "v": 600.0,
+   "u": "°/с",
+   "source": "assumed",
+   "note": "SG90: 60° за 0,1 с"
+  },
+  "servo.tau_s": {
+   "v": 0.05,
+   "u": "с",
+   "source": "assumed"
+  },
+  "servo.deadband_deg": {
+   "v": 1.0,
+   "u": "°",
+   "source": "assumed"
+  },
+  "servo360.stop_deg": {
+   "v": 115.0,
+   "u": "°",
+   "source": "decision",
+   "note": "07.12.2026: владелец подтвердил 115; в схеме v6 есть противоречие с «90 = стоп»"
+  },
+  "servo360.max_deg_s": {
+   "v": 90.0,
+   "u": "°/с",
+   "source": "assumed"
+  },
+  "pca9685.prescale": {
+   "v": 121,
+   "u": "",
+   "source": "scheme"
+  },
+  "pca9685.addr": {
+   "v": 64,
+   "u": "",
+   "source": "scheme"
+  },
+  "pca9685.i_logic": {
+   "v": 0.05,
+   "u": "А",
+   "source": "scheme"
+  },
+  "mpu6050.addr": {
+   "v": 104,
+   "u": "",
+   "source": "scheme"
+  },
+  "mpu6050.i": {
+   "v": 0.004,
+   "u": "А",
+   "source": "scheme"
+  },
+  "ads1115.addr": {
+   "v": 72,
+   "u": "",
+   "source": "ontology",
+   "note": "phy186"
+  },
+  "ads1115.i": {
+   "v": 0.001,
+   "u": "А",
+   "source": "assumed"
+  },
+  "pot.r": {
+   "v": 10000.0,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "pi.i_typ": {
+   "v": 0.8,
+   "u": "А",
+   "source": "scheme"
+  },
+  "pi.i_peak": {
+   "v": 2.5,
+   "u": "А",
+   "source": "scheme"
+  },
+  "pi.r_in": {
+   "v": 0.15,
+   "u": "Ом",
+   "source": "assumed",
+   "note": "кабель micro-USB и предохранитель 2,5 А"
+  },
+  "uno.i": {
+   "v": 0.09,
+   "u": "А",
+   "source": "scheme",
+   "note": "Uno вместе с энкодерами 0,15 А"
+  },
+  "encoder.i": {
+   "v": 0.015,
+   "u": "А",
+   "source": "scheme",
+   "note": "4 энкодера ≈ 40–80 мА"
+  },
+  "usb.cable_r": {
+   "v": 0.2,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "uno.polyfuse_r": {
+   "v": 0.3,
+   "u": "Ом",
+   "source": "assumed",
+   "note": "предохранитель USB 0,5 А"
+  },
+  "webcam.i": {
+   "v": 0.15,
+   "u": "А",
+   "source": "scheme"
+  },
+  "rx.i": {
+   "v": 0.03,
+   "u": "А",
+   "source": "scheme"
+  },
+  "cap.pca_vplus": {
+   "v": 0.00047,
+   "u": "Ф",
+   "source": "ontology",
+   "note": "phy052: 470–1000 мкФ"
+  },
+  "cap.esr": {
+   "v": 0.1,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "fuse.i_nom": {
+   "v": 5.0,
+   "u": "А",
+   "source": "ontology",
+   "note": "phy172"
+  },
+  "fuse.r": {
+   "v": 0.03,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "fuse.i2t": {
+   "v": 40.0,
+   "u": "А²·с",
+   "source": "assumed",
+   "note": "плавкий предохранитель 5 А, медленный"
+  },
+  "switch.r_on": {
+   "v": 0.01,
+   "u": "Ом",
+   "source": "assumed"
+  },
+  "pid.kp": {
+   "v": 6.0,
+   "u": "",
+   "source": "assumed",
+   "note": "единицы: отсчёты ШИМ на % ошибки; заменить коэффициентами прошивки"
+  },
+  "pid.ki": {
+   "v": 60.0,
+   "u": "1/с",
+   "source": "assumed"
+  },
+  "pid.kd": {
+   "v": 0.1,
+   "u": "с",
+   "source": "assumed"
+  },
+  "pid.dt": {
+   "v": 0.02,
+   "u": "с",
+   "source": "scheme"
+  },
+  "pid.out_max": {
+   "v": 255.0,
+   "u": "",
+   "source": "scheme"
+  },
+  "watchdog_ms": {
+   "v": 300.0,
+   "u": "мс",
+   "source": "scheme"
+  },
+  "v_max": {
+   "v": 0.968,
+   "u": "м/с",
+   "source": "assumed",
+   "note": "исходная уставка ПИД при 100 %, сохранена до калибровки скорости"
+  },
+  "protocol.baud": {
+   "v": 115200,
+   "u": "бод",
+   "source": "scheme"
+  },
+  "protocol.cmd_bytes": {
+   "v": 9,
+   "u": "байт",
+   "source": "scheme"
+  },
+  "protocol.crc_poly": {
+   "v": 7,
+   "u": "",
+   "source": "assumed",
+   "note": "CRC-8/ATM; уточнить по прошивке"
+  },
+  "protocol.link_delay_ms": {
+   "v": 2.0,
+   "u": "мс",
+   "source": "scheme",
+   "note": "опрос USB 1 мс + передача кадра"
+  },
+  "ambient.c": {
+   "v": 25.0,
+   "u": "°C",
+   "source": "assumed"
+  },
+  "pot.base_half_range_deg": {
+   "v": 135.0,
+   "u": "°",
+   "source": "assumed",
+   "note": "диапазон потенциометра поворотного основания ±135°; в MuJoCo механический предел ±180°"
+  }
+ },
+ "devices": {
+  "bat": {
+   "type": "battery",
+   "model": "EV1865-3S1P",
+   "onto": "batteryPack"
+  },
+  "bms": {
+   "type": "bms",
+   "model": "BMS 3S 40A",
+   "onto": "batteryProtection"
+  },
+  "buck": {
+   "type": "buck",
+   "model": "LM2596",
+   "onto": "powerConverter"
+  },
+  "uno": {
+   "type": "mcu",
+   "model": "Arduino Uno R3",
+   "onto": "actuatorController"
+  },
+  "drv": {
+   "type": "hbridge_dual",
+   "model": "Motor Shield iArduino (L298P)",
+   "onto": "motorDriver"
+  },
+  "tbl": {
+   "type": "terminal",
+   "model": "WAGO 221-415",
+   "onto": "terminalBlockLeft"
+  },
+  "tbr": {
+   "type": "terminal",
+   "model": "WAGO 221-415",
+   "onto": "terminalBlockRight"
+  },
+  "mlf": {
+   "type": "gearmotor",
+   "model": "JGA25-370B",
+   "onto": "motorFrontLeft",
+   "wheel": "FL"
+  },
+  "mlr": {
+   "type": "gearmotor",
+   "model": "JGA25-370B",
+   "onto": "motorRearLeft",
+   "wheel": "RL"
+  },
+  "mrf": {
+   "type": "gearmotor",
+   "model": "JGA25-370B",
+   "onto": "motorFrontRight",
+   "wheel": "FR"
+  },
+  "mrr": {
+   "type": "gearmotor",
+   "model": "JGA25-370B",
+   "onto": "motorRearRight",
+   "wheel": "RR"
+  },
+  "hcC": {
+   "type": "sonar",
+   "model": "HC-SR04",
+   "onto": "ultrasonicCenter",
+   "installed": false
+  },
+  "hcR": {
+   "type": "sonar",
+   "model": "HC-SR04",
+   "onto": "ultrasonicRight",
+   "installed": false
+  },
+  "hcL": {
+   "type": "sonar",
+   "model": "HC-SR04",
+   "onto": "ultrasonicLeft",
+   "installed": false
+  },
+  "mpu": {
+   "type": "imu",
+   "model": "GY-521 (MPU-6050)",
+   "onto": "motionSensor6Axis"
+  },
+  "pca": {
+   "type": "pwm_driver",
+   "model": "PCA9685",
+   "onto": "servoController"
+  },
+  "sv0": {
+   "type": "servo360",
+   "model": "SG90 360",
+   "onto": "servoBaseRotation",
+   "channel": 11,
+   "joint": "base"
+  },
+  "sv1": {
+   "type": "servo",
+   "model": "MG90S",
+   "onto": "servoLowerJoint",
+   "channel": 4,
+   "joint": "lower"
+  },
+  "sv2": {
+   "type": "servo",
+   "model": "MG90S",
+   "onto": "servoMiddleJoint",
+   "channel": 8,
+   "joint": "middle"
+  },
+  "sv3": {
+   "type": "servo",
+   "model": "MG90S",
+   "onto": "servoGripper",
+   "channel": 6,
+   "joint": "gripper"
+  },
+  "pi": {
+   "type": "computer",
+   "model": "Raspberry Pi 3 B+",
+   "onto": "onboardComputer"
+  },
+  "cam": {
+   "type": "camera_csi",
+   "model": "Raspberry Pi Camera v2",
+   "onto": "nearCamera"
+  },
+  "web": {
+   "type": "usb_device",
+   "model": "A4Tech PK-835MJ",
+   "onto": "farCamera"
+  },
+  "rx": {
+   "type": "usb_device",
+   "model": "8BitDo Ultimate 2.4G",
+   "onto": null
+  },
+  "buck_servo": {
+   "type": "buck",
+   "model": "LM2596",
+   "onto": "powerConverter",
+   "added_in": "ont",
+   "req": [
+    "phy167"
+   ]
+  },
+  "buck_sens": {
+   "type": "buck",
+   "model": "LM2596",
+   "onto": "powerConverter",
+   "added_in": "ont",
+   "req": [
+    "phy166"
+   ]
+  },
+  "fuse_mot": {
+   "type": "fuse",
+   "model": "Плавкий предохранитель 5 А",
+   "onto": null,
+   "added_in": "ont",
+   "req": [
+    "phy172"
+   ]
+  },
+  "sw_mot": {
+   "type": "switch",
+   "model": "Выключатель линии двигателей",
+   "onto": null,
+   "added_in": "ont",
+   "req": [
+    "phy170"
+   ]
+  },
+  "ads1115": {
+   "type": "adc_i2c",
+   "model": "ADS1115",
+   "onto": "feedbackAdc",
+   "added_in": "ont",
+   "req": [
+    "phy185",
+    "phy186",
+    "phy189"
+   ]
+  },
+  "pot_base": {
+   "type": "pot",
+   "model": "Потенциометр",
+   "onto": "positionSensorBase",
+   "added_in": "ont",
+   "req": [
+    "phy181",
+    "phy187"
+   ]
+  },
+  "pot_lower": {
+   "type": "pot",
+   "model": "Потенциометр",
+   "onto": "positionSensorLowerJoint",
+   "added_in": "ont",
+   "req": [
+    "phy182",
+    "phy187"
+   ]
+  },
+  "pot_middle": {
+   "type": "pot",
+   "model": "Потенциометр",
+   "onto": "positionSensorMiddleJoint",
+   "added_in": "ont",
+   "req": [
+    "phy183",
+    "phy187"
+   ]
+  },
+  "pot_gripper": {
+   "type": "pot",
+   "model": "Потенциометр",
+   "onto": "positionSensorGripper",
+   "added_in": "ont",
+   "req": [
+    "phy184",
+    "phy187"
+   ]
+  }
+ },
+ "pin_roles": {
+  "bat|b|−": "gnd",
+  "bat|b|+": "power_out",
+  "bms|t|B−": "gnd",
+  "bms|t|B1": "sense",
+  "bms|t|B2": "sense",
+  "bms|t|B+": "pass",
+  "bms|b|P−": "gnd",
+  "bms|b|P+": "pass",
+  "buck|t|IN−": "gnd",
+  "buck|t|IN+": "power_in",
+  "buck|r|OUT+": "power_out",
+  "buck|r|OUT−": "gnd",
+  "uno|t|DC 7–12 В": "power_in",
+  "uno|l|IOREF": "power_in",
+  "uno|l|RESET": "signal",
+  "uno|l|3V3": "power_in",
+  "uno|l|5V": "power_out",
+  "uno|l|GND (1)": "gnd",
+  "uno|l|GND (2)": "gnd",
+  "uno|l|VIN": "power_in",
+  "uno|l|A0": "signal",
+  "uno|l|A1": "signal",
+  "uno|l|A2": "signal",
+  "uno|l|A3": "signal",
+  "uno|l|A4 / SDA": "signal",
+  "uno|l|A5 / SCL": "signal",
+  "uno|r|D0 RX": "signal",
+  "uno|r|D1 TX": "signal",
+  "uno|r|D2 INT0": "signal",
+  "uno|r|D3 ~ INT1": "signal",
+  "uno|r|D4": "signal",
+  "uno|r|D5 ~": "signal",
+  "uno|r|D6 ~": "signal",
+  "uno|r|D7": "signal",
+  "uno|r|D8": "signal",
+  "uno|r|D9 ~": "signal",
+  "uno|r|D10 ~ SS": "signal",
+  "uno|r|D11 ~ MOSI": "signal",
+  "uno|r|D12 MISO": "signal",
+  "uno|r|D13 SCK·LED": "signal",
+  "uno|r|GND (3)": "gnd",
+  "uno|r|AREF": "signal",
+  "uno|r|SDA (=A4)": "signal",
+  "uno|r|SCL (=A5)": "signal",
+  "uno|b|USB-B": "port",
+  "uno|b|MISO": "signal",
+  "uno|b|5V": "power_out",
+  "uno|b|SCK": "signal",
+  "uno|b|MOSI": "signal",
+  "uno|b|RST": "signal",
+  "uno|b|GND": "gnd",
+  "drv|l|D4 · H2 DIR M2": "signal",
+  "drv|l|D5 · E2 PWM M2": "signal",
+  "drv|l|D6 · E1 PWM M1": "signal",
+  "drv|l|D7 · H1 DIR M1": "signal",
+  "drv|l|GND лог.": "gnd",
+  "drv|l|V · 5 В (G-V-S)": "power_out",
+  "drv|l|G · GND (G-V-S)": "gnd",
+  "drv|r|M1+": "power_out",
+  "drv|r|M1−": "gnd",
+  "drv|r|M2+": "power_out",
+  "drv|r|M2−": "gnd",
+  "drv|r|Vin−": "gnd",
+  "drv|r|Vin+": "signal",
+  "tbl|l|+ вход": "pass",
+  "tbl|l|− вход": "gnd",
+  "tbl|r|+ перед": "pass",
+  "tbl|r|− перед": "gnd",
+  "tbl|r|+ зад": "pass",
+  "tbl|r|− зад": "gnd",
+  "tbr|l|+ вход": "pass",
+  "tbr|l|− вход": "gnd",
+  "tbr|r|+ перед": "pass",
+  "tbr|r|− перед": "gnd",
+  "tbr|r|+ зад": "pass",
+  "tbr|r|− зад": "gnd",
+  "mlf|t|M+": "power_in",
+  "mlf|t|M−": "signal",
+  "mlf|t|VCC": "power_in",
+  "mlf|t|GND": "gnd",
+  "mlf|t|A": "signal",
+  "mlf|t|B": "signal",
+  "mlr|t|M+": "power_in",
+  "mlr|t|M−": "signal",
+  "mlr|t|VCC": "power_in",
+  "mlr|t|GND": "gnd",
+  "mlr|t|A": "signal",
+  "mlr|t|B": "signal",
+  "mrf|t|M+": "power_in",
+  "mrf|t|M−": "signal",
+  "mrf|t|VCC": "power_in",
+  "mrf|t|GND": "gnd",
+  "mrf|t|A": "signal",
+  "mrf|t|B": "signal",
+  "mrr|t|M+": "power_in",
+  "mrr|t|M−": "signal",
+  "mrr|t|VCC": "power_in",
+  "mrr|t|GND": "gnd",
+  "mrr|t|A": "signal",
+  "mrr|t|B": "signal",
+  "hcC|l|VCC": "power_in",
+  "hcC|l|Trig": "signal",
+  "hcC|l|Echo": "signal",
+  "hcC|l|GND": "gnd",
+  "hcR|l|VCC": "power_in",
+  "hcR|l|Trig": "signal",
+  "hcR|l|Echo": "signal",
+  "hcR|l|GND": "gnd",
+  "hcL|l|VCC": "power_in",
+  "hcL|l|Trig": "signal",
+  "hcL|l|Echo": "signal",
+  "hcL|l|GND": "gnd",
+  "mpu|r|SDA": "signal",
+  "mpu|r|SCL": "signal",
+  "mpu|r|GND": "gnd",
+  "mpu|r|VCC": "power_in",
+  "mpu|r|INT": "signal",
+  "mpu|r|AD0": "signal",
+  "mpu|r|XCL": "signal",
+  "mpu|r|XDA": "signal",
+  "pca|l|V+ клемма +": "power_in",
+  "pca|l|V+ клемма −": "gnd",
+  "pca|l|GND": "gnd",
+  "pca|l|OE": "signal",
+  "pca|l|SCL": "signal",
+  "pca|l|SDA": "signal",
+  "pca|l|VCC": "power_in",
+  "pca|l|V+": "power_in",
+  "pca|r|GND ": "gnd",
+  "pca|r|OE ": "signal",
+  "pca|r|SCL ": "signal",
+  "pca|r|SDA ": "signal",
+  "pca|r|VCC ": "power_in",
+  "pca|r|V+ ": "power_in",
+  "pca|b|PWM·15": "signal",
+  "pca|b|V+·15": "signal",
+  "pca|b|GND·15": "gnd",
+  "pca|b|PWM·14": "signal",
+  "pca|b|V+·14": "signal",
+  "pca|b|GND·14": "gnd",
+  "pca|b|PWM·13": "signal",
+  "pca|b|V+·13": "signal",
+  "pca|b|GND·13": "gnd",
+  "pca|b|PWM·12": "signal",
+  "pca|b|V+·12": "signal",
+  "pca|b|GND·12": "gnd",
+  "pca|b|PWM·11": "signal",
+  "pca|b|V+·11": "signal",
+  "pca|b|GND·11": "gnd",
+  "pca|b|PWM·10": "signal",
+  "pca|b|V+·10": "signal",
+  "pca|b|GND·10": "gnd",
+  "pca|b|PWM·9": "signal",
+  "pca|b|V+·9": "signal",
+  "pca|b|GND·9": "gnd",
+  "pca|b|PWM·8": "signal",
+  "pca|b|V+·8": "signal",
+  "pca|b|GND·8": "gnd",
+  "pca|b|PWM·7": "signal",
+  "pca|b|V+·7": "signal",
+  "pca|b|GND·7": "gnd",
+  "pca|b|PWM·6": "signal",
+  "pca|b|V+·6": "signal",
+  "pca|b|GND·6": "gnd",
+  "pca|b|PWM·5": "signal",
+  "pca|b|V+·5": "signal",
+  "pca|b|GND·5": "gnd",
+  "pca|b|PWM·4": "signal",
+  "pca|b|V+·4": "signal",
+  "pca|b|GND·4": "gnd",
+  "pca|b|PWM·3": "signal",
+  "pca|b|V+·3": "signal",
+  "pca|b|GND·3": "gnd",
+  "pca|b|PWM·2": "signal",
+  "pca|b|V+·2": "signal",
+  "pca|b|GND·2": "gnd",
+  "pca|b|PWM·1": "signal",
+  "pca|b|V+·1": "signal",
+  "pca|b|GND·1": "gnd",
+  "pca|b|PWM·0": "signal",
+  "pca|b|V+·0": "signal",
+  "pca|b|GND·0": "gnd",
+  "sv0|t|PWM": "signal",
+  "sv0|t|V+": "power_in",
+  "sv0|t|GND": "gnd",
+  "sv1|t|PWM": "signal",
+  "sv1|t|V+": "power_in",
+  "sv1|t|GND": "gnd",
+  "sv2|t|PWM": "signal",
+  "sv2|t|V+": "power_in",
+  "sv2|t|GND": "gnd",
+  "sv3|t|PWM": "signal",
+  "sv3|t|V+": "power_in",
+  "sv3|t|GND": "gnd",
+  "pi|t|µUSB 5V": "power_in",
+  "pi|t|HDMI": "port",
+  "pi|t|Audio": "port",
+  "pi|t|CSI": "port",
+  "pi|t|DSI": "port",
+  "pi|l|2 · 5V": "power_in",
+  "pi|l|4 · 5V": "power_in",
+  "pi|l|6 · GND": "gnd",
+  "pi|l|8 · GPIO14 TXD": "signal",
+  "pi|l|10 · GPIO15 RXD": "signal",
+  "pi|l|12 · GPIO18 PWM0": "signal",
+  "pi|l|14 · GND": "signal",
+  "pi|l|16 · GPIO23": "signal",
+  "pi|l|18 · GPIO24": "signal",
+  "pi|l|20 · GND": "signal",
+  "pi|l|22 · GPIO25": "signal",
+  "pi|l|24 · GPIO8 CE0": "signal",
+  "pi|l|26 · GPIO7 CE1": "signal",
+  "pi|l|28 · ID_SC": "signal",
+  "pi|l|30 · GND": "signal",
+  "pi|l|32 · GPIO12 PWM0": "signal",
+  "pi|l|34 · GND": "signal",
+  "pi|l|36 · GPIO16": "signal",
+  "pi|l|38 · GPIO20": "signal",
+  "pi|l|40 · GPIO21": "signal",
+  "pi|r|3V3 · 1": "power_in",
+  "pi|r|GPIO2 SDA1 · 3": "signal",
+  "pi|r|GPIO3 SCL1 · 5": "signal",
+  "pi|r|GPIO4 · 7": "signal",
+  "pi|r|GND · 9": "gnd",
+  "pi|r|GPIO17 · 11": "signal",
+  "pi|r|GPIO27 · 13": "signal",
+  "pi|r|GPIO22 · 15": "signal",
+  "pi|r|3V3 · 17": "power_in",
+  "pi|r|GPIO10 MOSI · 19": "signal",
+  "pi|r|GPIO9 MISO · 21": "signal",
+  "pi|r|GPIO11 SCLK · 23": "signal",
+  "pi|r|GND · 25": "gnd",
+  "pi|r|ID_SD · 27": "signal",
+  "pi|r|GPIO5 · 29": "signal",
+  "pi|r|GPIO6 · 31": "signal",
+  "pi|r|GPIO13 PWM1 · 33": "signal",
+  "pi|r|GPIO19 · 35": "signal",
+  "pi|r|GPIO26 · 37": "signal",
+  "pi|r|GND · 39": "gnd",
+  "pi|b|USB1": "port",
+  "pi|b|USB2": "port",
+  "pi|b|USB3": "port",
+  "pi|b|USB4": "port",
+  "pi|b|LAN": "port",
+  "pi|b|SD": "port",
+  "pi|b|Wi-Fi": "port",
+  "cam|b|CSI": "port",
+  "web|l|USB": "port",
+  "rx|l|USB": "port"
+ },
+ "nets": {
+  "v6": {
+   "VBATN": [
+    "bat|b|−",
+    "bms|t|B−"
+   ],
+   "VBUS": [
+    "bat|b|+",
+    "bms|b|P+",
+    "bms|t|B+",
+    "buck|t|IN+",
+    "drv|r|Vin+"
+   ],
+   "GND": [
+    "bms|b|P−",
+    "buck|r|OUT−",
+    "buck|t|IN−",
+    "drv|l|G · GND (G-V-S)",
+    "drv|l|GND лог.",
+    "drv|r|Vin−",
+    "hcC|l|GND",
+    "hcR|l|GND",
+    "mlf|t|GND",
+    "mlr|t|GND",
+    "mpu|r|GND",
+    "mrf|t|GND",
+    "mrr|t|GND",
+    "pca|b|GND·0",
+    "pca|b|GND·1",
+    "pca|b|GND·10",
+    "pca|b|GND·11",
+    "pca|b|GND·12",
+    "pca|b|GND·13",
+    "pca|b|GND·14",
+    "pca|b|GND·15",
+    "pca|b|GND·2",
+    "pca|b|GND·3",
+    "pca|b|GND·4",
+    "pca|b|GND·5",
+    "pca|b|GND·6",
+    "pca|b|GND·7",
+    "pca|b|GND·8",
+    "pca|b|GND·9",
+    "pca|l|GND",
+    "pca|l|V+ клемма −",
+    "pca|r|GND ",
+    "pi|l|6 · GND",
+    "sv0|t|GND",
+    "sv1|t|GND",
+    "sv2|t|GND",
+    "sv3|t|GND",
+    "uno|b|GND",
+    "uno|l|GND (1)"
+   ],
+   "5V1": [
+    "buck|r|OUT+",
+    "hcC|l|VCC",
+    "hcR|l|VCC",
+    "mpu|r|VCC",
+    "pca|b|V+·0",
+    "pca|b|V+·1",
+    "pca|b|V+·10",
+    "pca|b|V+·11",
+    "pca|b|V+·12",
+    "pca|b|V+·13",
+    "pca|b|V+·14",
+    "pca|b|V+·15",
+    "pca|b|V+·2",
+    "pca|b|V+·3",
+    "pca|b|V+·4",
+    "pca|b|V+·5",
+    "pca|b|V+·6",
+    "pca|b|V+·7",
+    "pca|b|V+·8",
+    "pca|b|V+·9",
+    "pca|l|V+",
+    "pca|l|V+ клемма +",
+    "pca|l|VCC",
+    "pca|r|V+ ",
+    "pca|r|VCC ",
+    "pi|t|µUSB 5V",
+    "sv0|t|V+",
+    "sv1|t|V+",
+    "sv2|t|V+",
+    "sv3|t|V+"
+   ],
+   "SDA": [
+    "mpu|r|SDA",
+    "pca|l|SDA",
+    "pca|r|SDA ",
+    "uno|l|A4 / SDA",
+    "uno|r|SDA (=A4)"
+   ],
+   "SCL": [
+    "mpu|r|SCL",
+    "pca|l|SCL",
+    "pca|r|SCL ",
+    "uno|l|A5 / SCL",
+    "uno|r|SCL (=A5)"
+   ],
+   "N_pca_PWM_11": [
+    "pca|b|PWM·11",
+    "sv0|t|PWM"
+   ],
+   "N_pca_PWM_4": [
+    "pca|b|PWM·4",
+    "sv1|t|PWM"
+   ],
+   "N_pca_PWM_8": [
+    "pca|b|PWM·8",
+    "sv2|t|PWM"
+   ],
+   "N_pca_PWM_6": [
+    "pca|b|PWM·6",
+    "sv3|t|PWM"
+   ],
+   "UNO_D4_H2_DIR_M2": [
+    "drv|l|D4 · H2 DIR M2",
+    "uno|r|D4"
+   ],
+   "UNO_D5_E2_PWM_M2": [
+    "drv|l|D5 · E2 PWM M2",
+    "uno|r|D5 ~"
+   ],
+   "UNO_D6_E1_PWM_M1": [
+    "drv|l|D6 · E1 PWM M1",
+    "uno|r|D6 ~"
+   ],
+   "UNO_D7_H1_DIR_M1": [
+    "drv|l|D7 · H1 DIR M1",
+    "uno|r|D7"
+   ],
+   "M1P": [
+    "drv|r|M1+",
+    "mlf|t|M+",
+    "mlr|t|M+",
+    "tbl|l|+ вход",
+    "tbl|r|+ зад",
+    "tbl|r|+ перед"
+   ],
+   "M1N": [
+    "drv|r|M1−",
+    "mlf|t|M−",
+    "mlr|t|M−",
+    "tbl|l|− вход",
+    "tbl|r|− зад",
+    "tbl|r|− перед"
+   ],
+   "M2P": [
+    "drv|r|M2+",
+    "mrf|t|M+",
+    "mrr|t|M+",
+    "tbr|l|+ вход",
+    "tbr|r|+ зад",
+    "tbr|r|+ перед"
+   ],
+   "M2N": [
+    "drv|r|M2−",
+    "mrf|t|M−",
+    "mrr|t|M−",
+    "tbr|l|− вход",
+    "tbr|r|− зад",
+    "tbr|r|− перед"
+   ],
+   "ENC_FL_A": [
+    "mlf|t|A",
+    "uno|r|D2 INT0"
+   ],
+   "ENC_FL_B": [
+    "mlf|t|B",
+    "uno|l|A0"
+   ],
+   "ENC_FR_A": [
+    "mrf|t|A",
+    "uno|r|D3 ~ INT1"
+   ],
+   "ENC_FR_B": [
+    "mrf|t|B",
+    "uno|l|A1"
+   ],
+   "ENC_RL_A": [
+    "mlr|t|A",
+    "uno|l|A2"
+   ],
+   "ENC_RL_B": [
+    "mlr|t|B",
+    "uno|l|A3"
+   ],
+   "ENC_RR_A": [
+    "mrr|t|A",
+    "uno|r|D10 ~ SS"
+   ],
+   "ENC_RR_B": [
+    "mrr|t|B",
+    "uno|r|D13 SCK·LED"
+   ],
+   "SONAR_C_TRIG": [
+    "hcC|l|Trig",
+    "uno|r|D8"
+   ],
+   "SONAR_C_ECHO": [
+    "hcC|l|Echo",
+    "uno|r|D9 ~"
+   ],
+   "SONAR_R_ECHO": [
+    "hcR|l|Echo",
+    "uno|r|D11 ~ MOSI"
+   ],
+   "CSI_CAM": [
+    "cam|b|CSI",
+    "pi|t|CSI"
+   ],
+   "USB_PI_UNO": [
+    "pi|b|USB1",
+    "uno|b|USB-B"
+   ],
+   "USB_PI_WEBCAM": [
+    "pi|b|USB2",
+    "web|l|USB"
+   ],
+   "USB_PI_RX": [
+    "pi|b|USB3",
+    "rx|l|USB"
+   ],
+   "5VU": [
+    "drv|l|V · 5 В (G-V-S)",
+    "mlf|t|VCC",
+    "mlr|t|VCC",
+    "mrf|t|VCC",
+    "mrr|t|VCC",
+    "uno|b|5V",
+    "uno|l|5V"
+   ],
+   "N_pca_OE": [
+    "pca|l|OE",
+    "pca|r|OE "
+   ]
+  },
+  "ont": {
+   "VBATN": [
+    "bat|b|−",
+    "bms|t|B−"
+   ],
+   "VBUS": [
+    "bat|b|+",
+    "bms|b|P+",
+    "bms|t|B+",
+    "buck_sens|x|IN+",
+    "buck_servo|x|IN+",
+    "buck|t|IN+",
+    "fuse_mot|x|A"
+   ],
+   "GND": [
+    "ads1115|x|GND",
+    "bms|b|P−",
+    "buck_sens|x|IN−",
+    "buck_sens|x|OUT−",
+    "buck_servo|x|IN−",
+    "buck_servo|x|OUT−",
+    "buck|r|OUT−",
+    "buck|t|IN−",
+    "drv|l|G · GND (G-V-S)",
+    "drv|l|GND лог.",
+    "drv|r|Vin−",
+    "hcC|l|GND",
+    "hcR|l|GND",
+    "mlf|t|GND",
+    "mlr|t|GND",
+    "mpu|r|GND",
+    "mrf|t|GND",
+    "mrr|t|GND",
+    "pca|b|GND·0",
+    "pca|b|GND·1",
+    "pca|b|GND·10",
+    "pca|b|GND·11",
+    "pca|b|GND·12",
+    "pca|b|GND·13",
+    "pca|b|GND·14",
+    "pca|b|GND·15",
+    "pca|b|GND·2",
+    "pca|b|GND·3",
+    "pca|b|GND·4",
+    "pca|b|GND·5",
+    "pca|b|GND·6",
+    "pca|b|GND·7",
+    "pca|b|GND·8",
+    "pca|b|GND·9",
+    "pca|l|GND",
+    "pca|l|V+ клемма −",
+    "pca|r|GND ",
+    "pi|l|6 · GND",
+    "pot_base|x|GND",
+    "pot_gripper|x|GND",
+    "pot_lower|x|GND",
+    "pot_middle|x|GND",
+    "sv0|t|GND",
+    "sv1|t|GND",
+    "sv2|t|GND",
+    "sv3|t|GND",
+    "uno|b|GND",
+    "uno|l|GND (1)"
+   ],
+   "SDA": [
+    "ads1115|x|SDA",
+    "mpu|r|SDA",
+    "pca|l|SDA",
+    "pca|r|SDA ",
+    "uno|l|A4 / SDA",
+    "uno|r|SDA (=A4)"
+   ],
+   "SCL": [
+    "ads1115|x|SCL",
+    "mpu|r|SCL",
+    "pca|l|SCL",
+    "pca|r|SCL ",
+    "uno|l|A5 / SCL",
+    "uno|r|SCL (=A5)"
+   ],
+   "N_pca_PWM_11": [
+    "pca|b|PWM·11",
+    "sv0|t|PWM"
+   ],
+   "N_pca_PWM_4": [
+    "pca|b|PWM·4",
+    "sv1|t|PWM"
+   ],
+   "N_pca_PWM_8": [
+    "pca|b|PWM·8",
+    "sv2|t|PWM"
+   ],
+   "N_pca_PWM_6": [
+    "pca|b|PWM·6",
+    "sv3|t|PWM"
+   ],
+   "UNO_D4_H2_DIR_M2": [
+    "drv|l|D4 · H2 DIR M2",
+    "uno|r|D4"
+   ],
+   "UNO_D5_E2_PWM_M2": [
+    "drv|l|D5 · E2 PWM M2",
+    "uno|r|D5 ~"
+   ],
+   "UNO_D6_E1_PWM_M1": [
+    "drv|l|D6 · E1 PWM M1",
+    "uno|r|D6 ~"
+   ],
+   "UNO_D7_H1_DIR_M1": [
+    "drv|l|D7 · H1 DIR M1",
+    "uno|r|D7"
+   ],
+   "M1P": [
+    "drv|r|M1+",
+    "mlf|t|M+",
+    "mlr|t|M+",
+    "tbl|l|+ вход",
+    "tbl|r|+ зад",
+    "tbl|r|+ перед"
+   ],
+   "M1N": [
+    "drv|r|M1−",
+    "mlf|t|M−",
+    "mlr|t|M−",
+    "tbl|l|− вход",
+    "tbl|r|− зад",
+    "tbl|r|− перед"
+   ],
+   "M2P": [
+    "drv|r|M2+",
+    "mrf|t|M+",
+    "mrr|t|M+",
+    "tbr|l|+ вход",
+    "tbr|r|+ зад",
+    "tbr|r|+ перед"
+   ],
+   "M2N": [
+    "drv|r|M2−",
+    "mrf|t|M−",
+    "mrr|t|M−",
+    "tbr|l|− вход",
+    "tbr|r|− зад",
+    "tbr|r|− перед"
+   ],
+   "ENC_FL_A": [
+    "mlf|t|A",
+    "uno|r|D2 INT0"
+   ],
+   "ENC_FL_B": [
+    "mlf|t|B",
+    "uno|l|A0"
+   ],
+   "ENC_FR_A": [
+    "mrf|t|A",
+    "uno|r|D3 ~ INT1"
+   ],
+   "ENC_FR_B": [
+    "mrf|t|B",
+    "uno|l|A1"
+   ],
+   "ENC_RL_A": [
+    "mlr|t|A",
+    "uno|l|A2"
+   ],
+   "ENC_RL_B": [
+    "mlr|t|B",
+    "uno|l|A3"
+   ],
+   "ENC_RR_A": [
+    "mrr|t|A",
+    "uno|r|D10 ~ SS"
+   ],
+   "ENC_RR_B": [
+    "mrr|t|B",
+    "uno|r|D13 SCK·LED"
+   ],
+   "SONAR_C_TRIG": [
+    "hcC|l|Trig",
+    "uno|r|D8"
+   ],
+   "SONAR_C_ECHO": [
+    "hcC|l|Echo",
+    "uno|r|D9 ~"
+   ],
+   "SONAR_R_ECHO": [
+    "hcR|l|Echo",
+    "uno|r|D11 ~ MOSI"
+   ],
+   "CSI_CAM": [
+    "cam|b|CSI",
+    "pi|t|CSI"
+   ],
+   "USB_PI_UNO": [
+    "pi|b|USB1",
+    "uno|b|USB-B"
+   ],
+   "USB_PI_WEBCAM": [
+    "pi|b|USB2",
+    "web|l|USB"
+   ],
+   "USB_PI_RX": [
+    "pi|b|USB3",
+    "rx|l|USB"
+   ],
+   "5VU": [
+    "drv|l|V · 5 В (G-V-S)",
+    "uno|b|5V",
+    "uno|l|5V"
+   ],
+   "N_pca_OE": [
+    "pca|l|OE",
+    "pca|r|OE "
+   ],
+   "5V1_CTRL": [
+    "buck|r|OUT+",
+    "pi|t|µUSB 5V"
+   ],
+   "5V1_SERVO": [
+    "buck_servo|x|OUT+",
+    "pca|b|V+·0",
+    "pca|b|V+·1",
+    "pca|b|V+·10",
+    "pca|b|V+·11",
+    "pca|b|V+·12",
+    "pca|b|V+·13",
+    "pca|b|V+·14",
+    "pca|b|V+·15",
+    "pca|b|V+·2",
+    "pca|b|V+·3",
+    "pca|b|V+·4",
+    "pca|b|V+·5",
+    "pca|b|V+·6",
+    "pca|b|V+·7",
+    "pca|b|V+·8",
+    "pca|b|V+·9",
+    "pca|l|V+",
+    "pca|l|V+ клемма +",
+    "pca|r|V+ ",
+    "sv0|t|V+",
+    "sv1|t|V+",
+    "sv2|t|V+",
+    "sv3|t|V+"
+   ],
+   "5V1_SENS": [
+    "ads1115|x|VDD",
+    "buck_sens|x|OUT+",
+    "hcC|l|VCC",
+    "hcR|l|VCC",
+    "mlf|t|VCC",
+    "mlr|t|VCC",
+    "mpu|r|VCC",
+    "mrf|t|VCC",
+    "mrr|t|VCC",
+    "pca|l|VCC",
+    "pca|r|VCC ",
+    "pot_base|x|VDD",
+    "pot_gripper|x|VDD",
+    "pot_lower|x|VDD",
+    "pot_middle|x|VDD"
+   ],
+   "VMOT_SW": [
+    "drv|r|Vin+",
+    "sw_mot|x|B"
+   ],
+   "VMOT_F": [
+    "fuse_mot|x|B",
+    "sw_mot|x|A"
+   ],
+   "FB_BASE": [
+    "ads1115|x|AIN0",
+    "pot_base|x|WIPER"
+   ],
+   "FB_LOWER": [
+    "ads1115|x|AIN1",
+    "pot_lower|x|WIPER"
+   ],
+   "FB_MIDDLE": [
+    "ads1115|x|AIN2",
+    "pot_middle|x|WIPER"
+   ],
+   "FB_GRIPPER": [
+    "ads1115|x|AIN3",
+    "pot_gripper|x|WIPER"
+   ]
+  }
+ },
+ "variants": {
+  "v6": {
+   "title": "Схема v6, как собрано",
+   "devices": [
+    "bat",
+    "bms",
+    "buck",
+    "cam",
+    "drv",
+    "hcC",
+    "hcL",
+    "hcR",
+    "mlf",
+    "mlr",
+    "mpu",
+    "mrf",
+    "mrr",
+    "pca",
+    "pi",
+    "rx",
+    "sv0",
+    "sv1",
+    "sv2",
+    "sv3",
+    "tbl",
+    "tbr",
+    "uno",
+    "web"
+   ],
+   "notes": [
+    "Один LM2596 на 5,1 В: Pi, PCA9685 V+ (серво), PCA9685 VCC, MPU-6050.",
+    "Энкодеры питаются от 5 В Uno через ряды G-V-S шилда.",
+    "Предохранителей и выключателя линии двигателей нет.",
+    "Обратной связи манипулятора нет."
+   ]
+  },
+  "ont": {
+   "title": "Целевая конфигурация по требованиям онтологии",
+   "devices": [
+    "ads1115",
+    "bat",
+    "bms",
+    "buck",
+    "buck_sens",
+    "buck_servo",
+    "cam",
+    "drv",
+    "fuse_mot",
+    "hcC",
+    "hcL",
+    "hcR",
+    "mlf",
+    "mlr",
+    "mpu",
+    "mrf",
+    "mrr",
+    "pca",
+    "pi",
+    "pot_base",
+    "pot_gripper",
+    "pot_lower",
+    "pot_middle",
+    "rx",
+    "sv0",
+    "sv1",
+    "sv2",
+    "sv3",
+    "sw_mot",
+    "tbl",
+    "tbr",
+    "uno",
+    "web"
+   ],
+   "notes": [
+    "Три линии 5,1 В: электроника управления (Pi), сервоприводы (PCA9685 V+), датчики (PCA9685 VCC, MPU-6050, энкодеры).",
+    "Предохранитель 5 А и выключатель на линии двигателей.",
+    "Обратная связь манипулятора: ADS1115 (I2C 0x48) и четыре потенциометра.",
+    "Не реализовано: измерение напряжения батареи (phy006, phy018) — свободного аналогового входа нет; выводы сонаров (phy078/084/090) в онтологии не заданы."
+   ]
+  }
+ },
+ "aliases": [
+  {
+   "a": "bms|t|B+",
+   "b": "bms|b|P+",
+   "why": "в BMS 3S с общим портом B+ и P+ соединены"
+  },
+  {
+   "a": "bms|b|P−",
+   "b": "buck|r|OUT−",
+   "why": "P− BMS — «звезда» общей земли: все символы ⏚ сходятся сюда"
+  },
+  {
+   "a": "buck|r|OUT+",
+   "b": "pca|l|VCC",
+   "why": "символ «+5V» на схеме — шина 5,1 В от LM2596"
+  },
+  {
+   "a": "tbl|l|+ вход",
+   "b": "tbl|r|+ перед",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbl|l|+ вход",
+   "b": "tbl|r|+ зад",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbl|l|− вход",
+   "b": "tbl|r|− перед",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbl|l|− вход",
+   "b": "tbl|r|− зад",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbr|l|+ вход",
+   "b": "tbr|r|+ перед",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbr|l|+ вход",
+   "b": "tbr|r|+ зад",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbr|l|− вход",
+   "b": "tbr|r|− перед",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "tbr|l|− вход",
+   "b": "tbr|r|− зад",
+   "why": "колодка: вход и выходы соединены внутри"
+  },
+  {
+   "a": "uno|b|5V",
+   "b": "uno|l|5V",
+   "why": "вывод 5V и контакт 5V разъёма ICSP — одна линия"
+  },
+  {
+   "a": "uno|b|GND",
+   "b": "uno|l|GND (1)",
+   "why": "земля ICSP = земля платы"
+  },
+  {
+   "a": "uno|l|A4 / SDA",
+   "b": "uno|r|SDA (=A4)",
+   "why": "SDA у D13 — та же линия, что A4"
+  },
+  {
+   "a": "uno|l|A5 / SCL",
+   "b": "uno|r|SCL (=A5)",
+   "why": "SCL у D13 — та же линия, что A5"
+  },
+  {
+   "a": "uno|l|5V",
+   "b": "drv|l|V · 5 В (G-V-S)",
+   "why": "шилд надет на Uno: ряд V = 5 В Uno"
+  },
+  {
+   "a": "pca|l|V+",
+   "b": "pca|l|V+ клемма +",
+   "why": "гребёнка V+ и клемма V+ — одна шина"
+  },
+  {
+   "a": "pca|r|V+ ",
+   "b": "pca|l|V+ клемма +",
+   "why": "выход цепочки V+ — та же шина"
+  },
+  {
+   "a": "pca|r|GND ",
+   "b": "pca|l|GND",
+   "why": "выход цепочки GND — та же шина"
+  },
+  {
+   "a": "pca|r|VCC ",
+   "b": "pca|l|VCC",
+   "why": "выход цепочки VCC — та же шина"
+  },
+  {
+   "a": "pca|r|SDA ",
+   "b": "pca|l|SDA",
+   "why": "выход цепочки SDA — та же шина"
+  },
+  {
+   "a": "pca|r|SCL ",
+   "b": "pca|l|SCL",
+   "why": "выход цепочки SCL — та же шина"
+  },
+  {
+   "a": "pca|r|OE ",
+   "b": "pca|l|OE",
+   "why": "выход цепочки OE — та же шина"
+  },
+  {
+   "a": "pca|b|V+·0",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH0"
+  },
+  {
+   "a": "pca|b|GND·0",
+   "b": "pca|l|GND",
+   "why": "земля канала CH0"
+  },
+  {
+   "a": "pca|b|V+·1",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH1"
+  },
+  {
+   "a": "pca|b|GND·1",
+   "b": "pca|l|GND",
+   "why": "земля канала CH1"
+  },
+  {
+   "a": "pca|b|V+·2",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH2"
+  },
+  {
+   "a": "pca|b|GND·2",
+   "b": "pca|l|GND",
+   "why": "земля канала CH2"
+  },
+  {
+   "a": "pca|b|V+·3",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH3"
+  },
+  {
+   "a": "pca|b|GND·3",
+   "b": "pca|l|GND",
+   "why": "земля канала CH3"
+  },
+  {
+   "a": "pca|b|V+·4",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH4"
+  },
+  {
+   "a": "pca|b|GND·4",
+   "b": "pca|l|GND",
+   "why": "земля канала CH4"
+  },
+  {
+   "a": "pca|b|V+·5",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH5"
+  },
+  {
+   "a": "pca|b|GND·5",
+   "b": "pca|l|GND",
+   "why": "земля канала CH5"
+  },
+  {
+   "a": "pca|b|V+·6",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH6"
+  },
+  {
+   "a": "pca|b|GND·6",
+   "b": "pca|l|GND",
+   "why": "земля канала CH6"
+  },
+  {
+   "a": "pca|b|V+·7",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH7"
+  },
+  {
+   "a": "pca|b|GND·7",
+   "b": "pca|l|GND",
+   "why": "земля канала CH7"
+  },
+  {
+   "a": "pca|b|V+·8",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH8"
+  },
+  {
+   "a": "pca|b|GND·8",
+   "b": "pca|l|GND",
+   "why": "земля канала CH8"
+  },
+  {
+   "a": "pca|b|V+·9",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH9"
+  },
+  {
+   "a": "pca|b|GND·9",
+   "b": "pca|l|GND",
+   "why": "земля канала CH9"
+  },
+  {
+   "a": "pca|b|V+·10",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH10"
+  },
+  {
+   "a": "pca|b|GND·10",
+   "b": "pca|l|GND",
+   "why": "земля канала CH10"
+  },
+  {
+   "a": "pca|b|V+·11",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH11"
+  },
+  {
+   "a": "pca|b|GND·11",
+   "b": "pca|l|GND",
+   "why": "земля канала CH11"
+  },
+  {
+   "a": "pca|b|V+·12",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH12"
+  },
+  {
+   "a": "pca|b|GND·12",
+   "b": "pca|l|GND",
+   "why": "земля канала CH12"
+  },
+  {
+   "a": "pca|b|V+·13",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH13"
+  },
+  {
+   "a": "pca|b|GND·13",
+   "b": "pca|l|GND",
+   "why": "земля канала CH13"
+  },
+  {
+   "a": "pca|b|V+·14",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH14"
+  },
+  {
+   "a": "pca|b|GND·14",
+   "b": "pca|l|GND",
+   "why": "земля канала CH14"
+  },
+  {
+   "a": "pca|b|V+·15",
+   "b": "pca|l|V+ клемма +",
+   "why": "питание канала CH15"
+  },
+  {
+   "a": "pca|b|GND·15",
+   "b": "pca|l|GND",
+   "why": "земля канала CH15"
+  }
+ ],
+ "validation": {
+  "problems": []
+ }
+}
