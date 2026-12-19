@@ -54,11 +54,18 @@ def _support(br, x, y, radius):
 def configure(br, stand, objects):
     br.object_kinds = [obj['kind'] for obj in objects]
     br.retired = []
+    br.cargo = set()
     if 'flex' in br.object_kinds:
+        from .oval import bin_materials
+        bin_materials(br)
         br.m.opt.impratio = 50.
     for i,item in enumerate(objects):
         kind,x,y = item['kind'],item['x'],item['y']
         r = RADII[kind]
+        if 'cargo_from' in item:
+            # Temporary spawn outside the room only while recompiling an edit.
+            br.d.joint(f'target_{i}').qpos[:3] = 4., i*.2, .3
+            continue
         if stand == 'blocks' and any(math.hypot(max(0.,abs(x-a)-w/2),
                 max(0.,abs(y-b)-h/2)) < r for a,b,w,h in WALLS):
             raise ValueError('ЦО пересекает перегородку')
@@ -83,12 +90,14 @@ def configure(br, stand, objects):
 
 def snapshot(br):
     return [dict(index=i, kind=kind, x=float(x), y=float(y), z=float(z))
-            for i,kind in enumerate(br.object_kinds) if kind
+            for i,kind in enumerate(br.object_kinds) if kind and i not in br.cargo
             for x,y,z in [br.d.xpos[br.targets[i]]]]
 
 
 def retire(br, i):
     """Move a confirmed payload to the off-scene receiver without changing IDs."""
+    if br.object_kinds[i] == 'flex':
+        raise ValueError('Гофра должна остаться в физической сцене')
     if not br.object_kinds[i]:
         raise ValueError('Этот ЦО уже снят')
     m,d = br.m,br.d
@@ -144,11 +153,19 @@ def restore_rover(br, previous):
     br.course.last_xy = tuple(br.d.qpos[:2])
     br.course.travel = previous.course.travel
     br.course.edited = previous.course.edited
+    # Preserve all joint coordinates of the payload during an editor rebuild.
+    first = br.n_targets - len(previous.cargo)
+    for i, old in enumerate(sorted(previous.cargo), first):
+        src = int(previous.m.joint(f'target_{old}').qposadr[0])
+        dst = int(br.m.joint(f'target_{i}').qposadr[0])
+        end = int(br.m.joint(f'target_{i+1}').qposadr[0]) if i+1 < br.n_targets else br.m.nq
+        br.d.qpos[dst:end] = previous.d.qpos[src:src + (end - dst)]
+        br.cargo.add(i)
     br.mujoco.mj_forward(br.m,br.d)
     chassis = br.m.body('chassis').id
     for c in br.d.contact:
         roots = br.m.body_rootid[br.m.geom_bodyid[c.geom]]
-        if c.dist < 0 and chassis in roots and any(b in br.targets for b in roots):
+        if c.dist < 0 and chassis in roots and any(b in br.targets[:first] for b in roots):
             raise ValueError('Выберите место вне робота и манипулятора')
     from .sonars import measure
     measure(br)

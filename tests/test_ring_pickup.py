@@ -59,9 +59,13 @@ class TestRingPickup(unittest.TestCase):
         self.assertGreater(clearance, 0.)
         self.assertFalse(d.warning.number.any())
         self.assertEqual(b.object_kinds[i], kind)
-        # Only the caller retires the object, after confirmation.
-        retire(b, ctrl.index)
-        self.assertIsNone(b.object_kinds[i])
+        if kind == 'flex':
+            with self.assertRaises(ValueError):
+                retire(b, ctrl.index)
+            self.assertEqual(b.object_kinds[i], kind)
+        else:
+            retire(b, ctrl.index)
+            self.assertIsNone(b.object_kinds[i])
         self.assertEqual(pose, DRIVE_HOME)
         b.tw.pi.angles = pose
         for _ in range(300):

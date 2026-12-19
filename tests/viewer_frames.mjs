@@ -21,6 +21,8 @@ function getElementById(id) {
   return elements.get(id);
 }
 let next, stream, renders = 0;
+const binView = getElementById('bin-view');
+binView.dataset = {cam:html.match(/data-cam="([^"]+)" id="bin-view"/)[1]};
 class Renderer {
   shadowMap = {};
   setPixelRatio(){} setSize(){}
@@ -40,7 +42,8 @@ class Renderer {
 const ctx = vm.createContext({
   THREE: {...three, WebGLRenderer: Renderer}, console, performance, setTimeout, clearTimeout,
   requestAnimationFrame(fn) { next = fn; },
-  document: {...element, body: element, documentElement: element, createElement:()=>element, getElementById},
+  document: {...element, body: element, documentElement: element, createElement:()=>element, getElementById,
+    querySelectorAll: selector => selector==='[data-cam]' ? [binView] : []},
   window: {...element, innerWidth: 1440},
   EventSource: class {constructor() { stream = this; }},
   fetch: async () => ({ok:true, json:async()=>model})
@@ -82,6 +85,8 @@ if (snapshot.stand) {
   assert.equal(getElementById('navigation').hidden, false);
   assert.equal(getElementById('gather').disabled,!!snapshot.navigation?.active);
   assert.equal(getElementById('object-count').textContent,String(snapshot.objects?.length || 0));
+  assert.equal(binView.hidden,false);
+  assert.equal(binView.textContent,'Резервуар · '+(snapshot.cargo?.length || 0));
   assert.equal(getElementById('terrain-settings').hidden, snapshot.stand !== 'terrain');
   assert.equal(getElementById('tyres').value, snapshot.tyres);
   const surface = getElementById('surface');
@@ -89,7 +94,7 @@ if (snapshot.stand) {
   assert.equal(getElementById('braking').hidden, !snapshot.drive.braking);
   assert.equal(getElementById('tyre-state').hidden, false);
   assert.equal(vm.runInContext('deformableWheels.length', ctx), snapshot.tyres === 'tread' ? 4 : 0);
-  for (const camera of ['map','chase','wheel']) {
+  for (const camera of ['map','chase','wheel','res']) {
     ctx.selectCamera(camera);
     next(performance.now());
   }
@@ -232,6 +237,8 @@ if (snapshot.stand) {
   assert.equal(gather.disabled,false);
   assert.equal(getElementById('nav-queue').textContent,'—');
   assert.equal(getElementById('nav-count').textContent,'Собрано 0');
+  getElementById('gather-start').onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'gather',restart:true,scene:snapshot.scene});
   vm.runInContext("keys.add('a')",ctx);
   gather.onclick();
   assert.deepEqual(commands.at(-1),{cmd:'gather',scene:snapshot.scene});
@@ -386,11 +393,82 @@ if (snapshot.stand) {
     view.onpointerup(end);
   }
   const list = getElementById('object-list');
+  const cam = vm.runInContext('cam',ctx);
   if (snapshot.stand === 'blocks') {
     const item = snapshot.objects?.find(o => o.kind === 'flex');
     if (item) {
       click(project(item.x,item.y,item.z)); // the opening in a real ring
       assert.equal(list.value,String(item.index));
+
+      // Transfer every real corrugation into the open CAD shell, keeping its
+      // body ID. A command in progress must not move a newly loaded ring.
+      const loaded = structuredClone(snapshot);
+      loaded.objects = loaded.objects.filter(o => o.index !== item.index);
+      loaded.cargo = [{index:item.index,kind:'flex'}];
+      loaded.navigation.phase = 'Укладка кольца';
+      loaded.navigation.active = true;
+      const groups = vm.runInContext('bodyGroups',ctx);
+      const folds = groups.filter(g => g.userData.targetIndex === item.index);
+      assert.ok(folds.length > 1);
+      const old = project(item.x,item.y,item.z), n = commands.length;
+      view.onpointerdown(old);
+      view.onpointermove({...old,clientX:old.clientX+20});
+      const bin = new three.Vector3(...model.reservoir);
+      const shell = groups[0].getObjectByName('bin_shell');
+      assert.ok(shell.material.transparent && shell.material.opacity < 1);
+      for (const tilt of [0,.19]) {
+        const turn = new three.Quaternion().setFromEuler(new three.Euler(tilt,-tilt,4*tilt));
+        const offset = new three.Vector3(tilt,2*tilt,tilt*.3);
+        loaded.bodies[0] = [...offset.toArray(),turn.w,turn.x,turn.y,turn.z];
+        for (const fold of folds) {
+          const i = groups.indexOf(fold);
+          const [x,y,z,w,qx,qy,qz] = snapshot.bodies[i];
+          const pos = new three.Vector3(x-item.x,y-item.y,z-item.z-.011).add(bin).applyQuaternion(turn).add(offset);
+          const q = new three.Quaternion(qx,qy,qz,w).premultiply(turn);
+          loaded.bodies[i] = [...pos.toArray(),q.w,q.x,q.y,q.z];
+        }
+        stream.onmessage({data:JSON.stringify(loaded)});
+        if (!tilt) {
+          view.onpointerup({...old,clientX:old.clientX+20});
+          binView.onclick();
+        }
+        next(performance.now()+200);
+        assert.equal(cam.follow,'res');
+        const centre = groups[0].localToWorld(bin.clone()).project(camera);
+        assert.ok(Math.hypot(centre.x,centre.y)<1e-6,'camera should follow the tilted reservoir');
+        for (const fold of folds) {
+          assert.ok(fold.visible);
+          const p = fold.getWorldPosition(new three.Vector3()).project(camera);
+          assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z)) < 1);
+        }
+      }
+      assert.equal(binView.textContent,'Резервуар · 1');
+      assert.equal(getElementById('nav-cargo').textContent,'1');
+      assert.equal(getElementById('step1').textContent,loaded.navigation.phase);
+      assert.equal(getElementById('nav-phase').textContent,loaded.navigation.phase);
+      assert.equal(list.value,'');
+      assert.equal(getElementById('object-remove').disabled,true);
+      assert.ok(cam.el>1);
+      binView.onclick();
+      next(performance.now()+200);
+      assert.ok(cam.el<.3,'a second click reveals the stack through the side wall');
+      for (const fold of folds) {
+        const p = fold.getWorldPosition(new three.Vector3()).project(camera);
+        assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<1);
+      }
+      binView.onclick();
+      next(performance.now()+200);
+      assert.ok(cam.el>1);
+      getElementById('object-add').onclick();
+      const rib = folds[1].getWorldPosition(new three.Vector3());
+      click(project(rib.x,-rib.z,rib.y));
+      click({clientX:view.clientWidth/2,clientY:view.clientHeight/2,button:0,pointerId:1});
+      assert.equal(commands.length,n,'clicks on board must not edit floor objects');
+      assert.equal(list.value,'');
+      ctx.window.onkeydown({code:'Escape'});
+      stream.onmessage({data:JSON.stringify(snapshot)});
+      ctx.selectCamera('map');
+      next(performance.now()+200);
     }
     const index = snapshot.drive.blocks.findIndex(Boolean);
     if (index >= 0) {
@@ -400,7 +478,6 @@ if (snapshot.stand) {
       assert.equal(commands.at(-1).index,index);
     }
   }
-  const cam = vm.runInContext('cam',ctx);
   cam.el = 1.05; cam.az = 1.26; cam.pan[0] = .17;
   next(performance.now()+200);
   const beforeEdit = JSON.stringify(cam);
@@ -467,12 +544,23 @@ if (snapshot.stand) {
   await rebuild([]);
   assert.equal(getElementById('object-remove').disabled,true);
   assert.equal(list.hidden,true);
+  state.cargo = [{index:9,kind:'flex'}];
+  [item.x,item.y,item.z] = model.reservoir.map((v,i) => v+snapshot.bodies[0][i]);
+  item.x -= .045;
+  item.z -= .011;
+  await rebuild([]);
+  assert.equal(binView.textContent,'Резервуар · 1');
+  assert.equal(getElementById('object-clear').disabled,true);
+  assert.equal(list.hidden,true);
   for (const [index,kind] of ['oval','ring','cube'].entries()) {
     const px = -.85+.14*index;
     getElementById('kind-'+kind).onclick();
     click(project(px,.47));
     assert.equal(commands.at(-1).kind,kind);
     await rebuild([{kind,x:px,y:.47,z:.02,index}]);
+    assert.equal(getElementById('nav-cargo').textContent,'1');
+    assert.equal(getElementById('object-count').textContent,'1');
+    assert.equal(vm.runInContext("bodyGroups.find(g=>g.name==='target_9_fold_2').visible",ctx),true);
     assert.equal(getElementById('kind-'+kind)['aria-pressed'],'true');
   }
   ctx.window.onkeydown({code:'Escape'});
@@ -481,6 +569,7 @@ if (snapshot.stand) {
   assert.deepEqual(commands.at(-1),{cmd:'object',scene:state.scene,action:'clear'});
   await rebuild([]);
   assert.equal(getElementById('object-clear').disabled,true);
+  assert.equal(binView.textContent,'Резервуар · 1');
   getElementById('stand-reset').onclick();
   assert.deepEqual(commands.at(-1),{cmd:'reset',scene:state.scene});
   process.exit(0);

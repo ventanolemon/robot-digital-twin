@@ -3,11 +3,12 @@
   "tyres": "tread",
   "surface": "dry",
   "mujoco": "3.2.7",
-  "limit_s": 30.0,
+  "limit_s": 58.0,
   "step_s": 0.002,
   "sample_s": 0.05,
   "lift_start_m": 0.01,
   "minimum_lift_m": 0.04,
+  "minimum_hold_s": 0.55,
   "obstacles_unchanged": true,
   "obstacle_count": 10,
   "error": null,
@@ -26,7 +27,8 @@
       "travel_m": 0.0,
       "memory": [],
       "queue": [],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
       "t": 0.102,
@@ -55,7 +57,8 @@
       "queue": [
         1
       ],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
       "t": 0.152,
@@ -84,7 +87,8 @@
       "queue": [
         1
       ],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
       "t": 2.002,
@@ -113,7 +117,8 @@
       "queue": [
         1
       ],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
       "t": 2.35,
@@ -142,7 +147,8 @@
       "queue": [
         1
       ],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
       "t": 2.352,
@@ -171,10 +177,11 @@
       "queue": [
         1
       ],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
-      "t": 5.602,
+      "t": 5.656,
       "phase": "Захват кольца за обод",
       "mission": true,
       "active": true,
@@ -200,10 +207,311 @@
       "queue": [
         1
       ],
-      "collected": []
+      "collected": [],
+      "cargo": []
     },
     {
-      "t": 6.596,
+      "t": 6.534,
+      "phase": "Захват кольца за обод",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1286,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 6.602,
+      "phase": "Подъём над бортом",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1286,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 8.202,
+      "phase": "Поворот к контейнеру",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1287,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 11.452,
+      "phase": "Центрирование",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1297,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 11.902,
+      "phase": "Разжим над контейнером",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1298,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 12.852,
+      "phase": "Отвод руки",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1301,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 12.862,
+      "phase": "Отвод руки",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1301,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 14.102,
+      "phase": "Возврат руки",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1303,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 17.402,
+      "phase": "Возврат в походное положение",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.131,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 18.702,
+      "phase": "Проверка укладки в резервуар",
+      "mission": true,
+      "active": true,
+      "pose": [
+        0.13154,
+        6e-05,
+        0.00011
+      ],
+      "coverage_m2": 0.36,
+      "travel_m": 0.1311,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "pickup",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        1
+      ],
+      "collected": [],
+      "cargo": []
+    },
+    {
+      "t": 19.246,
       "phase": "Продолжение поиска",
       "mission": true,
       "active": true,
@@ -213,7 +521,7 @@
         0.00011
       ],
       "coverage_m2": 0.31,
-      "travel_m": 0.1286,
+      "travel_m": 0.1311,
       "memory": [
         {
           "id": 1,
@@ -229,20 +537,23 @@
       "queue": [],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 6.902,
+      "t": 19.552,
       "phase": "Выезд для осмотра",
       "mission": true,
       "active": true,
       "pose": [
-        0.13008,
+        0.13154,
         6e-05,
-        0.00015
+        0.00017
       ],
       "coverage_m2": 0.34,
-      "travel_m": 0.1305,
+      "travel_m": 0.1311,
       "memory": [
         {
           "id": 1,
@@ -258,20 +569,23 @@
       "queue": [],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 6.952,
+      "t": 19.602,
       "phase": "Осмотр и запоминание",
       "mission": true,
       "active": true,
       "pose": [
-        0.13031,
+        0.13154,
         6e-05,
-        0.00014
+        0.00017
       ],
       "coverage_m2": 0.34,
-      "travel_m": 0.1309,
+      "travel_m": 0.1311,
       "memory": [
         {
           "id": 1,
@@ -287,20 +601,23 @@
       "queue": [],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 8.55,
+      "t": 21.25,
       "phase": "Осмотр и запоминание",
       "mission": true,
       "active": true,
       "pose": [
-        0.22945,
-        -0.04668,
-        1.96973
+        0.22597,
+        -0.04538,
+        2.0086
       ],
-      "coverage_m2": 1.91,
-      "travel_m": 0.2827,
+      "coverage_m2": 1.98,
+      "travel_m": 0.2852,
       "memory": [
         {
           "id": 1,
@@ -314,11 +631,11 @@
         },
         {
           "id": 2,
-          "x": -0.1377,
-          "y": 0.6197,
+          "x": -0.1409,
+          "y": 0.631,
           "hits": 2,
           "state": "seen",
-          "last_seen": 8.5,
+          "last_seen": 21.2,
           "attempts": 0,
           "kind": "flex"
         }
@@ -326,20 +643,23 @@
       "queue": [],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 11.402,
+      "t": 24.052,
       "phase": "Выбор цели",
       "mission": true,
       "active": true,
       "pose": [
-        0.12751,
-        0.00584,
-        -0.05026
+        0.11959,
+        0.00884,
+        -0.0742
       ],
-      "coverage_m2": 5.07,
-      "travel_m": 0.5902,
+      "coverage_m2": 5.02,
+      "travel_m": 0.5887,
       "memory": [
         {
           "id": 1,
@@ -353,11 +673,11 @@
         },
         {
           "id": 2,
-          "x": -0.1422,
-          "y": 0.6277,
-          "hits": 5,
+          "x": -0.141,
+          "y": 0.632,
+          "hits": 4,
           "state": "selected",
-          "last_seen": 8.8,
+          "last_seen": 21.4,
           "attempts": 0,
           "kind": "flex"
         }
@@ -367,20 +687,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 11.452,
+      "t": 24.102,
       "phase": "Поворот к цели",
       "mission": true,
       "active": true,
       "pose": [
-        0.12841,
-        0.00332,
-        -0.01194
+        0.12025,
+        0.00551,
+        -0.02342
       ],
-      "coverage_m2": 5.07,
-      "travel_m": 0.5934,
+      "coverage_m2": 5.03,
+      "travel_m": 0.5926,
       "memory": [
         {
           "id": 1,
@@ -394,11 +717,11 @@
         },
         {
           "id": 2,
-          "x": -0.1422,
-          "y": 0.6277,
-          "hits": 5,
+          "x": -0.141,
+          "y": 0.632,
+          "hits": 4,
           "state": "selected",
-          "last_seen": 8.8,
+          "last_seen": 21.4,
           "attempts": 0,
           "kind": "flex"
         }
@@ -408,20 +731,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 13.202,
+      "t": 25.852,
       "phase": "Наведение на обод",
       "mission": true,
       "active": true,
       "pose": [
-        0.22361,
-        -0.04354,
-        1.97325
+        0.21409,
+        -0.04081,
+        1.96727
       ],
-      "coverage_m2": 5.29,
-      "travel_m": 0.7476,
+      "coverage_m2": 5.22,
+      "travel_m": 0.7482,
       "memory": [
         {
           "id": 1,
@@ -435,11 +761,11 @@
         },
         {
           "id": 2,
-          "x": -0.1547,
-          "y": 0.6193,
-          "hits": 9,
+          "x": -0.1505,
+          "y": 0.6303,
+          "hits": 8,
           "state": "selected",
-          "last_seen": 13.2,
+          "last_seen": 25.8,
           "attempts": 0,
           "kind": "flex"
         }
@@ -449,20 +775,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 13.302,
+      "t": 25.902,
       "phase": "Подъезд к кольцу",
       "mission": true,
       "active": true,
       "pose": [
-        0.22567,
-        -0.0423,
-        2.00995
+        0.21535,
+        -0.03991,
+        1.99061
       ],
-      "coverage_m2": 5.29,
-      "travel_m": 0.7517,
+      "coverage_m2": 5.22,
+      "travel_m": 0.7506,
       "memory": [
         {
           "id": 1,
@@ -476,11 +805,11 @@
         },
         {
           "id": 2,
-          "x": -0.1566,
-          "y": 0.6177,
-          "hits": 10,
+          "x": -0.1542,
+          "y": 0.6326,
+          "hits": 9,
           "state": "selected",
-          "last_seen": 13.3,
+          "last_seen": 25.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -490,20 +819,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 17.002,
+      "t": 29.602,
       "phase": "Остановка у кольца",
       "mission": true,
       "active": true,
       "pose": [
-        -0.01874,
-        0.41234,
-        2.08881
+        -0.02394,
+        0.43016,
+        2.06341
       ],
-      "coverage_m2": 5.31,
-      "travel_m": 1.2538,
+      "coverage_m2": 5.22,
+      "travel_m": 1.2537,
       "memory": [
         {
           "id": 1,
@@ -517,11 +849,11 @@
         },
         {
           "id": 2,
-          "x": -0.1436,
-          "y": 0.593,
-          "hits": 47,
+          "x": -0.1437,
+          "y": 0.6131,
+          "hits": 46,
           "state": "selected",
-          "last_seen": 17.0,
+          "last_seen": 29.6,
           "attempts": 0,
           "kind": "flex"
         }
@@ -531,20 +863,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 17.35,
+      "t": 29.95,
       "phase": "Остановка у кольца",
       "mission": true,
       "active": true,
       "pose": [
-        -0.01894,
-        0.41268,
-        2.08876
+        -0.02547,
+        0.43299,
+        2.06334
       ],
-      "coverage_m2": 5.31,
-      "travel_m": 1.254,
+      "coverage_m2": 5.22,
+      "travel_m": 1.2558,
       "memory": [
         {
           "id": 1,
@@ -558,11 +893,11 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
           "state": "pickup",
-          "last_seen": 17.3,
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -572,20 +907,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 17.352,
+      "t": 29.952,
       "phase": "Захват кольца за обод",
       "mission": true,
       "active": true,
       "pose": [
-        -0.01894,
-        0.41268,
-        2.08876
+        -0.02547,
+        0.43299,
+        2.06334
       ],
-      "coverage_m2": 5.31,
-      "travel_m": 1.254,
+      "coverage_m2": 5.22,
+      "travel_m": 1.2558,
       "memory": [
         {
           "id": 1,
@@ -599,11 +937,11 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
           "state": "pickup",
-          "last_seen": 17.3,
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -613,20 +951,23 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 20.56,
+      "t": 33.272,
       "phase": "Захват кольца за обод",
       "mission": true,
       "active": true,
       "pose": [
-        -0.01894,
-        0.41268,
-        2.08876
+        -0.02547,
+        0.43299,
+        2.06334
       ],
-      "coverage_m2": 5.31,
-      "travel_m": 1.2548,
+      "coverage_m2": 5.22,
+      "travel_m": 1.2566,
       "memory": [
         {
           "id": 1,
@@ -640,11 +981,11 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
           "state": "pickup",
-          "last_seen": 17.3,
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -654,59 +995,22 @@
       ],
       "collected": [
         1
+      ],
+      "cargo": [
+        1
       ]
     },
     {
-      "t": 21.596,
-      "phase": "Продолжение поиска",
+      "t": 34.156,
+      "phase": "Захват кольца за обод",
       "mission": true,
       "active": true,
       "pose": [
-        -0.01894,
-        0.41268,
-        2.08876
+        -0.02547,
+        0.43299,
+        2.06334
       ],
-      "coverage_m2": 5.25,
-      "travel_m": 1.2549,
-      "memory": [
-        {
-          "id": 1,
-          "x": 0.3468,
-          "y": 0.0221,
-          "hits": 24,
-          "state": "collected",
-          "last_seen": 2.3,
-          "attempts": 0,
-          "kind": "flex"
-        },
-        {
-          "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
-          "state": "collected",
-          "last_seen": 17.3,
-          "attempts": 0,
-          "kind": "flex"
-        }
-      ],
-      "queue": [],
-      "collected": [
-        1,
-        2
-      ]
-    },
-    {
-      "t": 21.902,
-      "phase": "Выезд для осмотра",
-      "mission": true,
-      "active": true,
-      "pose": [
-        -0.01827,
-        0.41149,
-        2.08874
-      ],
-      "coverage_m2": 5.3,
+      "coverage_m2": 5.22,
       "travel_m": 1.2567,
       "memory": [
         {
@@ -721,11 +1025,671 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 34.202,
+      "phase": "Подъём над бортом",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2567,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
           "state": "collected",
-          "last_seen": 17.3,
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 35.802,
+      "phase": "Поворот к контейнеру",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2568,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 39.052,
+      "phase": "Центрирование",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2577,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 39.502,
+      "phase": "Разжим над контейнером",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2579,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 40.452,
+      "phase": "Освобождение обода",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.258,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 41.002,
+      "phase": "Выравнивание кольца",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2582,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 41.022,
+      "phase": "Выравнивание кольца",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2582,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 41.852,
+      "phase": "Укладка второго слоя",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2587,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 43.252,
+      "phase": "Прижим обода",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.259,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 43.752,
+      "phase": "Снятие прижима",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2591,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 44.252,
+      "phase": "Отвод руки",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2592,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 45.502,
+      "phase": "Возврат руки",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2593,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 48.802,
+      "phase": "Возврат в походное положение",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.2599,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 50.102,
+      "phase": "Проверка укладки в резервуар",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.26,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "pickup",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [
+        2
+      ],
+      "collected": [
+        1
+      ],
+      "cargo": [
+        1
+      ]
+    },
+    {
+      "t": 50.646,
+      "phase": "Продолжение поиска",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43299,
+        2.06334
+      ],
+      "coverage_m2": 5.16,
+      "travel_m": 1.26,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "collected",
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -734,20 +1698,68 @@
       "collected": [
         1,
         2
+      ],
+      "cargo": [
+        1,
+        2
       ]
     },
     {
-      "t": 23.602,
+      "t": 50.952,
+      "phase": "Выезд для осмотра",
+      "mission": true,
+      "active": true,
+      "pose": [
+        -0.02547,
+        0.43302,
+        2.0635
+      ],
+      "coverage_m2": 5.22,
+      "travel_m": 1.26,
+      "memory": [
+        {
+          "id": 1,
+          "x": 0.3468,
+          "y": 0.0221,
+          "hits": 24,
+          "state": "collected",
+          "last_seen": 2.3,
+          "attempts": 0,
+          "kind": "flex"
+        },
+        {
+          "id": 2,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
+          "state": "collected",
+          "last_seen": 29.9,
+          "attempts": 0,
+          "kind": "flex"
+        }
+      ],
+      "queue": [],
+      "collected": [
+        1,
+        2
+      ],
+      "cargo": [
+        1,
+        2
+      ]
+    },
+    {
+      "t": 52.702,
       "phase": "Осмотр и запоминание",
       "mission": true,
       "active": true,
       "pose": [
-        -0.16964,
-        0.67748,
-        2.08807
+        -0.1709,
+        0.70429,
+        2.06186
       ],
-      "coverage_m2": 5.31,
-      "travel_m": 1.5551,
+      "coverage_m2": 5.23,
+      "travel_m": 1.566,
       "memory": [
         {
           "id": 1,
@@ -761,11 +1773,11 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
           "state": "collected",
-          "last_seen": 17.3,
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -774,20 +1786,24 @@
       "collected": [
         1,
         2
+      ],
+      "cargo": [
+        1,
+        2
       ]
     },
     {
-      "t": 28.052,
+      "t": 57.152,
       "phase": "К границе карты",
       "mission": true,
       "active": true,
       "pose": [
-        -0.17328,
-        0.68247,
-        2.05366
+        -0.1678,
+        0.69875,
+        1.99392
       ],
-      "coverage_m2": 6.11,
-      "travel_m": 2.0241,
+      "coverage_m2": 5.95,
+      "travel_m": 2.0403,
       "memory": [
         {
           "id": 1,
@@ -801,11 +1817,11 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
           "state": "collected",
-          "last_seen": 17.3,
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
@@ -814,20 +1830,24 @@
       "collected": [
         1,
         2
+      ],
+      "cargo": [
+        1,
+        2
       ]
     },
     {
-      "t": 30.0,
+      "t": 58.0,
       "phase": "К границе карты",
       "mission": true,
       "active": true,
       "pose": [
-        -0.22753,
-        0.73776,
-        -2.58755
+        -0.13258,
+        0.74484,
+        2.92042
       ],
-      "coverage_m2": 6.12,
-      "travel_m": 2.235,
+      "coverage_m2": 5.95,
+      "travel_m": 2.1155,
       "memory": [
         {
           "id": 1,
@@ -841,17 +1861,21 @@
         },
         {
           "id": 2,
-          "x": -0.1439,
-          "y": 0.5935,
-          "hits": 50,
+          "x": -0.1443,
+          "y": 0.6143,
+          "hits": 49,
           "state": "collected",
-          "last_seen": 17.3,
+          "last_seen": 29.9,
           "attempts": 0,
           "kind": "flex"
         }
       ],
       "queue": [],
       "collected": [
+        1,
+        2
+      ],
+      "cargo": [
         1,
         2
       ]
@@ -861,21 +1885,46 @@
     {
       "target": 1,
       "kind": "flex",
-      "held_s": 0.638,
+      "held_s": 5.866,
       "initial_m": [
         0.34,
         0.0214,
         0.011
       ],
-      "peak_m": 0.059368223043319596,
+      "peak_m": 0.25712203570178144,
       "memory_id": 1,
-      "lifted_s": 5.602,
-      "removed_s": 6.596,
+      "lifted_s": 5.656,
+      "grip_verified_s": 6.534,
+      "received_s": 12.862,
+      "loaded_s": 19.246,
+      "support_n": {
+        "bottom": 0.208713
+      },
+      "outside_s": null,
       "memory_xy_m": [
         0.3468,
         0.0221
       ],
       "hits": 24,
+      "received_local_m": [
+        0.018323,
+        0.002212,
+        0.177883
+      ],
+      "loaded_path_m": 0.1311,
+      "max_above_rim_mm": 0.0,
+      "inside": true,
+      "min_z_m": 0.173621,
+      "max_z_m": 0.177985,
+      "fully_inside": true,
+      "final_local_m": [
+        0.021686,
+        0.001006,
+        0.173707
+      ],
+      "final_support_n": {
+        "bottom": 0.318726
+      },
       "first_seen_s": 0.1,
       "first_xy_m": [
         0.3406,
@@ -883,40 +1932,69 @@
       ],
       "first_error_mm": 0.7,
       "memory_error_mm": 6.8,
-      "confirmed_s": 6.596,
-      "restart_s": 6.596,
-      "resumed_s": 6.902,
-      "resumed_phase": "Выезд для осмотра"
+      "confirmed_s": 19.246,
+      "restart_s": 19.246,
+      "resumed_s": 19.552,
+      "resumed_phase": "Выезд для осмотра",
+      "after_s": 38.754,
+      "after_m": 1.9844
     },
     {
       "target": 2,
       "kind": "flex",
-      "held_s": 0.658,
+      "held_s": 5.806,
       "initial_m": [
         -0.12,
         0.56,
         0.011
       ],
-      "peak_m": 0.06180809212204144,
+      "peak_m": 0.2514835847820207,
       "memory_id": 2,
-      "lifted_s": 20.56,
-      "removed_s": 21.596,
+      "lifted_s": 33.272,
+      "grip_verified_s": 34.156,
+      "received_s": 41.022,
+      "loaded_s": 50.646,
+      "support_n": {
+        "ring_1": 0.128808
+      },
+      "outside_s": null,
       "memory_xy_m": [
-        -0.1439,
-        0.5935
+        -0.1443,
+        0.6143
       ],
-      "hits": 50,
-      "first_seen_s": 8.5,
+      "hits": 49,
+      "received_local_m": [
+        0.014584,
+        0.001847,
+        0.202666
+      ],
+      "loaded_path_m": 1.26,
+      "max_above_rim_mm": 0.0,
+      "inside": true,
+      "min_z_m": 0.19489,
+      "max_z_m": 0.194948,
+      "fully_inside": true,
+      "final_local_m": [
+        0.019243,
+        0.001178,
+        0.194901
+      ],
+      "final_support_n": {
+        "ring_1": 0.148575
+      },
+      "first_seen_s": 21.2,
       "first_xy_m": [
-        -0.1377,
-        0.6197
+        -0.1409,
+        0.631
       ],
-      "first_error_mm": 62.3,
-      "memory_error_mm": 41.2,
-      "confirmed_s": 21.596,
-      "restart_s": 21.596,
-      "resumed_s": 21.902,
-      "resumed_phase": "Выезд для осмотра"
+      "first_error_mm": 74.0,
+      "memory_error_mm": 59.5,
+      "confirmed_s": 50.646,
+      "restart_s": 50.646,
+      "resumed_s": 50.952,
+      "resumed_phase": "Выезд для осмотра",
+      "after_s": 7.354,
+      "after_m": 0.8555
     }
   ],
   "contacts": [],
@@ -928,10 +2006,16 @@
     1,
     2
   ],
-  "removed": [
+  "loaded": [
     1,
     2
   ],
+  "final_inside": [
+    1,
+    2
+  ],
+  "final_count": 2,
+  "between_m": 1.1255,
   "checks": {
     "two_distinct": true,
     "resumed": true,
@@ -940,6 +2024,9 @@
     "locations": true,
     "obstacles": true,
     "held": true,
+    "seated": true,
+    "retained": true,
+    "driving": true,
     "no_wall": true,
     "no_cube_collision": true,
     "no_error": true,

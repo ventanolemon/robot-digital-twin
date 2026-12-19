@@ -32,6 +32,7 @@ from twin.stands import STANDS, LANES, DRIVE_HOME, SURFACES, approach_command, d
 from twin.diagnostic_views import diagnostics
 from twin.tyres import MODES as TYRES
 from twin import stand_objects
+from twin.cargo import contained, load_snapshot
 from twin.gather import Gather
 from twin.cube_pickup import CubePickup
 
@@ -106,9 +107,14 @@ class Sim:
                     'kind': p['kind'], 'axis': p['axis'], 'color': p['color']}]
         stack = collection = player = None
         if stand is not None:
+            stand_layout = self.layouts[stand]
+            if edit_objects is not None:
+                # Cargo stays in the rover when rebuilding the editable floor.
+                stand_layout = edit_objects + [dict(kind='flex', x=0., y=0., cargo_from=i)
+                                               for i in sorted(self.br.cargo)]
             br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres,
                                self.surface if surface is None else surface, self.adaptive, self.estimate_grip,
-                               objects=self.layouts[stand] if edit_objects is None else edit_objects,
+                               objects=stand_layout,
                                blocks=(self.br.course.layout()['blocks'] if edit_objects is not None
                                        else self.reset_blocks))
             if edit_objects is not None:
@@ -222,6 +228,10 @@ class Sim:
             return
         if name in ('object', 'gather') and not self.stand:
             raise ValueError('Выберите один из трёх стендов')
+        if name == 'gather' and cmd.get('restart') is True:
+            # Reset and start in one simulation tick, as in verify_memory.
+            self._build(False, stand=self.stand, lane=self.lane)
+            return self._apply({'cmd': 'gather'})
         if self.explorer and name in ('drive', 'stop', 'arm', 'block', 'object', 'explore', 'gather'):
             if self.pickup:
                 self.pickup.cancel(self.br)
@@ -415,22 +425,36 @@ class Sim:
 
     def _explore(self):
         br, nav = self.br, self.explorer
+        nav.bin_full = len(br.cargo) >= 2
         if isinstance(nav, Gather) and nav.picking:
             self.manual.update(vl=0., vr=0.)
             try:
                 if self.pickup is None:
                     if nav.selected.kind == 'cube':
                         self.pickup = CubePickup()
+                    elif nav.selected.kind == 'flex':
+                        from twin.ring_delivery import RingDelivery
+                        if nav.bin_full:
+                            nav.stop('Резервуар заполнен')
+                            return
+                        self.pickup = RingDelivery(*nav.selected.local)
                     else:
                         from twin.ring_pickup import RingPickup
                         self.pickup = RingPickup(nav.selected.kind, *nav.selected.local)
                 angles, result = self.pickup.tick(br)
                 if angles is not None:
                     self.manual['th'] = angles
+                nav.transfer_phase = getattr(self.pickup, 'phase', None)
                 if result:
                     if result == 'ok':
-                        stand_objects.retire(br, self.pickup.index)
-                    nav.finish_pickup(br.t, result == 'ok')
+                        if nav.selected.kind == 'flex':
+                            br.cargo.add(self.pickup.index)
+                        else:
+                            stand_objects.retire(br, self.pickup.index)
+                    if result == 'unseated':
+                        nav.stop('Проверьте укладку в резервуар')
+                    else:
+                        nav.finish_pickup(br.t, result == 'ok')
                     self.pickup = None
                     return
             except Exception as exc:
@@ -442,6 +466,11 @@ class Sim:
                 nav.stop('Сбой съёма')
                 return
         if br.t + 1e-8 < nav.next_update:
+            return
+        if nav.active and not nav.picking and any(not contained(br, i) for i in br.cargo):
+            nav.stop('Проверьте груз в резервуаре')
+            br.course.request_drive(0., 0.)
+            self.manual.update(vl=0., vr=0.)
             return
         if nav.active:
             self._monitor_cameras()
@@ -651,6 +680,7 @@ class Sim:
             'tyres': br.tyres, 'surface': self.surface, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
             'drive': br.course.status() if self.stand else None,
             'objects': stand_objects.snapshot(br) if self.stand else [],
+            'cargo': load_snapshot(br) if self.stand else [],
             'navigation': self.explorer.status() if self.explorer else None,
             'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,

@@ -89,6 +89,7 @@ def verify(url):
 
     state = switch(state, 'stand', stand='blocks', surface='slick')
     assert 'partition_0' in names(state) and state['drive']['blocks']
+    assert state['cargo'] == []
     assert state['navigation']['grid'] and state['tel']['imu']['gyro_dps']
     assert state['surface'] == request(url + '/session')['surface'] == 'slick'
     assert state['drive']['braking']['confidence'] == 0.
@@ -155,6 +156,7 @@ def verify(url):
     cameras(switch(clear, 'stand', stand='empty'))
     page = request(url + '/').decode()
     assert 'id="gather"' in page and 'id="nav-memory"' in page
+    assert 'id="gather-start"' in page and 'id="nav-cargo"' in page
     assert '<select id="stand"' in page and '<iframe' not in page
 
 

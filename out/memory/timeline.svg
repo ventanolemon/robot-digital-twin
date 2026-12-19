@@ -1,50 +1,79 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1020" height="228" viewBox="0 0 1020 228" font-family="Segoe UI,Arial,sans-serif" fill="#16394d">
-<title>От обнаружения до сбора по номерам в памяти робота</title>
+<title>От обнаружения до перевозки по номерам в памяти робота</title>
 <rect width="100%" height="100%" fill="#f7fafb"/>
-<text x="24" y="32" font-size="21" font-weight="bold">От наблюдения до сбора</text>
+<text x="24" y="32" font-size="21" font-weight="bold">Поиск, перенос и перевозка</text>
 <text x="24" y="59" font-size="14">Номер</text>
-<text x="887" y="59" font-size="14">Собран</text>
+<text x="887" y="59" font-size="14">Опора</text>
 <path d="M106.0 68 V166" stroke="#cedbe3"/>
 <text x="106.0" y="59" font-size="14" text-anchor="middle">0.0 с</text>
 <path d="M231.0 68 V166" stroke="#cedbe3"/>
-<text x="231.0" y="59" font-size="14" text-anchor="middle">5.0 с</text>
+<text x="231.0" y="59" font-size="14" text-anchor="middle">9.7 с</text>
 <path d="M356.0 68 V166" stroke="#cedbe3"/>
-<text x="356.0" y="59" font-size="14" text-anchor="middle">10.0 с</text>
+<text x="356.0" y="59" font-size="14" text-anchor="middle">19.3 с</text>
 <path d="M481.0 68 V166" stroke="#cedbe3"/>
-<text x="481.0" y="59" font-size="14" text-anchor="middle">15.0 с</text>
+<text x="481.0" y="59" font-size="14" text-anchor="middle">29.0 с</text>
 <path d="M606.0 68 V166" stroke="#cedbe3"/>
-<text x="606.0" y="59" font-size="14" text-anchor="middle">20.0 с</text>
+<text x="606.0" y="59" font-size="14" text-anchor="middle">38.7 с</text>
 <path d="M731.0 68 V166" stroke="#cedbe3"/>
-<text x="731.0" y="59" font-size="14" text-anchor="middle">25.0 с</text>
+<text x="731.0" y="59" font-size="14" text-anchor="middle">48.3 с</text>
 <path d="M856.0 68 V166" stroke="#cedbe3"/>
-<text x="856.0" y="59" font-size="14" text-anchor="middle">30.0 с</text>
+<text x="856.0" y="59" font-size="14" text-anchor="middle">58.0 с</text>
 <text x="24" y="94" font-size="16" font-weight="bold">№ 1</text>
-<path d="M108.5 89 H109.8" stroke="#2460bd" stroke-width="10"/>
-<path d="M109.8 89 H156.0" stroke="#2460bd" stroke-width="10"/>
-<path d="M156.0 89 H164.8" stroke="#2460bd" stroke-width="10"/>
-<path d="M164.8 89 H164.8" stroke="#2460bd" stroke-width="10"/>
-<path d="M164.8 89 H246.1" stroke="#2460bd" stroke-width="10"/>
-<path d="M246.1 89 H270.9" stroke="#2460bd" stroke-width="10"/>
-<circle cx="270.9" cy="89" r="7" fill="#08734c"/>
-<text x="887" y="94" font-size="15">6.60 с</text>
+<path d="M107.3 89 H108.0" stroke="#2460bd" stroke-width="10"/>
+<path d="M108.0 89 H131.9" stroke="#2460bd" stroke-width="10"/>
+<path d="M131.9 89 H136.4" stroke="#2460bd" stroke-width="10"/>
+<path d="M136.4 89 H136.4" stroke="#6744b1" stroke-width="10"/>
+<path d="M136.4 89 H179.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M179.1 89 H190.5" stroke="#6744b1" stroke-width="10"/>
+<path d="M190.5 89 H191.4" stroke="#6744b1" stroke-width="10"/>
+<path d="M191.4 89 H212.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M212.1 89 H254.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M254.1 89 H259.9" stroke="#6744b1" stroke-width="10"/>
+<path d="M259.9 89 H272.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M272.2 89 H272.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M272.3 89 H288.4" stroke="#6744b1" stroke-width="10"/>
+<path d="M288.4 89 H331.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M331.0 89 H347.8" stroke="#6744b1" stroke-width="10"/>
+<path d="M347.8 89 H354.9" stroke="#6744b1" stroke-width="10"/>
+<path d="M354.9 89 H856.0" stroke="#08734c" stroke-width="10"/>
+<circle cx="272.3" cy="89" r="7" fill="#08734c"/>
+<text x="887" y="94" font-size="15">12.86 с</text>
 <text x="24" y="132" font-size="16" font-weight="bold">№ 2</text>
-<path d="M319.8 127 H391.1" stroke="#9eafbd" stroke-width="10"/>
-<path d="M391.1 127 H392.3" stroke="#2460bd" stroke-width="10"/>
-<path d="M392.3 127 H436.1" stroke="#2460bd" stroke-width="10"/>
-<path d="M436.1 127 H438.6" stroke="#2460bd" stroke-width="10"/>
-<path d="M438.6 127 H531.0" stroke="#2460bd" stroke-width="10"/>
-<path d="M531.0 127 H539.8" stroke="#2460bd" stroke-width="10"/>
-<path d="M539.8 127 H539.8" stroke="#2460bd" stroke-width="10"/>
-<path d="M539.8 127 H620.0" stroke="#2460bd" stroke-width="10"/>
-<path d="M620.0 127 H645.9" stroke="#2460bd" stroke-width="10"/>
-<circle cx="645.9" cy="127" r="7" fill="#08734c"/>
-<text x="887" y="132" font-size="15">21.60 с</text>
+<path d="M380.8 127 H417.0" stroke="#9eafbd" stroke-width="10"/>
+<path d="M417.0 127 H417.7" stroke="#2460bd" stroke-width="10"/>
+<path d="M417.7 127 H440.3" stroke="#2460bd" stroke-width="10"/>
+<path d="M440.3 127 H440.9" stroke="#2460bd" stroke-width="10"/>
+<path d="M440.9 127 H488.8" stroke="#2460bd" stroke-width="10"/>
+<path d="M488.8 127 H493.3" stroke="#2460bd" stroke-width="10"/>
+<path d="M493.3 127 H493.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M493.3 127 H536.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M536.2 127 H547.7" stroke="#6744b1" stroke-width="10"/>
+<path d="M547.7 127 H548.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M548.3 127 H569.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M569.0 127 H611.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M611.0 127 H616.8" stroke="#6744b1" stroke-width="10"/>
+<path d="M616.8 127 H629.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M629.1 127 H636.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M636.2 127 H636.5" stroke="#6744b1" stroke-width="10"/>
+<path d="M636.5 127 H647.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M647.2 127 H665.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M665.3 127 H671.8" stroke="#6744b1" stroke-width="10"/>
+<path d="M671.8 127 H678.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M678.2 127 H694.4" stroke="#6744b1" stroke-width="10"/>
+<path d="M694.4 127 H737.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M737.1 127 H753.9" stroke="#6744b1" stroke-width="10"/>
+<path d="M753.9 127 H760.9" stroke="#6744b1" stroke-width="10"/>
+<path d="M760.9 127 H856.0" stroke="#08734c" stroke-width="10"/>
+<circle cx="636.5" cy="127" r="7" fill="#08734c"/>
+<text x="887" y="132" font-size="15">41.02 с</text>
 <circle cx="32" cy="200" r="6" fill="#9eafbd"/>
 <text x="47" y="205" font-size="15">В памяти</text>
-<circle cx="270" cy="200" r="6" fill="#bc6319"/>
-<text x="285" y="205" font-size="15">Подход отложен</text>
-<circle cx="508" cy="200" r="6" fill="#2460bd"/>
-<text x="523" y="205" font-size="15">Текущая цель</text>
-<circle cx="746" cy="200" r="6" fill="#08734c"/>
-<text x="761" y="205" font-size="15">Сбор подтверждён</text>
+<circle cx="226" cy="200" r="6" fill="#bc6319"/>
+<text x="241" y="205" font-size="15">Подход отложен</text>
+<circle cx="420" cy="200" r="6" fill="#2460bd"/>
+<text x="435" y="205" font-size="15">Текущая цель</text>
+<circle cx="614" cy="200" r="6" fill="#6744b1"/>
+<text x="629" y="205" font-size="15">Захват и перенос</text>
+<circle cx="808" cy="200" r="6" fill="#08734c"/>
+<text x="823" y="205" font-size="15">В контейнере</text>
 </svg>

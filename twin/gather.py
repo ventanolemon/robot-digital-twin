@@ -24,6 +24,8 @@ class Gather(Explorer):
         self.queue = []
         self.picking = False
         self.stage = 'idle'
+        self.bin_full = False
+        self.transfer_phase = None
 
     def start(self, t, gather=False):
         super().start(t)
@@ -39,6 +41,7 @@ class Gather(Explorer):
             self.selected.state = 'seen'
             self.selected = self.target = None
         self.picking = False
+        self.transfer_phase = None
         self.queue = []
         self.mission = False
         return super().stop(reason)
@@ -62,6 +65,7 @@ class Gather(Explorer):
         else:
             self.memory.defer(self.selected,t)
         self.picking = False
+        self.transfer_phase = None
         self.memory.frame = t
         self.resume(t, 'Продолжение поиска' if success else 'Съём не подтверждён')
 
@@ -139,6 +143,10 @@ class Gather(Explorer):
 
     def choose(self, t):
         routes = self.routes(t)
+        if self.bin_full and routes:
+            routes = [route for route in routes if route[1].kind != 'flex']
+            if not routes:
+                return self.stop('Резервуар заполнен')
         self.queue = [obj.id for _,obj,_ in routes]
         if routes:
             _, self.selected, self.path = routes[0]
@@ -184,7 +192,8 @@ class Gather(Explorer):
             return super().tick(t,motion,echoes,allowed,frame,jpeg,near)
         self.next_update = t+.05
         if self.picking:
-            self.phase = 'Подъём кубика' if self.selected.kind == 'cube' else 'Захват кольца за обод'
+            self.phase = self.transfer_phase or (
+                'Подъём кубика' if self.selected.kind == 'cube' else 'Захват кольца за обод')
             return 0.,0.
         if not self.observe(pose,echoes) or t-self.start_t > 120.:
             return self.stop('Предел исследования')

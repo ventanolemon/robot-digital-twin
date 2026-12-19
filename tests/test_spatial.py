@@ -71,6 +71,17 @@ class TestGather(unittest.TestCase):
         self.clear = (NO_ECHO_MM,)*3
         self.allowed = directions([False]*3)
 
+    def test_full_reservoir_keeps_next_loop_on_floor(self):
+        n = self.nav
+        n.bin_full = True
+        n.memory.items = [Track(1, (.35, 0.), 0., kind='flex')]
+        self.assertEqual(n.choose(.1), (0., 0.))
+        self.assertEqual(n.phase, 'Резервуар заполнен')
+        self.assertFalse(n.active)
+        self.assertIsNone(n.selected)
+        self.assertEqual(n.memory.items[0].state, 'seen')
+        self.assertEqual(n.memory.collected, [])
+
     def test_cost_depends_on_pose_and_clearance(self):
         n = self.nav
         n.memory.items = [Track(1,(-.65,0.),0.), Track(2,(.65,0.),0.)]

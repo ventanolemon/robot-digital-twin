@@ -27,6 +27,7 @@ out/memory/*
 !out/memory/results.json
 !out/memory/timeline.svg
 !out/memory/comparison.md
+!out/memory/collection.mp4
 !out/grip/
 out/grip/*
 !out/grip/results.csv

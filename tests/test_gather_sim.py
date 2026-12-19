@@ -32,6 +32,19 @@ class TestGatherSim(unittest.TestCase):
         self.assertFalse(sim.explorer.active)
         self.assertEqual((sim.manual['vl'], sim.manual['vr']), (0, 0))
 
+    def test_gather_from_start_begins_at_zero_in_current_layout(self):
+        sim = Sim(stand='blocks')
+        initial = sim.br.d.qpos.copy()
+        old = sim.scene_id
+        sim.br.step()
+        sim._apply(dict(cmd='gather', restart=True, scene=old))
+        self.assertGreater(sim.scene_id, old)
+        self.assertTrue(sim.explorer.mission)
+        self.assertEqual(sim.br.t, 0.)
+        np.testing.assert_array_equal(sim.br.d.qpos, initial)
+        sim._apply(dict(cmd='gather', restart=True, scene=old))
+        self.assertEqual(sim.scene_id, old + 1)
+
     def begin_pickup(self):
         sim = Sim(stand='blocks',objects=[dict(kind='cube',x=.365,y=0.)])
         self.addCleanup(lambda: sim.monitor and sim.monitor.close())

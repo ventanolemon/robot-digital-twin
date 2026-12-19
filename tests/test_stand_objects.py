@@ -30,6 +30,26 @@ class TestObjects(unittest.TestCase):
             sim._apply(dict(cmd='object',action='remove',index=item['index']))
             self.assertEqual(sim.snapshot['objects'], [])
 
+    def test_edit_keeps_loaded_fold_coordinates_and_reset_empties_bin(self):
+        sim = Sim(stand='blocks')
+        b = sim.br
+        # Fixture for the editor, independent of the pickup controller.
+        b.d.joint('target_0').qpos[:] = (.021, -.00115, .1735, 1., 0., 0., 0.)
+        b.mujoco.mj_step(b.m, b.d, nstep=150)
+        b.cargo.add(0)
+        folds = b.d.qpos[int(b.m.joint('target_0').qposadr[0]):int(b.m.joint('target_1').qposadr[0])].copy()
+        sim._apply(dict(cmd='object', action='add', kind='cube', x=.61, y=.08))
+        self.assertEqual(sim.br.cargo, {2})
+        self.assertEqual(len(sim.snapshot['objects']), 2)
+        self.assertEqual(sim.snapshot['cargo'][0]['index'], 2)
+        np.testing.assert_array_equal(sim.br.d.qpos[-len(folds):], folds)
+        sim._apply(dict(cmd='object', action='clear'))
+        self.assertEqual(sim.br.cargo, {0})
+        self.assertFalse(sim.snapshot['objects'])
+        np.testing.assert_array_equal(sim.br.d.qpos[-len(folds):], folds)
+        sim._apply(dict(cmd='reset'))
+        self.assertFalse(sim.snapshot['cargo'])
+
     def test_placement_on_terrain_and_multiple_kinds(self):
         sim = Sim(stand='terrain')
         for kind,x,y,z in [('flex',1.,0.,.086),('oval',1.24,-1.2,.1255),

@@ -22,6 +22,12 @@ def materials(br):
     # Retain the actual collision walls and bottom of the stock reservoir.
     m = br.m
     m.geom_condim[m.geom_bodyid == m.body('target_0').id] = 6
+    bin_materials(br)
+
+
+def bin_materials(br):
+    # Same plastic contact surfaces in the lab and on the driving stands.
+    m = br.m
     for name in ('bottom', 'wall_f', 'wall_b', 'wall_l', 'wall_r'):
         g = m.geom('reservoir_' + name).id
         m.geom_priority[g] = 1
@@ -78,7 +84,7 @@ def turn(br, goal):
 class Transfer:
     """20 Hz simulated pickup-to-bin motion. No object position feedback."""
 
-    def __init__(self, pose, side, feedback=None):
+    def __init__(self, pose, side, feedback=None, *, before_withdraw=()):
         closed = 72  # Increase grip gradually as the arm rises above the chassis.
         self.feedback = feedback
         self.open_delay = 0
@@ -88,6 +94,7 @@ class Transfer:
             ('Поворот к контейнеру', 65, (45, 80, closed), 173 * side),
             ('Центрирование', 13, (36, 55, 88), 171 * side),
             ('Разжим над контейнером', 12, (36, 55, 108), 171 * side),
+            *before_withdraw,
             ('Отвод руки', 25, (45, 80, 124), 172 * side),
             ('Возврат руки', 66, (45, 80, 124), 0),
             ('Обзор', 26, (90, 90, 124), 0),

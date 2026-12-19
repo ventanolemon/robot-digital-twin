@@ -209,7 +209,7 @@ def broadcast(node, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
-    source.add_argument('--url', default='http://127.0.0.1:8777', help='Адрес сервера симулятора')
+    source.add_argument('--url', default='http://127.0.0.1:8778', help='Адрес сервера симулятора')
     source.add_argument('--replay', type=Path, help='Публиковать один JSON-снимок без сети')
     source.add_argument('--stdin', action='store_true', help='Читать снимки NDJSON в UTF-8 до конца потока')
     parser.add_argument('--rate', type=float, default=20., help='Частота запросов или повтора в Гц')
