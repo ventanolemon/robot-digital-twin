@@ -247,6 +247,8 @@
     <div id="channels">
       <div>Левый<b id="range1"></b></div><div>Центр<b id="range0"></b></div><div>Правый<b id="range2"></b></div>
     </div>
+    <div id="sonar-limits" class="note"></div>
+    <div id="sonar-duty" class="note"></div>
     <div id="sonar-state"></div>
     <div id="block-contact" role="status"></div>
     <div id="last-stop" class="note"></div>
@@ -1198,8 +1200,12 @@ function updateCourse(s) {
   const waiting = s.collection.phase === 'Нет прохода';
   const names = ['центр','левый','правый'];
   const echo = (c.bypass || []).map((v,i) => v !== c.none ? names[i]+' '+v+' мм' : '').filter(Boolean);
-  setText('sonar-state', waiting ? 'Нужна помощь · освободите путь' :
-    c.stop.some(Boolean) && !s.collection.active ? 'Защитный стоп · вперёд нельзя' : s.collection.phase);
+  setText('sonar-limits',(c.collecting ? 'Сбор' : s.collection.active ? 'Поиск' : 'Ожидание / вручную')+
+    ' · стоп при < '+c.limits[0]+' мм по центру, < '+c.limits[1]+' мм по бокам');
+  setText('sonar-duty','ШИМ · левый '+f(c.duty[0]*100,1)+'%, правый '+f(c.duty[1]*100,1)+'%');
+  const lock = c.stop.some(Boolean) ? 'Оба борта заблокированы' : 'Для движения нужна новая команда';
+  setText('sonar-state', c.locked ? (s.collection.active ? s.collection.phase+' · ' : '')+lock :
+    waiting ? 'Нужна помощь · освободите путь' : s.collection.phase);
   setText('block-contact', c.contact ? 'Было касание блока №'+c.contact : '');
   setText('last-stop',echo.length ? 'Объезд №'+c.count+' · '+echo.join(', ') :
     'Объезд · центр < '+c.avoid[0]+' мм, бока < '+c.avoid[1]+' мм');

@@ -118,6 +118,10 @@ def trial(sim, preset):
             visible = initial[initial[:, 2] > 0]
             insert = False
         sim.step()
+        if br.tw.uno.drive_locked or br.tw.uno.front_blocked:
+            if (any(h.duty for h in br.tw.bridges)
+                    or any(o['u'] or o['duty'] for o in br.tw.uno.out)):
+                raise RuntimeError('Ненулевой ШИМ при заблокированном приводе')
         if route.time is None:
             route.sample(visible)
             if controller.pick or not controller.active:
@@ -133,7 +137,7 @@ def trial(sim, preset):
             raise RuntimeError('Расстановка изменилась во время заезда')
         if nav.stage not in seen:
             seen.add(nav.stage)
-            if nav.stage == ('back' if preset == 'insert' else 'look'):
+            if nav.stage == 'look':
                 print(f'  начало {br.t:.3f} с, Ц/Л/П {nav.last} мм', flush=True)
         # World coordinates are used by the evaluator only.
         if rear:
@@ -144,6 +148,8 @@ def trial(sim, preset):
             side = -1 if preset in ('left', 'swap', 'stagger') else 1
             # Lateral separation of the chassis and the first block.
             passed |= side * (br.d.qpos[1] - initial[0, 1]) > nav.half_width + route.half
+    if controller.transfer and controller.transfer.open_delay:
+        print(f'  ожидание суставов перед разжимом, тактов {controller.transfer.open_delay}')
     if nav.last:
         print(f'  углы плана {nav.angle:.1f}° и {nav.in_angle:.1f}°')
     if route.gap <= 0 or br.course.contact:
@@ -159,8 +165,20 @@ def trial(sim, preset):
         return False
     if preset == 'stagger' and not (nav.keep > 0 and nav.side == -1):
         return False
-    if preset == 'insert' and 'back' not in seen:
-        return False
+    if preset == 'insert':
+        if insert or controller.phase != 'Защитный стоп' or not br.tw.uno.drive_locked:
+            return False
+        for remove in (False, True):
+            if remove:
+                sim._apply(dict(cmd='block', index=0, remove=True))
+            for _ in range(round(1/br.mj_dt)):
+                sim.step()
+                if (controller.active or controller.wheels != (0, 0)
+                        or any(h.duty for h in br.tw.bridges)
+                        or any(o['u'] or o['duty'] for o in br.tw.uno.out)
+                        or sim.command_error or br.d.warning.number.any()):
+                    return False
+        return not br.course.contact and not br.tw.uno.front_blocked and br.tw.uno.drive_locked
     if preset == 'swap' and not ('retry' in seen and nav.attempts == 1 and nav.side == -1):
         return False
     if rear:

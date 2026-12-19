@@ -15,6 +15,40 @@ except ModuleNotFoundError as exc:
     raise unittest.SkipTest(str(exc)) from exc
 
 
+class TestRelease(unittest.TestCase):
+    def centering(self, feedback):
+        from types import SimpleNamespace
+        from twin.oval import Transfer
+        self.br = SimpleNamespace(tw=SimpleNamespace(servos=[SimpleNamespace(angle=90.)]))
+        move = Transfer((45, 80, 72), -1, feedback)
+        move.i = 2
+        return move
+
+    def test_jaws_wait_for_both_joints_then_keep_opening_profile(self):
+        # First two samples are outside the Pick tolerance on different axes.
+        samples = iter([(36, 61, 72), (41, 55, 72), (40, 51, 72)])
+        move = self.centering(lambda: next(samples))
+        poses = [move.advance(self.br)[1] for _ in range(15)]
+        self.assertEqual(move.i, 3)
+        self.assertEqual(move.open_delay, 2)
+        self.assertTrue(all(p[2] == 72 for p in poses[:8]))
+        self.assertEqual(poses[7][:2], (36, 55))
+        standard = self.centering(None)
+        profile = [standard.advance(self.br)[1][2] for _ in range(13)]
+        self.assertEqual(standard.i, 3)
+        self.assertEqual([p[2] for p in poses[8:]], profile[6:])
+        self.assertEqual(poses[-1], (36, 55, 88))
+
+    def test_no_release_on_missing_feedback(self):
+        for reading in (None, (36, float('nan'), 72)):
+            move = self.centering(lambda: reading)
+            for _ in range(6):
+                self.assertEqual(move.advance(self.br)[1][2], 72)
+            with self.assertRaises(ValueError):
+                move.advance(self.br)
+            self.assertEqual(move.k, 6)
+
+
 class TestMount(unittest.TestCase):
     def test_six_windows_against_mounted_stl(self):
         br = build_scene(flex=True, course='clear')
@@ -125,7 +159,129 @@ class TestCourse(unittest.TestCase):
         self.assertIsNone(s.br.course)
         self.assertFalse(s.br.sonar_adr)
 
-    def test_live_insert_and_manual_reverse(self):
+    def test_limits_follow_source_mission_and_strict_comparison(self):
+        from types import SimpleNamespace
+        import mission_ver_13 as mission
+        m = mission.Mission(SimpleNamespace(grasp=None), mission.DEFAULTS.copy())
+        course = self.sim.br.course
+        for sub in (mission.SUB_WAIT, mission.SUB_SEARCH, mission.SUB_COLLECT, mission.SUB_RETURN):
+            m.sub = sub
+            centre, side = m.stop_cm()
+            course.set_collecting(sub == mission.SUB_COLLECT)
+            limits = (centre*10, side*10, side*10)
+            self.assertEqual(course.limits, limits)
+            self.assertEqual(limits, (50, 50, 50) if sub == mission.SUB_COLLECT else (150, 100, 100))
+            for i in range(3):
+                for delta in (-1, 0, 1):
+                    packet = list(limits)
+                    packet[i] += delta
+                    self.sim.br.tw.uno.sonar_mm = tuple(packet)
+                    course.set_collecting(sub == mission.SUB_COLLECT)
+                    self.assertEqual(course.status()['stop'], [j == i and delta < 0 for j in range(3)])
+                    self.assertEqual(self.sim.br.tw.uno.front_blocked, delta < 0)
+            self.assertFalse(any(blocked((NO_ECHO_MM, 0, NO_ECHO_MM), limits)))
+
+    def test_visual_approach_loss_and_manual_thresholds(self):
+        from twin.ring_navigation import Observation
+        c, course = self.sim.collection, self.sim.br.course
+        c.restart()
+        self.assertEqual(course.limits, STOP_MM)
+        c.obs = Observation(.44, 0., 'far')
+        c.navigate()
+        c.send()
+        self.assertEqual(course.limits, (50,)*3)
+        c.obs = None
+        c.navigate()
+        c.send()
+        self.assertEqual(course.limits, STOP_MM)
+        c.obs = Observation(.44, 0., 'far')
+        c.navigate()
+        c.send()
+        self.assertEqual(course.limits, (50,)*3)
+        c.switch_control(True)
+        self.assertEqual(course.limits, STOP_MM)
+
+    def assert_drive_off(self):
+        tw = self.sim.br.tw
+        self.assertEqual(tw.uno.setpoint, [0, 0])
+        self.assertEqual(tw.uno.integ, [0, 0])
+        self.assertEqual(tw.uno.err_prev, [0, 0])
+        for cmd, bridge in zip(tw.uno.out, tw.bridges):
+            self.assertEqual((cmd['u'], cmd['duty'], bridge.duty), (0, 0, 0))
+
+    def test_pid_stop_both_sides_and_no_restart(self):
+        s = self.sim
+        for left, right in ((30, 30), (30, -30), (-30, 30)):
+            with self.subTest(left=left, right=right):
+                s._apply(dict(cmd='course', preset='clear'))
+                b = s.br
+                s._apply(dict(cmd='drive', vl=left, vr=right))
+                for _ in range(round(1/b.mj_dt)):
+                    s.step()
+                self.assertTrue(any(h.duty for h in b.tw.bridges))
+                s._apply(dict(cmd='block', ahead=True))
+                self.assertTrue(b.tw.uno.front_blocked)
+                self.assert_drive_off()
+                for _ in range(round(1/b.mj_dt)):
+                    s.step()
+                    self.assert_drive_off()
+                s._apply(dict(cmd='drive', vl=left, vr=right))
+                s._apply(dict(cmd='block', index=0, remove=True))
+                self.assertFalse(b.tw.uno.front_blocked)
+                for _ in range(round(.2/b.mj_dt)):
+                    s.step()
+                    self.assert_drive_off()
+                s._apply(dict(cmd='drive', vl=-30, vr=-30))
+                for _ in range(round(.2/b.mj_dt)):
+                    s.step()
+                self.assertTrue(all(h.duty for h in b.tw.bridges))
+                self.assertEqual(b.tw.uno.setpoint, [-30, -30])
+
+    def test_auto_interlock_requires_fresh_start(self):
+        s = self.sim
+        s._apply(dict(cmd='course', preset='clear', demo=True))
+        b = s.br
+        for _ in range(round(2/b.mj_dt)):
+            s.step()
+        self.assertGreater(min(s.collection.wheels), 0)
+        self.assertEqual(b.course.limits, (50,)*3)
+        s._apply(dict(cmd='block', ahead=True))
+        for _ in range(round(.2/b.mj_dt)):
+            s.step()
+        self.assertEqual(s.collection.phase, 'Защитный стоп')
+        self.assertEqual(b.course.limits, STOP_MM)
+        self.assert_drive_off()
+        s._apply(dict(cmd='collect'))
+        self.assertFalse(s.collection.active)
+        s._apply(dict(cmd='block', index=0, remove=True))
+        for _ in range(round(.2/b.mj_dt)):
+            s.step()
+            self.assert_drive_off()
+        self.assertFalse(s.collection.active)
+        s._apply(dict(cmd='collect'))
+        for _ in range(round(2/b.mj_dt)):
+            s.step()
+        self.assertTrue(s.collection.active)
+        self.assertFalse(b.tw.uno.drive_locked)
+        self.assertTrue(any(h.duty for h in b.tw.bridges))
+
+    def test_normal_zero_command_still_brakes(self):
+        s = self.sim
+        s._apply(dict(cmd='course', preset='clear'))
+        b = s.br
+        s._apply(dict(cmd='drive', vl=30, vr=30))
+        for _ in range(round(1/b.mj_dt)):
+            s.step()
+        s._apply(dict(cmd='drive', vl=0, vr=0))
+        braking = False
+        for _ in range(round(.2/b.mj_dt)):
+            s.step()
+            if not any(b.tw.uno.setpoint):
+                braking |= any(out['u'] < 0 for out in b.tw.uno.out)
+        self.assertTrue(braking)
+        self.assertFalse(b.tw.uno.drive_locked)
+
+    def test_no_reverse_until_clear_and_new_command(self):
         s = self.sim
         s._apply(dict(cmd='course', preset='clear'))
         s._apply(dict(cmd='drive', vl=60, vr=60))
@@ -139,11 +295,18 @@ class TestCourse(unittest.TestCase):
         self.assertTrue(b.tw.uno.front_blocked)
         self.assertEqual(s.collection.wheels, (0, 0))
         self.assertEqual(b.tw.uno.setpoint, [0, 0])
-        x = b.d.qpos[0]
         s._apply(dict(cmd='drive', vl=-60, vr=-60))
         for _ in range(150):
             s.step()
-        self.assertLess(b.d.qpos[0], x)
+            self.assert_drive_off()
+        s._apply(dict(cmd='block', index=0, remove=True))
+        for _ in range(100):
+            s.step()
+            self.assert_drive_off()
+        s._apply(dict(cmd='drive', vl=-60, vr=-60))
+        for _ in range(100):
+            s.step()
+        self.assertEqual(b.tw.uno.setpoint, [-60, -60])
         self.assertFalse(s.command_error)
 
     def test_layout_restore_and_validation(self):
@@ -234,19 +397,13 @@ class TestCourse(unittest.TestCase):
         self.assertEqual(s.br.course.layout(), edited)
         self.assertEqual(sum(bool(p) for p in edited['blocks']), 41)
 
-    def test_recheck_before_giving_up_on_a_turn(self):
-        for cleared in (False, True):
-            self.sim._apply(dict(cmd='course', preset='front'))
-            nav = self.sim.collection.detour
-            nav.step(0, (233, 9990, 9990), 0, 0, 0)
-            blocked_turn = (9990, 9990, 70)
-            self.assertEqual(nav.step(1, blocked_turn, 0, 0, 0), (0, 0))
-            self.assertEqual(nav.stage, 'look')
-            packet = (9990,)*3 if cleared else blocked_turn
-            self.assertEqual(nav.step(2, packet, 0, 0, 0), (0, 0))
-            self.assertEqual(nav.stage, 'retry' if cleared else 'help')
-            if not cleared:
-                self.assertIn('правый 70 мм', nav.reason)
+    def test_turn_interlock_does_not_retry_after_clear(self):
+        nav = self.sim.collection.detour
+        nav.step(0, (233, 9990, 9990), 0, 0, 0)
+        self.assertEqual(nav.step(1, (9990, 9990, 70), 0, 0, 0), (0, 0))
+        self.assertIn('правый 70 мм', nav.reason)
+        self.assertEqual(nav.step(2, (9990,)*3, 0, 0, 0), (0, 0))
+        self.assertEqual(nav.stage, 'help')
 
     def test_second_block_seen_only_mid_turn(self):
         nav = self.sim.collection.detour

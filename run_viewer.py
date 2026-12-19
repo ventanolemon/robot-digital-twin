@@ -257,6 +257,12 @@ class Sim:
                 self.mode = 'manual'
                 self.manual = {'vl': 0.0, 'vr': 0.0, 'th': [115.0] + [float(s.angle) for s in self.br.tw.servos[1:]]}
         elif name == 'drive' and self.sc is None:
+            if self.collection and self.br.course and (cmd.get('vl') or cmd.get('vr')):
+                if not self.br.course.request_drive():
+                    self.manual.update(vl=0, vr=0)
+                    return
+                if self.collection.phase == 'Защитный стоп':
+                    self.collection.phase, self.collection.message = 'Ручное управление', ''
             self.manual['vl'] = max(-100.0, min(100.0, float(cmd.get('vl', 0.0))))
             self.manual['vr'] = max(-100.0, min(100.0, float(cmd.get('vr', 0.0))))
             if self.collection and self.collection.frozen and (self.manual['vl'] or self.manual['vr']):

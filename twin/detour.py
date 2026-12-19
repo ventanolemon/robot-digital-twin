@@ -168,7 +168,6 @@ class Detour:
 
     def enter(self, stage, now, distance=0):
         self.stage, self.since, self.start = stage, now, distance
-        self.braked = None
 
     def other_side(self, now):
         self.attempts += 1
@@ -203,6 +202,11 @@ class Detour:
             return IDLE
         if len(packet) != 3 or not all(packet):
             return self.fail('Нет данных от трёх сонаров. Проверьте связь.')
+        # Bypass belongs to search, including the transition out of approach.
+        if any(blocked(packet)):
+            i = blocked(packet).index(True)
+            name = ('центр', 'левый', 'правый')[i]
+            return self.fail(f'Защитный стоп, {name} {packet[i]} мм.')
         c, l, r = packet
         cfg = self.cfg
         if self.stage is None:
@@ -226,25 +230,11 @@ class Detour:
             if self.wall:
                 self.face = max(faces)
             self.plan()
-            self.enter('back' if any(blocked(packet)) else 'look', now, distance)
+            self.enter('look', now, distance)
         direction = 'слева' if self.side > 0 else 'справа'
         stage = self.stage
         if now - self.since > 8:
             return self.fail('Манёвр не завершён за отведённое время.')
-        if stage == 'back':
-            self.phase = 'Объезд · отъезд от преграды'
-            back = self.start - distance
-            if back < cfg.back_m and any(blocked(packet)):
-                v = approach_speed(back - cfg.back_m)
-                return v, v
-            if any(blocked(packet)):
-                return self.fail('После отъезда бампер всё ещё заблокирован.')
-            self.face += back
-            self.hits = [(x + back, y) for x, y in self.hits]
-            self.plan()
-            self.enter('look', now)
-            return IDLE
-
         if stage in ('look', 'parallel', 'inward', 'restore', 'retry', 'rear_scan', 'confirm_rear', 'flank'):
             angle, after, label = {
                 'confirm_rear': (180*self.side, 'exit', 'Перепроверяю задний выход'),
@@ -258,21 +248,6 @@ class Detour:
             }[stage]
             self.phase = label
             error = self.base + angle - yaw
-            if any(blocked(packet)):
-                # Uno forbids forward torque on either side. Let the wheels
-                # settle and recheck instead of trying a blind pivot/reverse.
-                if self.braked is None:
-                    self.braked = now
-                self.phase = 'Торможение · повторный замер'
-                if now - self.braked < cfg.scan_max_age:
-                    return IDLE
-                i = blocked(packet).index(True)
-                name = ('центр', 'левый', 'правый')[i]
-                return self.fail(f'Поворот заблокирован, {name} {packet[i]} мм. Сзади нет датчиков.')
-            if self.braked is not None:
-                self.braked = None
-                if stage == 'look':
-                    return self.other_side(now)
             if stage in ('look', 'rear_scan', 'confirm_rear') and self.wall:
                 self.scan_wall(packet, yaw)
                 if stage == 'look' and self.adjusted:
@@ -349,8 +324,6 @@ class Detour:
         }[stage]
         self.phase = label
         remaining = goal - (distance - self.start)
-        if any(blocked(packet)):
-            return self.fail('Преграда на пути манёвра.')
         if stage == 'return':
             clearance = min(d-limit for d, limit in zip(packet, STOP_MM))/1000
             if (not self.wall and cfg.margin < clearance < remaining + cfg.margin

@@ -211,6 +211,8 @@ class Uno:
         self.rx = bytearray()
         self.sonar_mm = (0, 0, 0)
         self.front_blocked = False
+        self.drive_locked = False
+        self.drive_after = 0.0
         self.setpoint = [0.0, 0.0]
         self.servo_cmd = [90, 90, 90, 90]
         self.flags = 0
@@ -268,17 +270,22 @@ class Uno:
                 self.crc_errors += 1
                 del self.rx[:1]
 
+    def stop_drive(self):
+        self.drive_locked = True
+        for i in (0, 1):
+            self.setpoint[i] = self.integ[i] = self.err_prev[i] = 0.0
+            self.out[i].update(u=0.0, duty=0.0, fwd=True)
+
     # ---- цикл управления
     def step(self, t):
         self.t = t
         self._parse()
-        if self.front_blocked:
-            # Uno ver_10 pollSonars: cut positive commands immediately.
-            # Reverse remains available. Normal PID gains are unchanged.
-            for i, command in enumerate(self.setpoint):
-                if command > 0:
-                    self.setpoint[i] = self.integ[i] = self.err_prev[i] = 0.0
-                    self.out[i] = dict(u=0.0, duty=0.0, fwd=True)
+        # Both bridges stay off even between PID ticks. Wheel feedback,
+        # arm control, watchdog and telemetry still run while stopped.
+        if self.front_blocked or self.drive_locked:
+            self.stop_drive()
+        elif t < self.drive_after:
+            self.setpoint = [0., 0.]
         dt = self.P('pid.dt')
         if t + 1e-12 < self.next_ctrl:
             return
@@ -296,7 +303,7 @@ class Uno:
             self.integ = [0.0, 0.0]
             self.err_prev = [0.0, 0.0]
             self.out = [dict(u=0.0, duty=0.0, fwd=True), dict(u=0.0, duty=0.0, fwd=True)]
-        else:
+        elif not self.drive_locked and t >= self.drive_after:
             self._pid(dt)
         self._servos()
         self._telemetry()

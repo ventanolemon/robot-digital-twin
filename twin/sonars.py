@@ -24,8 +24,8 @@ SIDE = 12
 CAPACITY = 4 * SIDE
 
 
-def blocked(mm):
-    return [0 < d < limit for d, limit in zip(mm, STOP_MM)]
+def blocked(mm, limits=STOP_MM):
+    return [0 < d < limit for d, limit in zip(mm, limits)]
 
 
 def install(root, geo):
@@ -86,7 +86,21 @@ def measure(br):
         d.sensordata[adr] = r if valid else -1
         br.sonar_mm[name] = max(20, math.floor(1000*r)) if valid else NO_ECHO_MM
     br.tw.uno.sonar_mm = tuple(br.sonar_mm[name] for name in WINDOWS)
-    br.tw.uno.front_blocked = any(blocked(br.tw.uno.sonar_mm))
+    limits = br.course.limits if getattr(br, 'course', None) else STOP_MM
+    protect(br.tw, limits)
+    if getattr(br, 'course', None) and br.tw.uno.front_blocked:
+        br.course.last_stop = br.tw.uno.sonar_mm
+
+
+def protect(tw, limits):
+    uno = tw.uno
+    uno.front_blocked = any(blocked(uno.sonar_mm, limits))
+    if uno.front_blocked and not uno.drive_locked:
+        # Editor updates can happen even when the physics clock is paused.
+        uno.stop_drive()
+        tw.pi.vl = tw.pi.vr = 0
+        for bridge in tw.bridges:
+            bridge.set(0., True)
 
 
 class Course:
@@ -95,7 +109,12 @@ class Course:
         self.br, self.scene = br, scene
         self.h = br.geo['shared']['wheel_d'] / 2
         from nav_ver_13 import NavConfig
+        from mission_ver_13 import DEFAULTS
         self.cfg = NavConfig()
+        # Mission.stop_cm() uses centimetres, unlike the 0x5B range fields.
+        self.normal = (DEFAULTS['stop_search_return_cm']*10,) + (DEFAULTS['stop_side_cm']*10,)*2
+        self.collect = (DEFAULTS['stop_collect_cm']*10,)*3
+        self.limits = self.normal
         self.detour = None
         self.last_stop = None
         self.contact = None
@@ -141,6 +160,22 @@ class Course:
                 # Block 1 dragged into the left opening in the saved exercise.
                 self.move(0, .00928643508694655, .42663311480623145)
         measure(br)
+
+    def set_collecting(self, collecting):
+        self.limits = self.collect if collecting else self.normal
+        protect(self.br.tw, self.limits)
+        if self.br.tw.uno.front_blocked:
+            self.last_stop = self.br.tw.uno.sonar_mm
+
+    def request_drive(self):
+        tw = self.br.tw
+        if tw.uno.front_blocked:
+            return False
+        if tw.uno.drive_locked:
+            # Drop old wheel commands still travelling over the simulated USB link.
+            tw.uno.drive_after = tw.t + tw.link_down.delay
+            tw.uno.drive_locked = False
+        return True
 
     def layout(self):
         return dict(blocks=[p[:2].tolist() if p[2] > 0 else None for p in self.br.d.mocap_pos],
@@ -220,11 +255,12 @@ class Course:
         return dict(avoid=(cfg.sonar_avoid_cm*10, cfg.side_avoid_cm*10),
                     scene='custom' if self.edited else self.scene, preset=self.scene,
                     bypass=self.detour.last if self.detour else None,
-                    count=self.detour.count if self.detour else 0, mm=mm, limits=STOP_MM,
+                    count=self.detour.count if self.detour else 0, mm=mm, limits=self.limits, collecting=self.limits == self.collect,
                     options=self.detour.options if self.detour else None,
                     revised=bool(self.detour and self.detour.revised),
                     rear_exit=bool(self.detour and self.detour.rear_exit),
-                    stop=blocked(mm), none=NO_ECHO_MM, last=self.last_stop,
+                    duty=[h.duty for h in br.tw.bridges],
+                    locked=br.tw.uno.drive_locked, stop=blocked(mm, self.limits), none=NO_ECHO_MM, last=self.last_stop,
                     travel=self.travel, angles=(self.detour.angle, self.detour.in_angle)
                     if self.detour and self.detour.last else None,
                     contact=self.contact, edited=self.edited, **self.layout())
