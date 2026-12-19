@@ -14,12 +14,18 @@ def cube_observation(image, fovy=40.):
     Input is BGR or the unannotated camera JPEG. Only pixels and the nominal
     cube size are used. Both horizontal edges must lie inside the image.
     """
+    sightings = cube_observations(image, fovy)
+    return sightings[0] if sightings else None
+
+
+def cube_observations(image, fovy=40.):
+    """All complete horizontal silhouettes, nearest first."""
     if isinstance(image, (bytes, bytearray, memoryview)):
         if not len(image):
-            return None
+            return []
         image = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
     if image is None or image.ndim != 3 or image.shape[2] != 3 or not image.size:
-        return None
+        return []
     if not 0 < fovy < 180:
         raise ValueError('Invalid vertical field of view')
     rows, cols = image.shape[:2]
@@ -64,4 +70,4 @@ def cube_observation(image, fovy=40.):
             depth = EDGE_M * (f + y + h/2 - rows/2) / height
             distance = depth / math.cos(bearing)
         candidates.append((bearing, distance))
-    return min(candidates, key=lambda pair: pair[1], default=None)
+    return sorted(candidates, key=lambda pair: pair[1])

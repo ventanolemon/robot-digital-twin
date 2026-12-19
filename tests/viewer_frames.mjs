@@ -78,6 +78,8 @@ if (snapshot.stand) {
   assert.equal(getElementById('stand').value, snapshot.stand);
   assert.equal(getElementById('bench').hidden, false);
   assert.equal(getElementById('navigation').hidden, false);
+  assert.equal(getElementById('gather').hidden, snapshot.stand !== 'blocks');
+  assert.equal(getElementById('nav-memory').hidden, snapshot.stand !== 'blocks');
   assert.equal(getElementById('terrain-settings').hidden, snapshot.stand !== 'terrain');
   assert.equal(getElementById('tyres').value, snapshot.tyres);
   const surface = getElementById('surface');
@@ -184,6 +186,8 @@ if (snapshot.stand) {
   const calls = [];
   const drawing = {
     fillRect(...args){calls.push([this.fillStyle, ...args]);},
+    arc(x,y){calls.push(['marker',x,y]);},
+    fillText(id,x,y){calls.push(['label',id,x,y,this.fillStyle]);},
     translate(...args){calls.push(['pose', ...args]);},
     rotate(angle){calls.push(['yaw', angle]);},
     lineTo(...args){calls.push(['line', ...args]);},
@@ -218,8 +222,79 @@ if (snapshot.stand) {
   assert.deepEqual(calls.find(c => c[0]==='#f5ad17'),['#f5ad17',3*cell-7,1.5*cell-7,14,14]);
   getElementById('explore-stop').onclick();
   assert.deepEqual(commands.at(-1),{cmd:'stop',scene:snapshot.scene});
+  const mission = structuredClone(demo);
+  mission.stand = 'blocks';
+  const nav = mission.navigation;
+  Object.assign(nav, {active:false, mission:false, memory:[], queue:[], collected:[]});
+  stream.onmessage({data:JSON.stringify(mission)});
+  const gather = getElementById('gather');
+  assert.equal(gather.hidden,false);
+  assert.equal(gather.disabled,false);
+  assert.equal(getElementById('nav-memory').hidden,false);
+  assert.equal(getElementById('nav-queue').textContent,'—');
+  assert.equal(getElementById('nav-count').textContent,'Собрано 0');
+  vm.runInContext("keys.add('a')",ctx);
+  gather.onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'gather',scene:snapshot.scene});
+  assert.equal(vm.runInContext('keys.size',ctx),0);
+  Object.assign(nav, {active:true, mission:true, phase:'Подход к кубику', queue:[7,10], collected:[4,1],
+    memory:[
+      {id:4,x:-.99,y:-.9,state:'collected',hits:9},
+      {id:7,x:2,y:.5,state:'selected',hits:5},
+      {id:10,x:2.1,y:.55,state:'seen',hits:2},
+      {id:1,x:0,y:0,state:'collected',hits:6},
+      {id:5,x:1,y:1,state:'deferred',hits:3}
+    ]});
+  calls.length = 0;
+  stream.onmessage({data:JSON.stringify(mission)});
+  assert.equal(gather.disabled,true);
+  assert.equal(getElementById('explore').disabled,true);
+  assert.equal(getElementById('explore-stop').disabled,false);
+  assert.equal(getElementById('t-mode').textContent,'Сбор кубиков');
+  assert.equal(getElementById('nav-phase').textContent,nav.phase);
+  assert.equal(getElementById('nav-known').textContent,'В памяти 5');
+  assert.match(getElementById('nav-known').title,/№5 · отложен · наблюдений 3/);
+  assert.equal(getElementById('nav-count').textContent,'Собрано 2');
+  assert.equal(getElementById('nav-queue').textContent,'№7 → №10');
+  assert.equal(getElementById('nav-history').textContent,'№4 → №1');
+  const labels = calls.filter(c => c[0]==='label');
+  assert.equal(labels.length,5);
+  assert.deepEqual(labels[0].slice(1,4),['7',3*cell,1.5*cell+1]);
+  assert.equal(labels.find(c => c[1]==='4')[4],'#fff');
+  assert.ok(!calls.some(c => c[0]==='#f5ad17'), 'target should have only one marker');
+  const markers = calls.filter(c => c[0]==='marker');
+  for (const [i,[,x,y]] of markers.entries()) {
+    assert.ok(x>=14 && x<=canvas.width-14 && y>=14 && y<=canvas.height-14);
+    assert.ok(Math.hypot(x-cell,y-2*cell)>=28, 'number covers the robot');
+    for (const [,u,v] of markers.slice(0,i)) assert.ok(Math.hypot(x-u,y-v)>=28, 'numbers overlap');
+  }
+  getElementById('explore-stop').onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'stop',scene:snapshot.scene});
+  nav.active = false;
+  nav.phase = 'Пауза';
+  stream.onmessage({data:JSON.stringify(mission)});
+  assert.equal(gather.disabled,false);
+  assert.equal(getElementById('nav-history').textContent,'№4 → №1');
+  gather.onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'gather',scene:snapshot.scene});
+  nav.active = true;
+  nav.memory[1].state = 'pickup';
+  stream.onmessage({data:JSON.stringify(mission)});
+  assert.match(getElementById('nav-known').title,/№7 · съём/);
+  vm.runInContext("keys.add('s'); drive(); resetKeys()",ctx);
+  assert.deepEqual(commands.at(-1),{cmd:'drive',scene:snapshot.scene,vl:-40,vr:-40});
   panel.open = false;
+  calls.length = 0;
+  nav.memory[1].state = 'collected';
+  nav.collected.push(nav.queue.shift());
+  stream.onmessage({data:JSON.stringify(mission)});
+  assert.equal(calls.length,0);
+  assert.equal(getElementById('nav-history').textContent,'№4 → №1 → №7');
+  assert.equal(getElementById('nav-count').textContent,'Собрано 3');
+  assert.equal(getElementById('nav-queue').textContent,'№10');
   stream.onmessage({data:JSON.stringify(snapshot)});
+  assert.equal(getElementById('gather').hidden,snapshot.stand !== 'blocks');
+  assert.equal(getElementById('nav-memory').hidden,snapshot.stand !== 'blocks');
   if (snapshot.tyres === 'tread') {
     // Use the generated wheel geometry on both sides. A two-sector change
     // in spin should not shift the contact patch in the interpolated frame.

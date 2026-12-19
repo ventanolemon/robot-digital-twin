@@ -1,0 +1,112 @@
+"""Short Sim command sequences around the handoff from navigation to pickup."""
+import unittest
+
+import numpy as np
+
+try:
+    import mujoco  # noqa: F401
+except ModuleNotFoundError as exc:
+    raise unittest.SkipTest('нужен пакет mujoco') from exc
+
+from run_viewer import Sim
+from twin.stands import CUBES, DRIVE_HOME
+
+
+class TestGatherSim(unittest.TestCase):
+    def test_only_blocks_and_current_scene_can_start_gathering(self):
+        sim = Sim(stand='empty')
+        old = sim.scene_id
+        with self.assertRaises(ValueError):
+            sim._apply(dict(cmd='gather'))
+        self.assertFalse(sim.explorer.active)
+        sim._apply(dict(cmd='stand', stand='blocks'))
+        sim._apply(dict(cmd='gather', scene=old))
+        self.assertFalse(sim.explorer.active)
+        sim._apply(dict(cmd='gather', scene=sim.scene_id))
+        self.assertTrue(sim.explorer.mission)
+        sim._apply(dict(cmd='explore'))
+        self.assertTrue(sim.explorer.active)
+        self.assertFalse(sim.explorer.mission)
+        sim._apply(dict(cmd='stop'))
+        self.assertFalse(sim.explorer.active)
+        self.assertEqual((sim.manual['vl'], sim.manual['vr']), (0, 0))
+
+    def begin_pickup(self):
+        sim = Sim(stand='blocks')
+        self.addCleanup(lambda: sim.monitor and sim.monitor.close())
+        sim._apply(dict(cmd='block', index=0, x=.365, y=0.))
+        sim._apply(dict(cmd='gather'))
+        nav = sim.explorer
+        # Use the real forward camera and sonar. End the search sweep as soon
+        # as the already aligned cube has two distinct camera observations.
+        while sim.br.t < .60 and not nav.picking:
+            sim.step()
+            self.assertFalse(sim.command_error, sim.command_error)
+            if nav.stage == 'scan' and nav.memory.items and sim.br.motion.valid:
+                nav.choose(sim.br.t)
+        self.assertTrue(nav.picking, nav.phase)
+        self.assertGreaterEqual(nav.selected.hits, 2)
+        self.assertEqual(nav.memory.collected, [])
+        # No image is consumed during the lift. Avoid rendering unused frames.
+        sim.monitor.close()
+        sim.monitor = False
+        return sim
+
+    def test_manual_takeover_during_lift_restart_edit_and_reset(self):
+        sim = self.begin_pickup()
+        br, nav = sim.br, sim.explorer
+        original = br.d.mocap_pos.copy()
+        while br.t < 2.6 and br.d.mocap_pos[0, 2] < br.course.h + .04:
+            sim.step()
+        self.assertGreater(br.d.mocap_pos[0, 2], br.course.h + .035)
+        self.assertIsNotNone(sim.pickup)
+        self.assertEqual(nav.memory.collected, [])
+        sim._apply(dict(cmd='drive', vl=-15., vr=-15.))
+        self.assertIsNone(sim.pickup)
+        self.assertFalse(nav.active or nav.picking or nav.mission)
+        self.assertIsNone(nav.selected)
+        self.assertEqual(nav.memory.items[0].state, 'seen')
+        self.assertEqual(nav.memory.collected, [])
+        np.testing.assert_array_equal(br.d.mocap_pos, original)
+        self.assertEqual((sim.manual['vl'], sim.manual['vr']), (-15., -15.))
+        self.assertEqual(sim.manual['th'], DRIVE_HOME)
+
+        sim._apply(dict(cmd='gather'))
+        self.assertTrue(sim.explorer.mission)
+        self.assertEqual((sim.manual['vl'], sim.manual['vr']), (0., 0.))
+        self.assertFalse(sim.explorer.picking)
+        self.assertTrue(sim.explorer.memory.items)
+        sim._apply(dict(cmd='block', index=0, x=.61, y=.08))
+        self.assertFalse(sim.explorer.active)
+        self.assertEqual(sim.explorer.memory.items, [])
+        self.assertEqual(br.course.layout()['blocks'][0], [.61, .08])
+        sim._apply(dict(cmd='gather'))
+        scene = sim.scene_id
+        sim._apply(dict(cmd='reset'))
+        self.assertGreater(sim.scene_id, scene)
+        self.assertIsNone(sim.pickup)
+        self.assertFalse(sim.explorer.active)
+        self.assertEqual(sim.snapshot['navigation']['collected'], [])
+        self.assertEqual(sim.snapshot['drive']['blocks'][0], list(CUBES[0]))
+        self.assertEqual(sim.manual['th'], DRIVE_HOME)
+
+    def test_success_updates_scene_and_memory_once(self):
+        sim = self.begin_pickup()
+        nav = sim.explorer
+        target = nav.selected.id
+        while sim.br.t < 3.4 and nav.picking:
+            sim.step()
+            self.assertFalse(sim.command_error, sim.command_error)
+        sim._publish()
+        self.assertIsNone(sim.pickup)
+        self.assertFalse(nav.picking)
+        self.assertTrue(nav.mission)
+        self.assertEqual(sim.snapshot['navigation']['collected'], [target])
+        self.assertIsNone(sim.snapshot['drive']['blocks'][0])
+        self.assertIsNone(sim.br.course.contact)
+        sim._apply(dict(cmd='stop'))
+        sim._apply(dict(cmd='gather'))
+        self.assertTrue(nav.active)
+        self.assertFalse(nav.picking)
+        self.assertEqual(nav.memory.collected, [target])
+        self.assertEqual(nav.memory.items[0].state, 'collected')

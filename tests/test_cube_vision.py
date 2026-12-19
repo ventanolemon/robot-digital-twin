@@ -13,7 +13,7 @@ except ModuleNotFoundError as exc:
 
 from run_viewer import Sim
 from twin.camera_views import CameraViews
-from twin.cube_vision import cube_observation
+from twin.cube_vision import cube_observation, cube_observations
 from twin.stands import CUBES, LANES
 
 
@@ -53,6 +53,10 @@ class TestCubeVision(unittest.TestCase):
         self.check_cube(br, views, 2.15, 0.)
         br.course.move(1, 1.45, .50)  # nearer cube at +21 degrees
         self.check_cube(br, views, 1.45, .50)
+        detections = cube_observations(views.images['far'])
+        self.assertEqual(len(detections), 2)
+        self.assertLess(detections[0][1], detections[1][1])
+        self.assertGreater(detections[0][0], detections[1][0])
         br.course.clear()
         br.course.move(0, .65, .22)  # left edge outside frame
         self.assertEqual(self.observations(br, views), (None, None))

@@ -104,11 +104,17 @@
   #navigation summary { color:var(--accent); cursor:pointer; font-weight:600; }
   #navigation .row { margin:8px 0 4px; }
   #explore { flex:1; }
+  #gather { flex:0 0 100%; }
   #nav-phase { font-size:12px; font-weight:600; }
+  #nav-memory { font-size:12px; background:#fff; padding:5px 7px; border-radius:6px; margin-top:5px; }
+  #nav-memory dl { display:grid; grid-template-columns:auto 1fr; gap:1px 7px; margin:3px 0 0; }
+  #nav-memory dt { color:var(--muted); }
+  #nav-memory dd { margin:0; overflow-wrap:anywhere; }
   #nav-map { display:block; width:100%; margin-top:6px; border-radius:5px; }
-  #nav-info, #nav-key { display:flex; gap:5px; justify-content:space-between; font-size:11px; margin-top:4px; }
+  #nav-info, .nav-key { display:flex; gap:5px; justify-content:space-between; font-size:11px; margin-top:4px; }
   #nav-info { color:var(--muted); font-variant-numeric:tabular-nums; }
-  #nav-key span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:3px; background:var(--swatch); }
+  .nav-key span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:3px; background:var(--swatch); }
+  #nav-memory-key span::before { border-radius:50%; border:1px solid #254859; }
   body.stand #quick, body.stand #goal-title, body.stand #goal-title+table, body.stand #cams [data-cam="obj"] { display:none; }
   body.stand #hint { display:none; }
   body.stand #stagebar { bottom:16px; }
@@ -487,21 +493,38 @@
   <details id="navigation" hidden>
     <summary>Автопоиск и карта</summary>
     <div class="row">
-      <button class="primary" id="explore">Искать кубики</button>
+      <button class="primary" id="explore" title="Найти один кубик и остановиться">Искать кубики</button>
       <button class="danger" id="explore-stop" disabled>Стоп поиска</button>
+      <button class="primary" id="gather" hidden aria-describedby="gather-note">Собрать кубики</button>
     </div>
     <div id="nav-phase" role="status"></div>
+    <div id="nav-memory" hidden>
+      <div class="srow">
+        <b id="nav-known"></b>
+        <b class="good" id="nav-count"></b>
+      </div>
+      <dl>
+        <dt>Очередь</dt><dd id="nav-queue"></dd>
+        <dt>Порядок сбора</dt><dd id="nav-history"></dd>
+      </dl>
+    </div>
     <div id="nav-map-panel" hidden>
-      <canvas id="nav-map" width="420" height="420" role="img" aria-label="Карта робота и план пути"
+      <canvas id="nav-map" width="420" height="420" role="img" aria-label="Карта робота, план пути и номера обнаруженных кубиков"
               title="Серые клетки ещё не изучены. Белые свободны. Ось X направлена вправо, Y вверх."></canvas>
       <div id="nav-info"><span>Сетка 1 м</span><span id="nav-coverage"></span></div>
-      <div id="nav-key">
+      <div id="nav-key" class="nav-key">
         <span style="--swatch:#254859">Преграда</span>
         <span style="--swatch:#006f67">Путь</span>
         <span style="--swatch:#235bb4">Робот</span>
         <span style="--swatch:#f5ad17">Цель</span>
       </div>
+      <div class="nav-key" id="nav-memory-key" hidden>
+        <span style="--swatch:#fff2b6">Замечен</span>
+        <span style="--swatch:#90a5b0">Отложен</span>
+        <span style="--swatch:#08734c">Собран</span>
+      </div>
     </div>
+    <p class="note" id="gather-note" hidden>Робот нумерует кубики по мере обнаружения. Для неподвижных кубиков используется модель съёма. После остановки нажмите «Собрать кубики» ещё раз для продолжения.</p>
     <p class="note">WASD — взять управление. Пробел — стоп.</p>
   </details>
   <div id="driving">
@@ -1545,7 +1568,8 @@ function updateUI(s) {
   setText('t-time', f(s.t, 2) + ' с');
   setText('t-speed', f(s.speed, 2) + '×' + (s.speed < s.speed_set - 0.05 ? ' (задано ' + f(s.speed_set, 2) + '×)' : ''));
   const livePhase = s.collection?.hand && s.collection.frozen ? 'Рука · пауза' : s.collection?.phase;
-  setText('t-mode', s.replay ? 'Повтор' : s.collection ? livePhase : p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : s.navigation?.active ? 'Автопоиск' : 'ручной');
+  const navigationMode = s.navigation?.mission ? 'Сбор кубиков' : 'Автопоиск';
+  setText('t-mode', s.replay ? 'Повтор' : s.collection ? livePhase : p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : s.navigation?.active ? navigationMode : 'ручной');
   $('b-bump').classList.toggle('on', t.bump);
   for (const [tag, q] of Object.entries(t.suspension)) {
     setText('t-' + tag, f(q.travel_mm, 2) + ' / ' + f(q.compression_mm, 2));
@@ -1778,8 +1802,52 @@ function updateBraking(guard) {
   setText('brake-last',b.last_mm == null ? '—' : f(b.last_mm,1)+' мм');
 }
 
-// Use only the controller's occupancy grid, pose and plan. No scene geometry.
-function drawNavigationMap(nav) {
+const cubeStates = {
+  seen:['#fff2b6','замечен'], selected:['#f5ad17','выбран'], pickup:['#f5ad17','съём'],
+  deferred:['#90a5b0','отложен'], collected:['#08734c','собран']
+};
+const currentCube = item => item.state === 'selected' || item.state === 'pickup';
+function drawCubeMemory(ctx, memory, X, Y, w, h, robot) {
+  // Keep the current target at its measured position where possible. If
+  // another label would cover it or the robot, connect it to a nearby spot.
+  const occupied = [robot], labels = [];
+  const offsets = [[0,0],[0,-1],[1,0],[0,1],[-1,0],[1,-1],[1,1],[-1,-1],[-1,1]];
+  ctx.save();
+  ctx.font = 'bold 20px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = '#153a49';
+  ctx.lineWidth = 2;
+  ctx.fillStyle = ctx.strokeStyle;
+  for (const item of [...memory].sort((a,b) => currentCube(b)-currentCube(a))) {
+    const x = X(item.x), y = Y(item.y);
+    if (x < 0 || x > w || y < 0 || y > h) continue;
+    const spots = offsets.map(([dx,dy]) => [
+      Math.max(16,Math.min(w-16,x+dx*32)), Math.max(16,Math.min(h-16,y+dy*32))
+    ]);
+    const [u,v] = spots.find(([a,b]) => occupied.every(([p,q]) => Math.hypot(a-p,b-q) >= 31)) || spots[0];
+    occupied.push([u,v]);
+    labels.push({item,u,v});
+    if (u !== x || v !== y) {
+      ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(u,v); ctx.stroke();
+      ctx.fillRect(x-3,y-3,6,6);
+    }
+  }
+  for (const {item,u,v} of labels) {
+    ctx.beginPath();
+    ctx.arc(u,v,14,0,2*Math.PI);
+    ctx.fillStyle = cubeStates[item.state][0];
+    ctx.fill();
+    ctx.lineWidth = currentCube(item) ? 4 : 2;
+    ctx.stroke();
+    ctx.fillStyle = item.state === 'collected' ? '#fff' : '#102c37';
+    ctx.fillText(String(item.id),u,v+1,24);
+  }
+  ctx.restore();
+}
+
+// Use only the controller's occupancy grid, pose, observations and plan.
+function drawNavigationMap(nav, memory = []) {
   const {width, height, resolution, grid, origin:[x0,y0], pose:[x,y,yaw]} = nav;
   const canvas = $('nav-map'), ctx = canvas.getContext('2d');
   const cell = Math.max(1,Math.floor(448/Math.max(width,height)));
@@ -1808,7 +1876,7 @@ function drawNavigationMap(nav) {
     ctx.strokeStyle = '#006f67';
     ctx.stroke();
   }
-  if (nav.target) {
+  if (nav.target && !memory.some(currentCube)) {
     const left = X(nav.target[0])-7, top = Y(nav.target[1])-7;
     ctx.fillStyle = '#f5ad17';
     ctx.fillRect(left,top,14,14);
@@ -1816,6 +1884,7 @@ function drawNavigationMap(nav) {
     ctx.lineWidth = 2;
     ctx.strokeRect(left,top,14,14);
   }
+  if (memory.length) drawCubeMemory(ctx,memory,X,Y,w,h,[X(x),Y(y)]);
   ctx.save();
   ctx.translate(X(x),Y(y));
   ctx.rotate(-yaw);
@@ -1835,9 +1904,25 @@ function updateNavigation(s) {
   const nav = s.navigation;
   $('navigation').hidden = !s.stand;
   if (!s.stand) return;
+  const blocks = s.stand === 'blocks';
+  const memory = blocks ? nav?.memory || [] : [];
+  $('gather').hidden = $('gather-note').hidden = $('nav-memory').hidden = !blocks;
+  $('nav-memory-key').hidden = !memory.length;
+  $('explore').classList.toggle('primary', !blocks);
+  $('gather').disabled = !blocks || !!nav?.active;
   $('explore').disabled = !!nav?.active;
   $('explore-stop').disabled = !nav?.active;
+  setText('explore-stop',nav?.mission ? 'Стоп' : 'Стоп поиска');
   setText('nav-phase',nav?.phase || 'Поиск жёлтых кубиков по камере');
+  if (blocks) {
+    const order = ids => ids?.length ? ids.map(id => '№'+id).join(' → ') : '—';
+    setText('nav-known','В памяти '+memory.length);
+    $('nav-known').title = memory.map(item =>
+      '№'+item.id+' · '+cubeStates[item.state][1]+' · наблюдений '+item.hits).join('\n');
+    setText('nav-count','Собрано '+(nav?.collected?.length || 0));
+    setText('nav-queue',order(nav?.queue));
+    setText('nav-history',order(nav?.collected));
+  }
   const mapped = nav?.resolution > 0 && nav.grid?.length && nav.grid.length === nav.width*nav.height;
   $('nav-map-panel').hidden = !mapped;
   if (!mapped || !$('navigation').open || !ui.left) return;
@@ -1845,7 +1930,7 @@ function updateNavigation(s) {
   if (now-lastMapPaint < 100 && snapPrev?.navigation?.active === nav.active) return;
   lastMapPaint = now;
   setText('nav-coverage','Изучено '+f(nav.coverage,2)+' м²');
-  drawNavigationMap(nav);
+  drawNavigationMap(nav,memory);
 }
 $('navigation').ontoggle = () => {
   lastMapPaint = -Infinity;
@@ -1927,6 +2012,7 @@ function stopDrive() {
 }
 $('drive-stop').onclick = stopDrive;
 $('explore').onclick = () => { resetKeys(); send({cmd:'explore',scene:snapCur.scene}); };
+$('gather').onclick = () => { resetKeys(); send({cmd:'gather',scene:snapCur.scene}); };
 $('explore-stop').onclick = stopDrive;
 $('power').oninput = e => {
   setText('power-label', e.target.value + '%');

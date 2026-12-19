@@ -32,6 +32,8 @@ from twin.stands import STANDS, LANES, DRIVE_HOME, SURFACES, approach_command, d
 from twin.diagnostic_views import diagnostics
 from twin.tyres import MODES as TYRES
 from twin.exploration import Explorer
+from twin.gather import Gather
+from twin.cube_pickup import CubePickup
 
 VIEWER = os.path.join(ROOT, 'viewer')
 HOME = [115.0, 10.0, 20.0, 0.0]
@@ -152,7 +154,8 @@ class Sim:
             self.parked = None
         with self.lock:
             self.stand, self.lane = stand, lane
-            self.explorer = Explorer() if stand else None
+            self.explorer = Gather() if stand == 'blocks' else Explorer() if stand else None
+            self.pickup = None
             if stand:
                 self.driving_tyres, self.surface = br.tyres, br.surface
             self.stack = stack
@@ -199,15 +202,25 @@ class Sim:
         name = cmd.get('cmd')
         if 'scene' in cmd and cmd['scene'] != self.scene_id:
             return
-        if self.explorer and name in ('drive', 'stop', 'block', 'explore'):
+        if name == 'gather' and self.stand != 'blocks':
+            raise ValueError('Сбор доступен на стенде с кубиками')
+        if self.explorer and name in ('drive', 'stop', 'arm', 'block', 'explore', 'gather'):
+            if self.pickup:
+                self.pickup.cancel(self.br)
+                self.pickup = None
+                self.manual['th'] = DRIVE_HOME.copy()
             if self.explorer.active:
                 self.explorer.stop('Ручное управление')
                 self.br.course.request_drive(0., 0.)
                 self.manual.update(vl=0., vr=0.)
-            if name == 'explore':
+            if name in ('explore', 'gather'):
                 self.br.course.request_drive(0., 0.)
                 self.manual.update(vl=0., vr=0.)
-                self.explorer.start(self.br.t)
+                if name == 'gather':
+                    self.manual['th'] = DRIVE_HOME.copy()
+                    self.explorer.start(self.br.t, gather=True)
+                else:
+                    self.explorer.start(self.br.t)
                 return
         if name == 'stand':
             stand, lane = cmd.get('stand'), cmd.get('lane', 'hill')
@@ -241,7 +254,8 @@ class Sim:
                 course.move(int(cmd['index']), float(cmd['x']), float(cmd['y']))
             course.edited = True
             if self.explorer:
-                self.explorer = Explorer()  # edited obstacles invalidate observations
+                self.explorer = Gather()  # edited obstacles invalidate observations
+                self.explorer.memory.frame = self.br.t
             if self.collection:
                 self.collection.next_frame = self.br.t
                 if self.collection.frozen:
@@ -380,6 +394,25 @@ class Sim:
 
     def _explore(self):
         br, nav = self.br, self.explorer
+        if isinstance(nav, Gather) and nav.picking:
+            if self.pickup is None:
+                self.pickup = CubePickup()
+            self.manual.update(vl=0., vr=0.)
+            try:
+                angles, result = self.pickup.tick(br)
+                if angles is not None:
+                    self.manual['th'] = angles
+                if result:
+                    nav.finish_pickup(br.t, result == 'ok')
+                    self.pickup = None
+                    return
+            except Exception as exc:
+                self.pickup.cancel(br)
+                self.pickup = None
+                self.manual['th'] = DRIVE_HOME.copy()
+                self.command_error = f'Ошибка съёма. {exc}'
+                nav.stop('Сбой съёма')
+                return
         if br.t + 1e-8 < nav.next_update:
             return
         if nav.active:
@@ -485,7 +518,8 @@ class Sim:
             if now - due > 0.1:                              # отстаём больше чем на 100 мс — сдвигаем шкалу, не догоняем
                 self.t_wall, self.k_wall = now, self.br.k
             if now - last >= 0.033:
-                if not self.collection:
+                # During collection the 10 Hz camera clock belongs to navigation.
+                if not self.collection and not getattr(self.explorer, 'mission', False):
                     self._monitor_cameras()
                 self._publish()
                 last = now
@@ -506,7 +540,8 @@ class Sim:
                 from twin.camera_views import CameraViews
                 red = not self.stand and (self.params['kind'] != 'pop_tube' or self.params['color'] == 'red')
                 self.monitor = CameraViews(self.br,legacy_red=red)
-            if self.monitor.last_t is None or self.br.t-self.monitor.last_t >= .2:
+            interval = .10 if getattr(self.explorer, 'mission', False) else .2
+            if self.monitor.last_t is None or self.br.t-self.monitor.last_t >= interval - 1e-8:
                 self.monitor.capture(self.br,on_floor=False)
         except Exception as exc:
             self.command_error = f'Нет изображения камер. {exc}'

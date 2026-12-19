@@ -92,6 +92,16 @@ def verify(url):
     assert state['navigation']['grid'] and state['tel']['imu']['gyro_dps']
     assert state['surface'] == request(url + '/session')['surface'] == 'slick'
     assert state['drive']['braking']['confidence'] == 0.
+    command(state, 'gather')
+    started = wait_for(lambda s: s['navigation']['mission'] and s['navigation']['memory'])
+    assert started['navigation']['active'] and not started['navigation']['collected']
+    first = started['navigation']['memory'][0]
+    assert first['hits'] >= 2 and abs(first['x'] - .52) < .07
+    command(started, 'stop')
+    paused = wait_for(lambda s: not s['navigation']['active'])
+    assert not paused['navigation']['mission'] and paused['navigation']['memory'][0]['id'] == first['id']
+    assert not (paused['manual']['vl'] or paused['manual']['vr'])
+    state = switch(paused, 'stand', stand='blocks', surface='slick')
     command(state, 'explore')
     found = wait_for(lambda s: s['navigation']['target'] is not None and not s['navigation']['active'])
     assert abs(found['navigation']['target'][0] - .52) < .07
@@ -142,6 +152,7 @@ def verify(url):
     assert cleared['far-raw'] != blocked['far-raw'], 'Куб не виден в дальней камере'
     cameras(switch(clear, 'stand', stand='empty'))
     page = request(url + '/').decode()
+    assert 'id="gather"' in page and 'id="nav-memory"' in page
     assert '<select id="stand"' in page and '<iframe' not in page
 
 

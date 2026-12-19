@@ -9,7 +9,7 @@ from urllib.request import urlopen
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--port', type=int, default=8775)
+    ap.add_argument('--port', type=int, default=8776)
     ap.add_argument('--distro', default='Ubuntu')
     ap.add_argument('--domain', type=int, default=61)
     ap.add_argument('--seconds', type=float, default=0, help='0 — до Ctrl+C')

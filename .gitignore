@@ -22,6 +22,11 @@ out/vision_grasp/*
 !out/mjcf/
 out/mjcf/*
 !out/photo_audit.json
+!out/memory/
+out/memory/*
+!out/memory/results.json
+!out/memory/timeline.svg
+!out/memory/comparison.md
 !out/grip/
 out/grip/*
 !out/grip/results.csv
