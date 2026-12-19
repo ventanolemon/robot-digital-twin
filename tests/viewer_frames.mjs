@@ -77,6 +77,7 @@ for (const [layer, shown, hidden] of [
 if (snapshot.stand) {
   assert.equal(getElementById('stand').value, snapshot.stand);
   assert.equal(getElementById('bench').hidden, false);
+  assert.equal(getElementById('navigation').hidden, false);
   assert.equal(getElementById('terrain-settings').hidden, snapshot.stand !== 'terrain');
   assert.equal(getElementById('tyres').value, snapshot.tyres);
   const surface = getElementById('surface');
@@ -140,22 +141,28 @@ if (snapshot.stand) {
   demo.drive.allowed = {forward:true,reverse:true,left:true,right:true};
   demo.drive.locked = false;
   const brake = demo.drive.braking = {phase:'free', mu:.35, speed_mm_s:125,
-    distance_mm:demo.drive.none, threshold_mm:149, path_mm:112.5, last_mm:null};
+    distance_mm:demo.drive.none, threshold_mm:149, path_mm:112.5, last_mm:null, confidence:0, slip_m_s:null};
   ctx.updateStand(demo);
   assert.equal(getElementById('braking').hidden,false);
   assert.equal(getElementById('brake-phase').textContent,'Без торможения');
   assert.equal(getElementById('brake-distance').textContent,'—');
   assert.equal(getElementById('brake-sensor').textContent,'');
   assert.equal(getElementById('brake-last').textContent,'—');
+  assert.equal(getElementById('brake-confidence').textContent,'0%');
+  assert.equal(getElementById('brake-slip').textContent,'—');
   brake.phase = 'slow';
   brake.sensor = 'R';
   brake.distance_mm = 204;
+  brake.confidence = .72;
+  brake.slip_m_s = .0384;
   ctx.updateStand(demo);
   assert.equal(getElementById('drive-notice').textContent,'Снижение скорости');
   assert.equal(getElementById('brake-distance').textContent,'204 мм');
   assert.equal(getElementById('brake-sensor').textContent,' · П');
   assert.equal(getElementById('brake-speed').textContent,'125 мм/с');
   assert.equal(getElementById('brake-mu').textContent,'0,35');
+  assert.equal(getElementById('brake-confidence').textContent,'72%');
+  assert.equal(getElementById('brake-slip').textContent,'38,4 мм/с');
   assert.equal(getElementById('brake-threshold').textContent,'149 мм');
   assert.equal(getElementById('brake-path').textContent,'112,5 мм');
   demo.drive.allowed = {forward:false,reverse:true,left:false,right:true};
@@ -173,6 +180,46 @@ if (snapshot.stand) {
   brake.last_mm = 0;
   ctx.updateStand(demo);
   assert.equal(getElementById('brake-last').textContent,'0,0 мм');
+  const panel = getElementById('navigation'), canvas = getElementById('nav-map');
+  const calls = [];
+  const drawing = {
+    fillRect(...args){calls.push([this.fillStyle, ...args]);},
+    translate(...args){calls.push(['pose', ...args]);},
+    rotate(angle){calls.push(['yaw', angle]);},
+    lineTo(...args){calls.push(['line', ...args]);},
+    beginPath(){}, closePath(){}, save(){}, restore(){}, moveTo(){}, stroke(){}, fill(){}, strokeRect(){}
+  };
+  canvas.getContext = () => drawing;
+  panel.open = false;
+  demo.navigation = {active:false, phase:'Ожидание', pose:[0,0,Math.PI/2], coverage:4.25,
+    width:4, height:3, origin:[-1,-1], resolution:1, path:[[1,1]], target:[2,.5],
+    grid:[0,-1,-1,-1, -1,-1,-1,-1, -1,-1,-1,100]};
+  stream.onmessage({data:JSON.stringify(demo)});
+  assert.equal(getElementById('explore').disabled,false);
+  getElementById('explore').onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'explore',scene:snapshot.scene});
+  demo.navigation.active = true;
+  demo.navigation.phase = 'Обследование';
+  stream.onmessage({data:JSON.stringify(demo)});
+  assert.equal(getElementById('explore').disabled,true);
+  assert.equal(getElementById('explore-stop').disabled,false);
+  assert.equal(getElementById('nav-phase').textContent,'Обследование');
+  assert.equal(getElementById('t-mode').textContent,'Автопоиск');
+  assert.equal(calls.length,0);
+  panel.open = true;
+  panel.ontoggle();
+  assert.equal(getElementById('nav-coverage').textContent,'Изучено 4,25 м²');
+  const cell = canvas.width/4;
+  assert.equal(canvas.height,3*cell);
+  assert.deepEqual(calls[1],['#fff',0,2*cell,cell,cell]);
+  assert.deepEqual(calls[2],['#254859',3*cell,0,cell,cell]);
+  assert.deepEqual(calls.find(c => c[0]==='pose'),['pose',cell,2*cell]);
+  assert.deepEqual(calls.find(c => c[0]==='yaw'),['yaw',-Math.PI/2]);
+  assert.deepEqual(calls.find(c => c[0]==='#f5ad17'),['#f5ad17',3*cell-7,1.5*cell-7,14,14]);
+  getElementById('explore-stop').onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'stop',scene:snapshot.scene});
+  panel.open = false;
+  stream.onmessage({data:JSON.stringify(snapshot)});
   if (snapshot.tyres === 'tread') {
     // Use the generated wheel geometry on both sides. A two-sector change
     // in spin should not shift the contact patch in the interpolated frame.
@@ -253,6 +300,7 @@ if (snapshot.stand) {
 // The compact status bar stays visible when the controls drawer is closed.
 assert.equal(getElementById('tyre-state').hidden, true);
 assert.equal(getElementById('braking').hidden, true);
+assert.equal(getElementById('navigation').hidden, true);
 const lab = {ticks:[0,0], gyro:0, oval:true, gripping:true, frozen:true, phase:'Ручное управление'};
 lab.hand = {target:[0,125,80,79], pauseAfter:true, moving:false};
 ctx.updateUI({...snapshot, collection:lab});

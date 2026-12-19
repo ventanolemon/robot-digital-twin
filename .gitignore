@@ -22,6 +22,12 @@ out/vision_grasp/*
 !out/mjcf/
 out/mjcf/*
 !out/photo_audit.json
+!out/grip/
+out/grip/*
+!out/grip/results.csv
+!out/grip/results.json
+!out/grip/comparison.md
+!out/grip/navigation.json
 !out/braking/
 out/braking/*
 !out/braking/results.csv

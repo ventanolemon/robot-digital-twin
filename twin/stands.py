@@ -118,7 +118,7 @@ def _surface(br, surface):
             br.m.geom_friction[i, 0] = mu
 
 
-def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', adaptive=True):
+def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True):
     # Импорт стека загружает штатные NavConfig и Mission для порогов полигона.
     from .stack13 import MuJoCoBridge
     from .sonars import Course
@@ -126,9 +126,16 @@ def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', ada
     if stand not in STANDS or lane not in LANES:
         raise ValueError('Неизвестный стенд или полоса')
     br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand, tyres=tyres)
+    from .motion import MotionEstimate
     _surface(br, surface)
+    tw = br.tw
+    scale = math.pi * tw.P('wheel.d') / (2 * tw.P('motor.ppr') * tw.P('motor.gear'))
+    # At a steady in-place turn the default rover drifts laterally by
+    # about 0.11 m/s at 1.65 rad/s. This is an odometry calibration.
+    br.motion = MotionEstimate(scale, br.m.site('imu').pos, pivot=.065)
+    tw.mpu.gyro_dps = (0., 0., 0.)
     br.tw.dynamic_brake = adaptive
-    br.braking = BrakeGuard(br, SURFACES[surface], stand == 'terrain') if adaptive else None
+    br.braking = BrakeGuard(br, None if estimate_grip else SURFACES[surface], stand == 'terrain') if adaptive else None
     if stand == 'terrain':
         br.d.qpos[1] = LANES[lane]
         br.mujoco.mj_forward(br.m, br.d)

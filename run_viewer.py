@@ -31,6 +31,7 @@ from twin.twin import load_model                 # noqa: E402
 from twin.stands import STANDS, LANES, DRIVE_HOME, SURFACES, approach_command, driving_scene
 from twin.diagnostic_views import diagnostics
 from twin.tyres import MODES as TYRES
+from twin.exploration import Explorer
 
 VIEWER = os.path.join(ROOT, 'viewer')
 HOME = [115.0, 10.0, 20.0, 0.0]
@@ -55,10 +56,10 @@ class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
     def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False,
-                 stand=None, lane='hill', tyres='tread', surface='dry', adaptive=True):
+                 stand=None, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True):
         if not isinstance(surface, str) or surface not in SURFACES:
             raise ValueError('Неизвестное покрытие')
-        self.surface, self.adaptive = surface, adaptive
+        self.surface, self.adaptive, self.estimate_grip = surface, adaptive, estimate_grip
         if tyres not in TYRES:
             raise ValueError('Неизвестная модель шин')
         self.driving_tyres = tyres
@@ -98,7 +99,7 @@ class Sim:
         stack = collection = player = None
         if stand is not None:
             br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres,
-                               self.surface if surface is None else surface, self.adaptive)
+                               self.surface if surface is None else surface, self.adaptive, self.estimate_grip)
         elif lab or replay is not None:
             from twin.collection import Collection, Replay, build_scene
             if replay is not None:
@@ -151,6 +152,7 @@ class Sim:
             self.parked = None
         with self.lock:
             self.stand, self.lane = stand, lane
+            self.explorer = Explorer() if stand else None
             if stand:
                 self.driving_tyres, self.surface = br.tyres, br.surface
             self.stack = stack
@@ -197,6 +199,16 @@ class Sim:
         name = cmd.get('cmd')
         if 'scene' in cmd and cmd['scene'] != self.scene_id:
             return
+        if self.explorer and name in ('drive', 'stop', 'block', 'explore'):
+            if self.explorer.active:
+                self.explorer.stop('Ручное управление')
+                self.br.course.request_drive(0., 0.)
+                self.manual.update(vl=0., vr=0.)
+            if name == 'explore':
+                self.br.course.request_drive(0., 0.)
+                self.manual.update(vl=0., vr=0.)
+                self.explorer.start(self.br.t)
+                return
         if name == 'stand':
             stand, lane = cmd.get('stand'), cmd.get('lane', 'hill')
             if stand not in STANDS or not isinstance(lane, str) or lane not in LANES:
@@ -228,6 +240,8 @@ class Sim:
             else:
                 course.move(int(cmd['index']), float(cmd['x']), float(cmd['y']))
             course.edited = True
+            if self.explorer:
+                self.explorer = Explorer()  # edited obstacles invalidate observations
             if self.collection:
                 self.collection.next_frame = self.br.t
                 if self.collection.frozen:
@@ -364,8 +378,29 @@ class Sim:
             if self.server is not None:
                 threading.Thread(target=self.server.shutdown, daemon=True).start()
 
+    def _explore(self):
+        br, nav = self.br, self.explorer
+        if br.t + 1e-8 < nav.next_update:
+            return
+        if nav.active:
+            self._monitor_cameras()
+        views = self.monitor
+        from twin.sonars import directions
+        try:
+            cmd = nav.tick(br.t, br.motion, br.tw.uno.sonar_mm, directions(br.tw.uno.sonar_stop),
+                           views.last_t if views else None, views.images.get('far') if views else None)
+        except Exception as exc:
+            self.command_error = f'Ошибка навигации. {exc}'
+            cmd = nav.stop('Сбой навигации')
+        if cmd is not None:
+            if not br.course.request_drive(*cmd):
+                cmd = nav.stop('Сработала защита')
+            self.manual.update(vl=cmd[0], vr=cmd[1])
+
     def step(self):
         br = self.br
+        if self.explorer:
+            self._explore()
         if (self.stand or (self.stack and self.stack.test)) and br.tw.uno.drive_locked:
             self.manual.update(vl=0, vr=0)
         if self.replay:
@@ -519,6 +554,7 @@ class Sim:
         }
         if self.stand:
             rot = d.body('chassis').xmat.reshape(3, 3)
+            tel['imu'] = dict(accel_mg=tw.mpu.accel_mg, gyro_dps=tw.mpu.gyro_dps)
             tel.update(tyres=br.tyre_state(), height_mm=round(float(d.qpos[2])*1000, 1),
                        pitch=round(math.degrees(math.asin(max(-1., min(1., rot[2, 0])))), 1),
                        roll=round(math.degrees(math.atan2(rot[2, 1], rot[2, 2])), 1),
@@ -546,6 +582,7 @@ class Sim:
         snap = {
             'tyres': br.tyres, 'surface': self.surface, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
             'drive': br.course.status() if self.stand else None,
+            'navigation': self.explorer.status() if self.explorer else None,
             'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,
             'has_recording': self.last_pick is not None,

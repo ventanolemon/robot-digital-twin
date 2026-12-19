@@ -89,8 +89,14 @@ def verify(url):
 
     state = switch(state, 'stand', stand='blocks', surface='slick')
     assert 'partition_0' in names(state) and state['drive']['blocks']
+    assert state['navigation']['grid'] and state['tel']['imu']['gyro_dps']
     assert state['surface'] == request(url + '/session')['surface'] == 'slick'
-    assert state['drive']['braking']['mu'] == .16
+    assert state['drive']['braking']['confidence'] == 0.
+    command(state, 'explore')
+    found = wait_for(lambda s: s['navigation']['target'] is not None and not s['navigation']['active'])
+    assert abs(found['navigation']['target'][0] - .52) < .07
+    assert found['navigation']['coverage'] > 0
+    assert not (found['manual']['vl'] or found['manual']['vr'])
     cameras(state)
     command(state, 'drive', vl=100, vr=100)
     stopped = wait_for(lambda s: s['drive']['braking']['phase'] == 'hold')

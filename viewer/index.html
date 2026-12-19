@@ -94,12 +94,21 @@
   #drive-stop { padding:10px; align-self:stretch; }
   #odometry { margin:6px 0 10px; background:#eaf1f6; }
   #braking { border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12px; font-variant-numeric:tabular-nums; }
-  #braking header { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  #braking header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:4px; }
   #brake-phase { color:var(--accent); }
   #brake-phase.warn { color:#9c2e09; }
   #braking dl { display:grid; grid-template-columns:1fr auto; margin:0; row-gap:2px; }
   #braking dt { color:var(--muted); }
   #braking dd { margin:0; text-align:right; }
+  #navigation { margin:10px 0; padding:8px; background:#eff5f6; border-radius:9px; }
+  #navigation summary { color:var(--accent); cursor:pointer; font-weight:600; }
+  #navigation .row { margin:8px 0 4px; }
+  #explore { flex:1; }
+  #nav-phase { font-size:12px; font-weight:600; }
+  #nav-map { display:block; width:100%; margin-top:6px; border-radius:5px; }
+  #nav-info, #nav-key { display:flex; gap:5px; justify-content:space-between; font-size:11px; margin-top:4px; }
+  #nav-info { color:var(--muted); font-variant-numeric:tabular-nums; }
+  #nav-key span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:3px; background:var(--swatch); }
   body.stand #quick, body.stand #goal-title, body.stand #goal-title+table, body.stand #cams [data-cam="obj"] { display:none; }
   body.stand #hint { display:none; }
   body.stand #stagebar { bottom:16px; }
@@ -291,7 +300,7 @@
         <option value="rigid">Жёсткий цилиндр</option>
       </select>
       <label for="surface">Покрытие</label>
-      <select id="surface" title="При смене покрытия робот вернётся на старт">
+      <select id="surface" title="Покрытие задаёт трение в модели. Регулятор оценивает сцепление по датчикам. Смена покрытия возвращает робота на старт.">
         <option value="dry">Сухое</option>
         <option value="smooth">Гладкое</option>
         <option value="slick">Скользкое</option>
@@ -475,6 +484,26 @@
   </div>
 
   </div>
+  <details id="navigation" hidden>
+    <summary>Автопоиск и карта</summary>
+    <div class="row">
+      <button class="primary" id="explore">Искать кубики</button>
+      <button class="danger" id="explore-stop" disabled>Стоп поиска</button>
+    </div>
+    <div id="nav-phase" role="status"></div>
+    <div id="nav-map-panel" hidden>
+      <canvas id="nav-map" width="420" height="420" role="img" aria-label="Карта робота и план пути"
+              title="Серые клетки ещё не изучены. Белые свободны. Ось X направлена вправо, Y вверх."></canvas>
+      <div id="nav-info"><span>Сетка 1 м</span><span id="nav-coverage"></span></div>
+      <div id="nav-key">
+        <span style="--swatch:#254859">Преграда</span>
+        <span style="--swatch:#006f67">Путь</span>
+        <span style="--swatch:#235bb4">Робот</span>
+        <span style="--swatch:#f5ad17">Цель</span>
+      </div>
+    </div>
+    <p class="note">WASD — взять управление. Пробел — стоп.</p>
+  </details>
   <div id="driving">
   <h2>Езда</h2>
   <div class="row" id="bump-row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
@@ -568,9 +597,11 @@
   <section id="braking" aria-label="Автоматическое торможение" hidden>
     <header>
       <strong id="brake-phase"></strong>
-      <span title="Коэффициент трения покрытия">μ = <b id="brake-mu"></b></span>
+      <span title="Регулятор оценивает коэффициент сцепления по датчикам. Выбранное покрытие ему неизвестно.">Оценка μ = <b id="brake-mu"></b></span>
     </header>
     <dl title="Порог и прогноз обновляются при движении. При торможении и удержании видны значения на момент срабатывания.">
+      <dt title="Уверенность регулятора в оценке коэффициента сцепления">Уверенность</dt><dd id="brake-confidence"></dd>
+      <dt title="Проскальзывание колёс по измерениям регулятора">Проскальзывание</dt><dd id="brake-slip"></dd>
       <dt title="Сонар с наименьшим запасом до порога торможения">До препятствия<span id="brake-sensor"></span></dt><dd id="brake-distance"></dd>
       <dt>Скорость сближения</dt><dd id="brake-speed"></dd>
       <dt>Порог торможения</dt><dd id="brake-threshold"></dd>
@@ -1514,7 +1545,7 @@ function updateUI(s) {
   setText('t-time', f(s.t, 2) + ' с');
   setText('t-speed', f(s.speed, 2) + '×' + (s.speed < s.speed_set - 0.05 ? ' (задано ' + f(s.speed_set, 2) + '×)' : ''));
   const livePhase = s.collection?.hand && s.collection.frozen ? 'Рука · пауза' : s.collection?.phase;
-  setText('t-mode', s.replay ? 'Повтор' : s.collection ? livePhase : p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : 'ручной');
+  setText('t-mode', s.replay ? 'Повтор' : s.collection ? livePhase : p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : s.navigation?.active ? 'Автопоиск' : 'ручной');
   $('b-bump').classList.toggle('on', t.bump);
   for (const [tag, q] of Object.entries(t.suspension)) {
     setText('t-' + tag, f(q.travel_mm, 2) + ' / ' + f(q.compression_mm, 2));
@@ -1729,7 +1760,9 @@ function updateBraking(guard) {
   setText('drive-notice',notice, !guard.allowed.forward || braking ? 'warn' : slowing ? 'slow' : '');
   if (!b) return;
   setText('brake-phase',brakePhases[b.phase],braking || b.phase === 'hold' ? 'warn' : '');
-  setText('brake-mu',f(b.mu,2));
+  setText('brake-mu',Number.isFinite(b.mu) ? f(b.mu,2) : '—');
+  setText('brake-confidence',Number.isFinite(b.confidence) ? f(100*b.confidence,0)+'%' : '—');
+  setText('brake-slip',Number.isFinite(b.slip_m_s) ? f(1000*b.slip_m_s,1)+' мм/с' : '—');
   const sensor = b.distance_mm !== guard.none && sonarLabel[b.sensor];
   setText('brake-sensor',sensor ? ' · '+sensor : '');
   const frozen = b.trigger && (braking || b.phase === 'hold');
@@ -1744,8 +1777,83 @@ function updateBraking(guard) {
   setText('brake-path',f(b.path_mm,1)+' мм');
   setText('brake-last',b.last_mm == null ? '—' : f(b.last_mm,1)+' мм');
 }
+
+// Use only the controller's occupancy grid, pose and plan. No scene geometry.
+function drawNavigationMap(nav) {
+  const {width, height, resolution, grid, origin:[x0,y0], pose:[x,y,yaw]} = nav;
+  const canvas = $('nav-map'), ctx = canvas.getContext('2d');
+  const cell = Math.max(1,Math.floor(448/Math.max(width,height)));
+  const w = width*cell, h = height*cell, px = cell/resolution;
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  const X = v => (v-x0)*px, Y = v => h-(v-y0)*px;
+  ctx.fillStyle = '#cedbe2';
+  ctx.fillRect(0,0,w,h);
+  for (let row=0; row<height; row++) for (let col=0; col<width; col++) {
+    const p = grid[row*width+col];
+    if (p < 0) continue;
+    ctx.fillStyle = p >= 65 ? '#254859' : p <= 35 ? '#fff' : '#92aab5';
+    ctx.fillRect(col*cell,h-(row+1)*cell,cell,cell);
+  }
+  ctx.beginPath();
+  for (let i=Math.ceil(x0); X(i)<w; i++) { ctx.moveTo(X(i),0); ctx.lineTo(X(i),h); }
+  for (let j=Math.ceil(y0); Y(j)>0; j++) { ctx.moveTo(0,Y(j)); ctx.lineTo(w,Y(j)); }
+  ctx.strokeStyle = '#44607755';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  if (nav.path?.length) {
+    ctx.beginPath();
+    ctx.moveTo(X(x),Y(y));
+    for (const [a,b] of nav.path) ctx.lineTo(X(a),Y(b));
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#006f67';
+    ctx.stroke();
+  }
+  if (nav.target) {
+    const left = X(nav.target[0])-7, top = Y(nav.target[1])-7;
+    ctx.fillStyle = '#f5ad17';
+    ctx.fillRect(left,top,14,14);
+    ctx.strokeStyle = '#7b4803';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(left,top,14,14);
+  }
+  ctx.save();
+  ctx.translate(X(x),Y(y));
+  ctx.rotate(-yaw);
+  ctx.beginPath();
+  ctx.moveTo(15,0); ctx.lineTo(-11,-10); ctx.lineTo(-6,0); ctx.lineTo(-11,10);
+  ctx.closePath();
+  ctx.fillStyle = '#235bb4';
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.restore();
+}
+
+let lastMapPaint = -Infinity;
+function updateNavigation(s) {
+  const nav = s.navigation;
+  $('navigation').hidden = !s.stand;
+  if (!s.stand) return;
+  $('explore').disabled = !!nav?.active;
+  $('explore-stop').disabled = !nav?.active;
+  setText('nav-phase',nav?.phase || 'Поиск жёлтых кубиков по камере');
+  const mapped = nav?.resolution > 0 && nav.grid?.length && nav.grid.length === nav.width*nav.height;
+  $('nav-map-panel').hidden = !mapped;
+  if (!mapped || !$('navigation').open || !ui.left) return;
+  const now = performance.now();
+  if (now-lastMapPaint < 100 && snapPrev?.navigation?.active === nav.active) return;
+  lastMapPaint = now;
+  setText('nav-coverage','Изучено '+f(nav.coverage,2)+' м²');
+  drawNavigationMap(nav);
+}
+$('navigation').ontoggle = () => {
+  lastMapPaint = -Infinity;
+  if (snapCur) updateNavigation(snapCur);
+};
 function updateStand(s) {
   const active = !!s.stand;
+  updateNavigation(s);
   document.body.classList.toggle('stand', active);
   if (!snapPrev || snapPrev.scene !== s.scene) {
     $('stand').value = s.stand || (s.course ? 'course' : s.collection ? 'lab' : s.replay ? 'replay' :
@@ -1785,7 +1893,7 @@ function updateStand(s) {
   $('legacy').hidden = $('target-params').hidden = $('bump-row').hidden = true;
   stepsEl.style.display = 'none';
   $('step1').style.display = 'block';
-  setText('step1', {empty:'Пустая комната',blocks:'Кубики и стенки',terrain:'Рельеф'}[s.stand]);
+  setText('step1', s.navigation?.active ? s.navigation.phase : {empty:'Пустая комната',blocks:'Кубики и стенки',terrain:'Рельеф'}[s.stand]);
   setText('hint', 'WASD — движение · Пробел — стоп · Мышь — вращение и масштаб');
   const t = s.tel;
   setText('v-drive', f(t.velocity,2)+' м/с');
@@ -1818,6 +1926,8 @@ function stopDrive() {
   else { drive(); const a = cur(); a[0] = 115; setArm(a); }
 }
 $('drive-stop').onclick = stopDrive;
+$('explore').onclick = () => { resetKeys(); send({cmd:'explore',scene:snapCur.scene}); };
+$('explore-stop').onclick = stopDrive;
 $('power').oninput = e => {
   setText('power-label', e.target.value + '%');
   if (keys.size) drive();

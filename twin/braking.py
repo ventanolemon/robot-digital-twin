@@ -30,15 +30,17 @@ class BrakeGuard:
     """Один расчёт для ограничителя команды, локальной блокировки и панели."""
 
     def __init__(self, br, mu, terrain):
-        self.mu, self.terrain = mu, terrain
+        self.sensor_mode = mu is None
+        self.mu, self.terrain = br.motion.mu if self.sensor_mode else mu, terrain
+        self.info = {}
         self.active = CLEARANCE_MM
         self.k = br.k
         self.hold_pwm = 0.
+        self.crest_limit = False
         # За вершиной может начаться спуск. На наиболее крутой рампе
         # отводим на замедление одну колёсную базу, включая плоскую вершину.
         axles = [wheel['pos'][0] for wheel in br.geo['wheels']]
-        crest_decel = max(.25, 9.81 * (.85 * mu - .115 / .72))
-        self.crest_speed = math.sqrt(2 * crest_decel * (max(axles) - min(axles))) if terrain else math.inf
+        self.wheelbase = max(axles) - min(axles)
         # Резерв на кадр Pi, транспорт, период ПИД и один шаг механики.
         # Защита Uno действует локально, без искусственной паузы.
         self.delay = br.tw.pi.period + br.tw.link_down.delay + br.tw.P('pid.dt') + br.mj_dt
@@ -61,31 +63,59 @@ class BrakeGuard:
         # Снижаем скорость заранее. Сохраняем кривизну дуги, а на малой
         # скорости оставляем возможность подъехать до границы защиты.
         comfortable = min(.95, .32 * self.mu * 9.81)
-        speed = min(self.crest_speed, math.sqrt(.20**2 + 2 * comfortable * self.room))
+        if self.sensor_mode and self.terrain:
+            # On a descent reserve most of the available longitudinal
+            # deceleration for the hard stop. Start reducing torque earlier.
+            available = 9.81 * (.85 * self.mu - max(0., self.grade))
+            comfortable = min(comfortable, max(.25, .35 * available))
+        crest_decel = max(.25, 9.81 * (.85 * self.mu - .115 / .72))
+        crest_speed = math.sqrt(2 * crest_decel * self.wheelbase) if self.terrain else math.inf
+        if self.sensor_mode and not self.crest_limit:
+            crest_speed = math.inf
+        speed = min(crest_speed, math.sqrt(.20**2 + 2 * comfortable * self.room))
         cap = speed / self.v_max * 100
         scale = min(1., cap / max(abs(vl), abs(vr)))
         self.slow = scale < 1.
         return vl * scale, vr * scale
 
     def limits(self, br, mm):
-        d = br.d
-        rotation = d.body('chassis').xmat.reshape(3, 3)
-        # В симуляторе измеряем скорость корпуса, в том числе при юзе.
-        # Угловая скорость свободного сустава MuJoCo задана в осях корпуса.
-        v = float(d.qvel[:3] @ rotation[:, 0])
-        yaw = float(d.qvel[5])
-        # Перемещение кубиков обновляет эхо и в паузе. Не интегрируем
-        # наклон, удержание и время покоя повторно на одном шаге.
         self.elapsed = (br.k - self.k) * br.mj_dt
         self.k = br.k
-        self.grade += (float(-rotation[2, 0]) - self.grade) * self.elapsed / .10
+        if self.sensor_mode:
+            obs = br.motion
+            v, yaw, self.mu = obs.velocity, obs.yaw_rate, obs.mu
+            self.grade = obs.grade
+            # While taking up drive below the lowest terrain speed cap,
+            # observe available traction. Apply the cap on the first slip,
+            # once moving, or on a grade. Hysteresis avoids oscillation.
+            if abs(v) > .22 or obs.slip > .06 or abs(self.grade) > .035:
+                self.crest_limit = True
+            elif abs(v) < .03 and obs.rest > .15:
+                self.crest_limit = False
+            self.info = dict(mu=round(obs.mu, 4), confidence=round(obs.confidence, 3),
+                             velocity_m_s=round(v, 5), slip_m_s=round(obs.slip, 5),
+                             wheel_m_s=round(obs.wheel_speed, 5), valid=obs.valid,
+                             wheel_slip_m_s=dict(zip(('lf','rf','lr','rr'),
+                                                     (round(s,5) for s in obs.wheel_slip))))
+        else:
+            # Frozen reference only for experiments with known ground truth.
+            d = br.d
+            rotation = d.body('chassis').xmat.reshape(3, 3)
+            v = float(d.qvel[:3] @ rotation[:, 0])
+            yaw = float(d.qvel[5])
+            self.grade += (float(-rotation[2, 0]) - self.grade) * self.elapsed / .10
         # При почти нулевой противо-ЭДС на спуске остаётся скатывание.
         # ПИ-регулятор нулевой скорости может создать только момент назад.
         # Ограничение 12% оставляет большую часть периода под замыкание.
         if (self.terrain and br.tw.uno.braking and self.grade > .025 and abs(v) < .09
                 and br.tw.uno.manual_drive is None):
-            self.hold_integral = min(.12, max(0., self.hold_integral + 8 * v * self.elapsed))
-            self.hold_pwm = -min(.12, max(0., self.hold_integral + .8 * v))
+            feedback = v
+            if self.sensor_mode and abs(v) < .05 and abs(obs.wheel_speed) < .05 and obs.slip < .05:
+                # The small velocity of a rolling wheel can be hidden by a
+                # pitch bias in the IMU. Use encoder feedback near rest.
+                feedback = obs.wheel_speed
+            self.hold_integral = min(.12, max(0., self.hold_integral + 8 * feedback * self.elapsed))
+            self.hold_pwm = -min(.12, max(0., self.hold_integral + .8 * feedback))
         else:
             self.hold_integral = self.hold_pwm = 0.
         br.tw.hill_hold = self.hold_pwm
@@ -120,7 +150,7 @@ class BrakeGuard:
         xy = tuple(br.d.qpos[:2])
         if self.driving:
             self.driving = False
-            self.trigger = self.current.copy()
+            self.trigger = dict(self.current, **self.info)
             self.trigger['automatic'] = uno.drive_locked
             self.previous_xy = xy
             self.last_mm = 0.
@@ -140,4 +170,5 @@ class BrakeGuard:
         state.update(phase=self.phase, mu=self.mu, delay_ms=round(self.delay * 1000),
                      last_mm=None if self.last_mm is None else round(self.last_mm, 1),
                      hold_pwm=round(self.hold_pwm, 5), trigger=self.trigger)
+        state.update(self.info)
         return state

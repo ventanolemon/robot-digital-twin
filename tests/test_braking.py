@@ -45,7 +45,8 @@ class TestBrakeGuard(unittest.TestCase):
                 for c in contacts:
                     self.assertAlmostEqual(c.friction[0], mu)
                 self.assertAlmostEqual(b.m.geom('curbs_0').friction[0], mu)
-                self.assertEqual(b.course.status()['braking']['mu'], mu)
+                self.assertEqual(b.course.status()['braking']['mu'], .16)
+                self.assertEqual(b.course.status()['braking']['confidence'], 0.)
         scene = s.scene_id
         for invalid in ['ice', None, []]:
             with self.assertRaises(ValueError):
@@ -58,14 +59,16 @@ class TestBrakeGuard(unittest.TestCase):
     def test_yaw_changes_side_limits_without_wheel_rotation(self):
         b = self.Sim(stand='empty').br
         from twin.sonars import measure
-        b.d.qvel[0], b.d.qvel[5] = .30, 2.
+        b.motion.velocity, b.motion.yaw_rate = .30, 2.
+        # Physical state alone must not override the estimated motion.
+        b.d.qvel[0], b.d.qvel[5] = -.45, -2.
         measure(b)
         _, left, right = b.course.limits
         self.assertLess(left, right)
-        b.d.qvel[5] = -2.
+        b.motion.yaw_rate = -2.
         measure(b)
         self.assertEqual(b.course.limits[1:], (right, left))
-        b.d.qvel[:6] = 0.
+        b.motion.velocity = b.motion.yaw_rate = 0.
         for wheel in b.wheels:
             b.d.qvel[wheel['dof']] = 20.
         measure(b)
@@ -125,6 +128,22 @@ class TestBrakeGuard(unittest.TestCase):
         self.assertGreater(stop['braking']['last_mm'], 120)
         self.assertLess(stop['braking']['last_mm'], trigger['path_mm'])
         self.assertAlmostEqual(stop['braking']['last_mm'], 1000*(b.d.qpos[0] - x), delta=1)
+
+    def test_rigid_wheels_hold_despite_inertial_bias(self):
+        s = self.Sim(stand='terrain', lane='slope', tyres='rigid')
+        b = s.br
+        for _ in range(500):
+            s.step()
+        s._apply(dict(cmd='drive', vl=42, vr=42))
+        for _ in range(3500):
+            s.step()
+        self.assertTrue(b.tw.uno.drive_locked)
+        x = b.d.qpos[0]
+        for _ in range(800):
+            s.step()
+        self.assertAlmostEqual(x, b.d.qpos[0], delta=.005)
+        self.assertGreater(b.tw.uno.sonar_mm[0], 120)
+        self.assertLess(abs(b.d.qvel[0]), .005)
 
     def test_downhill_does_not_creep_into_wall(self):
         s = self.Sim(stand='terrain', lane='slope', surface='slick')

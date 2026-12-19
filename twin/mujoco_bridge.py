@@ -125,8 +125,13 @@ class MuJoCoBridge:
             s.set_external(ang[k], speeds[k], abs(d.actuator_force[self.act[SERVO_ACT[k]]]) / self.stall[k])
         g = self.sens['gyro']
         tw.mpu.gz_dps = math.degrees(d.sensordata[g + 2])
+        if getattr(self, 'motion', None):
+            tw.mpu.gyro_dps = tuple(math.degrees(v) for v in d.sensordata[g:g+3])
         a = self.sens['accel']
         tw.mpu.accel_mg = tuple(d.sensordata[a + i] / 9.81 * 1000.0 for i in range(3))
+        if getattr(self, 'motion', None):
+            counts = [(-w.counts if inv else w.counts) for w, inv in zip(tw.wheels, tw.uno.enc_invert)]
+            self.motion.sample(self.t, tw.mpu.accel_mg, tw.mpu.gyro_dps, counts)
         if self.rangefinders:
             # Луч может видеть руку. Период опроса и пороги задаёт виртуальный Uno 13_3.
             for name, adr in self.sonar_adr.items():
