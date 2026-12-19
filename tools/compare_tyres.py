@@ -33,7 +33,7 @@ def sample(br):
 
 def run(lane, tyres):
     s = Sim(stand='empty' if lane == 'empty' else 'terrain',
-            lane='hill' if lane == 'empty' else lane, tyres=tyres)
+            lane='hill' if lane == 'empty' else lane, tyres=tyres, adaptive=False)
     b = s.br
     m, d, dt = b.m, b.d, b.mj_dt
     dimensions = dict(wheel_d_mm=b.geo['shared']['wheel_d'] * 1000,

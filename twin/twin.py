@@ -149,6 +149,8 @@ class Twin:
         self.rec = {}
         self.peak = {}
         self.force_bridge = None      # [(скважность, вперёд), ...] — принудительный режим мостов
+        self.hill_hold = 0.          # доля периода для удержания на спуске
+        self.dynamic_brake = False    # пассивный тормоз при остановке обоих бортов на стендах вождения
         self.external_mech = False     # механику считает MuJoCo (см. twin/mujoco_bridge.py)
         self.rec_every = 10
         self.energy_j = 0.0
@@ -165,12 +167,14 @@ class Twin:
         self.pi.step(t)
         for data in self.link_down.poll(t):
             self.uno.feed(data)
-        self.uno.step(t)
+        self.uno.step(t, brake_on_zero=self.dynamic_brake and self.force_bridge is None)
         for s in (0, 1):
             if self.force_bridge is not None:
                 self.bridges[s].set(*self.force_bridge[s])
             else:
-                self.bridges[s].set(self.uno.out[s]['duty'], self.uno.out[s]['fwd'])
+                hold = self.hill_hold if s == 0 else -self.hill_hold
+                self.bridges[s].set(self.uno.out[s]['duty'], self.uno.out[s]['fwd'],
+                                    brake=self.uno.braking, hold=hold)
         self.pca.step(t)
         for k, s in enumerate(self.servos):
             s.set_pulse(self.pca.pulse_ms(self.uno.SERVO_CH[k]))

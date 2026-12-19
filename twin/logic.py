@@ -221,6 +221,7 @@ class Uno:
         self.manual_drive = None
         self.drive_locked = False
         self.drive_after = None
+        self.braking = False
         self.setpoint = [0.0, 0.0]
         self.servo_cmd = [90, 90, 90, 90]
         self.flags = 0
@@ -285,15 +286,18 @@ class Uno:
     def stop_drive(self):
         self.drive_locked = True
         self.manual_drive = None
+        self._zero_drive()
+
+    def _zero_drive(self):
         for i in (0, 1):
             self.setpoint[i] = self.integ[i] = self.err_prev[i] = 0.0
             self.out[i].update(u=0.0, duty=0.0, fwd=True)
 
     # ---- цикл управления
-    def step(self, t):
+    def step(self, t, *, brake_on_zero=False):
         self.t = t
         self._parse()
-        # Both bridges stay off even between PID ticks. Wheel feedback,
+        # Traction stays off even between PID ticks. Wheel feedback,
         # arm control, watchdog and telemetry still run while stopped.
         if self.drive_locked:
             self.stop_drive()
@@ -306,6 +310,13 @@ class Uno:
             # Keep both outputs off until a fresh movement frame arrives.
             # Otherwise feedback on the zero setpoint could turn the motors on.
             self.drive_after = None
+        # Stop traction as soon as the zero frame arrives. Hold the passive
+        # brake until the next PID tick with a fresh, nonzero drive command.
+        if not brake_on_zero:
+            self.braking = False
+        elif not any(self.setpoint) and not self.braking:
+            self._zero_drive()
+            self.braking = True
         dt = self.P('pid.dt')
         if t + 1e-12 < self.next_ctrl:
             return
@@ -318,12 +329,13 @@ class Uno:
         else:
             self._wd = False
         self._wheels(dt)
+        self.braking = brake_on_zero and not any(self.setpoint)
         if self._wd:
             # watchdog: ШИМ колёс = 0, интегратор ПИД сброшен, серво держат позу
             self.integ = [0.0, 0.0]
             self.err_prev = [0.0, 0.0]
             self.out = [dict(u=0.0, duty=0.0, fwd=True), dict(u=0.0, duty=0.0, fwd=True)]
-        elif not self.drive_locked and self.drive_after is None:
+        elif not self.braking and not self.drive_locked and self.drive_after is None:
             self._pid(dt)
         self._servos()
         self._telemetry()

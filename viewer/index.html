@@ -77,8 +77,9 @@
   #stands label, #terrain-settings label { display:block; color:var(--muted); font-weight:600; margin-bottom:5px; }
   #stand, #lane { display:block; width:100%; padding:9px 8px; font-size:14px; }
   #stand { border:1px solid var(--accent); font-weight:600; }
-  #tyre-mode { align-items:center; margin:0 0 10px; color:var(--muted); font-weight:600; }
-  #tyres { color:var(--ink); font-weight:400; }
+  #road-settings { display:grid; grid-template-columns:auto 1fr; gap:5px; align-items:center; margin:0 0 10px; }
+  #road-settings label { color:var(--muted); font-weight:600; }
+  #road-settings select { width:100%; padding:5px; }
   body.stand #feed-slot .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   #tyre-state { width:100%; margin:10px 0; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
   #tyre-state tr { border-bottom:1px solid var(--line); }
@@ -89,8 +90,16 @@
   #tyre-state td:nth-child(2) { color:var(--accent); font-weight:600; }
   #drive-notice { padding:7px 9px; font-size:12px; border-radius:7px; background:#deefe9; color:#14604f; margin-bottom:10px; }
   #drive-notice.warn, .pad button.restricted { color:#9c2e09; background:#ffe1cf; }
+  #drive-notice.slow { color:#825000; background:#fff1cc; }
   #drive-stop { padding:10px; align-self:stretch; }
   #odometry { margin:6px 0 10px; background:#eaf1f6; }
+  #braking { border:1px solid var(--line); border-radius:8px; padding:6px 8px; font-size:12px; font-variant-numeric:tabular-nums; }
+  #braking header { display:flex; align-items:center; justify-content:space-between; margin-bottom:4px; }
+  #brake-phase { color:var(--accent); }
+  #brake-phase.warn { color:#9c2e09; }
+  #braking dl { display:grid; grid-template-columns:1fr auto; margin:0; row-gap:2px; }
+  #braking dt { color:var(--muted); }
+  #braking dd { margin:0; text-align:right; }
   body.stand #quick, body.stand #goal-title, body.stand #goal-title+table, body.stand #cams [data-cam="obj"] { display:none; }
   body.stand #hint { display:none; }
   body.stand #stagebar { bottom:16px; }
@@ -275,12 +284,19 @@
         <option value="curbs">Поребрики · 4–16 мм</option>
       </select>
     </div>
-    <label id="tyre-mode" class="row" for="tyres">Шины
+    <div id="road-settings">
+      <label for="tyres">Шины</label>
       <select id="tyres" title="При смене шин робот вернётся на старт">
         <option value="tread">Мягкие с протектором</option>
         <option value="rigid">Жёсткий цилиндр</option>
       </select>
-    </label>
+      <label for="surface">Покрытие</label>
+      <select id="surface" title="При смене покрытия робот вернётся на старт">
+        <option value="dry">Сухое</option>
+        <option value="smooth">Гладкое</option>
+        <option value="slick">Скользкое</option>
+      </select>
+    </div>
     <div class="row"><button id="stand-reset">На старт</button><button data-cam="map">Весь стенд</button></div>
     <div class="note" id="cube-hint" hidden>Кубики можно перетаскивать. Удобнее всего это делать в виде «Весь стенд».</div>
     <h2>Сонары</h2>
@@ -549,6 +565,20 @@
     <tr><td>Тангаж</td><td id="v-pitch"></td></tr>
     <tr><td>Крен</td><td id="v-roll"></td></tr>
   </table>
+  <section id="braking" aria-label="Автоматическое торможение" hidden>
+    <header>
+      <strong id="brake-phase"></strong>
+      <span title="Коэффициент трения покрытия">μ = <b id="brake-mu"></b></span>
+    </header>
+    <dl title="Порог и прогноз обновляются при движении. При торможении и удержании видны значения на момент срабатывания.">
+      <dt title="Сонар с наименьшим запасом до порога торможения">До препятствия<span id="brake-sensor"></span></dt><dd id="brake-distance"></dd>
+      <dt>Скорость сближения</dt><dd id="brake-speed"></dd>
+      <dt>Порог торможения</dt><dd id="brake-threshold"></dd>
+      <dt title="Расчётный путь до остановки с учётом задержки">Прогноз с задержкой</dt><dd id="brake-path"></dd>
+      <dt title="Фактический путь с последней команды торможения">Путь при торможении</dt><dd id="brake-last"></dd>
+    </dl>
+    <div class="note" id="brake-at-stop" hidden></div>
+  </section>
   <table id="tyre-state" aria-label="Контакт шин с поверхностью" hidden>
     <thead><tr>
       <th scope="col">Колесо</th>
@@ -871,6 +901,7 @@ function showLayer() {
 }
 $('layer').onchange = showLayer;
 const rays = [];
+const rayZ = new THREE.Vector3(0,0,1), echoAxis = new THREE.Vector3();
 function buildScene(desc) {
   springs.length = 0;
   rays.length = 0;
@@ -920,6 +951,7 @@ function buildScene(desc) {
     const line = new THREE.Line(geo, new THREE.LineBasicMaterial());
     line.position.fromArray(pos);
     line.quaternion.set(x,y,z,w);
+    line.userData.mount = line.quaternion.clone();
     bodyGroups[0].add(line);
     rays.push(line);
   }
@@ -973,8 +1005,9 @@ es.onmessage = (ev) => {
     sceneId = s.scene;
     resetKeys();
     if (s.stand || snapCur?.stand || s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
-      const swappingTyres = s.stand && s.stand === snapCur?.stand && s.lane === snapCur.lane && s.tyres !== snapCur.tyres;
-      if (!swappingTyres) selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
+      const sameTrack = s.stand && s.stand === snapCur?.stand && s.lane === snapCur.lane;
+      const comparing = sameTrack && (s.tyres !== snapCur.tyres || s.surface !== snapCur.surface);
+      if (!comparing) selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
       $('wheel-travel').open = s.stand === 'terrain';
       blockSignature = '';
       $('edit-item').value = 'add';
@@ -1037,6 +1070,10 @@ function renderFrame(now) {
     line.visible = !!course && !onboard.has(cam.follow) && $('layer').value === 'all';
     if (!line.visible) return;
     const echo = course.mm[i] !== course.none;
+    // Both the ray and the selected acoustic beam are in the chassis frame.
+    const axis = echo && course.ray_axes?.[i];
+    if (axis) line.quaternion.setFromUnitVectors(rayZ,echoAxis.fromArray(axis).normalize());
+    else line.quaternion.copy(line.userData.mount);
     line.scale.z = (echo ? course.mm[i] : course.limits[i])/1000;
     line.material.color.set(course.stop[i] ? 0xff4010 : echo ? 0x008770 : 0x7992aa);
   });
@@ -1680,6 +1717,33 @@ function directionNotice(guard) {
   const a = guard.allowed;
   return 'Впереди препятствие. Можно назад' + (a.left ? ', влево' : '') + (a.right ? ', вправо' : '') + '.';
 }
+const brakePhases = {
+  free:'Без торможения', slow:'Снижение скорости', brake:'Торможение',
+  hold:'Ожидание команды', escape:'Отход от препятствия'
+};
+const sonarLabel = {C:'Ц', L:'Л', R:'П'};
+function updateBraking(guard) {
+  const b = guard.braking;
+  const slowing = b?.phase === 'slow', braking = b?.phase === 'brake';
+  const notice = guard.allowed.forward && (slowing || braking) ? brakePhases[b.phase] : directionNotice(guard);
+  setText('drive-notice',notice, !guard.allowed.forward || braking ? 'warn' : slowing ? 'slow' : '');
+  if (!b) return;
+  setText('brake-phase',brakePhases[b.phase],braking || b.phase === 'hold' ? 'warn' : '');
+  setText('brake-mu',f(b.mu,2));
+  const sensor = b.distance_mm !== guard.none && sonarLabel[b.sensor];
+  setText('brake-sensor',sensor ? ' · '+sensor : '');
+  const frozen = b.trigger && (braking || b.phase === 'hold');
+  $('brake-at-stop').hidden = !frozen;
+  if (frozen) {
+    const source = sonarLabel[b.trigger.sensor];
+    setText('brake-at-stop','Порог и прогноз при стопе'+(source ? ' · '+source : ''));
+  }
+  setText('brake-distance',b.distance_mm === guard.none ? '—' : f(b.distance_mm,0)+' мм');
+  setText('brake-speed',f(b.speed_mm_s,0)+' мм/с');
+  setText('brake-threshold',f(b.threshold_mm,0)+' мм');
+  setText('brake-path',f(b.path_mm,1)+' мм');
+  setText('brake-last',b.last_mm == null ? '—' : f(b.last_mm,1)+' мм');
+}
 function updateStand(s) {
   const active = !!s.stand;
   document.body.classList.toggle('stand', active);
@@ -1687,8 +1751,12 @@ function updateStand(s) {
     $('stand').value = s.stand || (s.course ? 'course' : s.collection ? 'lab' : s.replay ? 'replay' :
       s.stack13?.test ? 'stack13_sonar' : s.stack13 ? 'stack13' : 'classic');
     if (s.lane) $('lane').value = s.lane;
-    if (active) $('tyres').value = s.tyres;
+    if (active) {
+      $('tyres').value = s.tyres;
+      $('surface').value = s.surface || 'dry';
+    }
   }
+  $('braking').hidden = !active || !s.drive?.braking;
   $('tyre-state').hidden = !active || !s.tel.tyres;
   for (const id of ['bench','odometry','chase-view','wheel-view']) $(id).hidden = !active;
   $('terrain-settings').hidden = s.stand !== 'terrain';
@@ -1734,7 +1802,7 @@ function updateStand(s) {
     el.textContent = v === guard.none ? '—' : v+' мм';
     el.parentElement.className = guard.stop[i] ? 'blocked' : v !== guard.none ? 'echo' : '';
   });
-  setText('drive-notice',directionNotice(guard), guard.allowed.forward ? '' : 'warn');
+  updateBraking(guard);
 }
 function drive() {
   const guard = snapCur?.drive || snapCur?.course || snapCur?.stack13;
@@ -1755,7 +1823,7 @@ $('power').oninput = e => {
   if (keys.size) drive();
 };
 function startStand(stand) {
-  send({cmd:'stand', stand, lane:$('lane').value, tyres:$('tyres').value});
+  send({cmd:'stand', stand, lane:$('lane').value, tyres:$('tyres').value, surface:$('surface').value});
 }
 $('stand').onchange = e => {
   const mode = e.target.value;
@@ -1767,7 +1835,7 @@ $('stand').onchange = e => {
   else if (mode === 'stack13' || mode === 'classic') send({cmd:mode,...params()});
   else send({cmd:mode});
 };
-$('lane').onchange = $('tyres').onchange = e => {
+$('lane').onchange = $('tyres').onchange = $('surface').onchange = e => {
   e.target.blur();
   resetKeys();
   startStand($('stand').value);

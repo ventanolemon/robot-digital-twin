@@ -1,9 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-powershell.exe -NoProfile -Command "try { $s = Invoke-RestMethod 'http://127.0.0.1:8773/session' -TimeoutSec 2; if ($s.app -eq 'robot-twin' -and $s.port) { exit 0 } } catch {}; exit 1"
+powershell.exe -NoProfile -Command "try { $s = Invoke-RestMethod 'http://127.0.0.1:8774/session' -TimeoutSec 2; if ($s.app -eq 'robot-twin' -and $s.port) { exit 0 } } catch {}; exit 1"
 if not errorlevel 1 (
-    start "" "http://127.0.0.1:8773/"
+    start "" "http://127.0.0.1:8774/"
     exit /b 0
 )
 set "PY=.venv\Scripts\python.exe"
@@ -14,5 +14,5 @@ if not exist "%PY%" (
     pause
     exit /b 1
 )
-"%PY%" -B run_unified.py --port 8773 --open
+"%PY%" -B run_unified.py --port 8774 --open
 if errorlevel 1 pause

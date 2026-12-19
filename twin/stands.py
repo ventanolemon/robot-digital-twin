@@ -4,6 +4,8 @@ from xml.etree import ElementTree as ET
 
 from .suspension import vector
 
+# Расчётные коэффициенты скольжения для пары резина / покрытие.
+SURFACES = {'dry': .90, 'smooth': .40, 'slick': .16}
 STANDS = ('empty', 'blocks', 'terrain')
 LANES = {'hill': 0., 'stairs': .60, 'rough': -.60, 'curbs': 1.20, 'slope': -1.20}
 DRIVE_HOME = [115., 35., 60., 55.]
@@ -91,12 +93,10 @@ def add_room(root, stand):
 
 
 def approach_command(course, vl, vr):
-    """Замедлить поступательное движение до срабатывания жёсткого порога.
-
-    В модели при 40% после снятия ШИМ робот катится ещё около 115 мм.
-    За 375 мм до порога плавно снижаем верхнюю границу с 100 до 25%.
-    Пропорция бортов и свободный отход сохраняются.
-    """
+    """Плавное снижение тяги перед срабатыванием защиты Uno."""
+    if course.br.braking:
+        return course.br.braking.command(vl, vr)
+    # Замороженный регулятор предыдущей версии для сравнительных прогонов.
     if vl + vr <= 0:
         return vl, vr
     echo = course.br.tw.uno.sonar_mm
@@ -105,13 +105,30 @@ def approach_command(course, vl, vr):
     return vl * scale, vr * scale
 
 
-def driving_scene(variant, stand, lane='hill', tyres='tread'):
+def _surface(br, surface):
+    # At equal priority MuJoCo takes the larger coefficient of the pair.
+    # Set both roadway and rolling elements, including higher-priority lugs.
+    mu = SURFACES[surface]
+    br.surface = surface
+    roads = tuple(lane + '_' for lane in LANES)
+    for i in range(br.m.ngeom):
+        name = br.m.geom(i).name
+        if (name == 'floor' or name.startswith(roads) or
+                (name.startswith('wheel_') and ('_lug_' in name or name.endswith('_geom')))):
+            br.m.geom_friction[i, 0] = mu
+
+
+def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', adaptive=True):
     # Импорт стека загружает штатные NavConfig и Mission для порогов полигона.
     from .stack13 import MuJoCoBridge
     from .sonars import Course
+    from .braking import BrakeGuard
     if stand not in STANDS or lane not in LANES:
         raise ValueError('Неизвестный стенд или полоса')
     br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand, tyres=tyres)
+    _surface(br, surface)
+    br.tw.dynamic_brake = adaptive
+    br.braking = BrakeGuard(br, SURFACES[surface], stand == 'terrain') if adaptive else None
     if stand == 'terrain':
         br.d.qpos[1] = LANES[lane]
         br.mujoco.mj_forward(br.m, br.d)

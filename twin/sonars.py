@@ -19,6 +19,11 @@ MAX_M = 20000 / 58 / 100
 ECHO_GROUP = 1
 MASK = np.zeros(6, dtype=np.uint8)
 MASK[ECHO_GROUP] = 1
+# Local directions of the outer beams in the driving stand sensor model.
+# The other experiments retain their calibrated, single axial ray.
+FAN = {name: tuple(np.array([math.cos(a), math.sin(a), 0.])
+                   for a in (math.radians(yaw - 8), math.radians(yaw + 8)))
+       for name, (_, _, yaw) in WINDOWS.items()}
 SCENES = ('clear', 'front', 'left', 'right', 'gate', 'swap', 'stagger', 'opening', 'fork', 'trap', 'custom')
 # Closed square, 12 wheel diameters per side, corners shared.
 SIDE = 12
@@ -79,19 +84,45 @@ def install(root, geo):
 
 
 def measure(br):
-    """One axial ray per site. Distances are independent of obstacle presets."""
+    """Echoes independent of obstacle presets. Extra aperture on driving stands."""
     m, d = br.m, br.d
+    guard = getattr(br, 'braking', None)
     hit = np.empty(1, dtype=np.int32)
+    if guard:
+        rotation = d.body('chassis').xmat.reshape(3, 3)
+        guard.ray_axes = {}
     for name, adr in br.sonar_adr.items():
         site = d.site(name)
         ray = site.xmat.reshape(3, 3)[:, 2].copy()
         r = br.mujoco.mj_ray(m, d, site.xpos, ray, MASK, 1, -1, hit)
+        if guard:
+            # A narrow cube can slip between three infinitely thin beams.
+            # Sample both edges of a horizontal ±8° fan per acoustic window.
+            edges = [rotation @ vector for vector in FAN[name]]
+            if guard.terrain:
+                # The axial ray can pass under the wall on a descent.
+                # Sample the top and bottom of the same aperture as well.
+                a = math.radians(8)
+                edges.extend(math.cos(a)*ray + sign*math.sin(a)*rotation[:, 2] for sign in (-1, 1))
+            for edge in edges:
+                echo = br.mujoco.mj_ray(m, d, site.xpos, edge, MASK, 1, -1, hit)
+                if echo >= 0 and (r < 0 or echo < r):
+                    r, ray = echo, edge
+            guard.ray_axes[name] = (rotation.T @ ray).tolist()
         valid = 0 <= r <= MAX_M
         d.sensordata[adr] = r if valid else -1
         br.sonar_mm[name] = max(20, math.floor(1000*r)) if valid else NO_ECHO_MM
     br.tw.uno.sonar_mm = tuple(br.sonar_mm[name] for name in WINDOWS)
     limits = br.course.limits if getattr(br, 'course', None) else STOP_MM
-    protect(br.tw, limits)
+    if guard:
+        limits = guard.limits(br, br.tw.uno.sonar_mm)
+        set_zones(br.tw, [0 < dist < NO_ECHO_MM and dist <= limit
+                          for dist, limit in zip(br.tw.uno.sonar_mm, limits)])
+        guard.record(br)
+        if getattr(br, 'course', None):
+            br.course.limits = limits
+    else:
+        protect(br.tw, limits)
     if getattr(br, 'course', None) and br.tw.uno.front_blocked:
         br.course.last_stop = br.tw.uno.sonar_mm
 
@@ -106,7 +137,7 @@ def _halt(tw):
     tw.uno.stop_drive()
     tw.pi.vl = tw.pi.vr = 0
     for bridge in tw.bridges:
-        bridge.set(0., True)
+        bridge.set(0., True, brake=tw.dynamic_brake)
 
 
 def set_zones(tw, zones):
@@ -208,6 +239,8 @@ class Course:
                 # Block 1 dragged into the left opening in the saved exercise.
                 self.move(0, .00928643508694655, .42663311480623145)
         measure(br)
+        if getattr(br, 'braking', None):
+            self.limits = br.braking.active
 
     def set_collecting(self, collecting):
         self.limits = self.collect if collecting else self.normal
@@ -295,6 +328,7 @@ class Course:
         br = self.br
         mm = br.tw.uno.sonar_mm
         cfg = self.cfg
+        guard = getattr(br, 'braking', None)
         return dict(avoid=(cfg.sonar_avoid_cm*10, cfg.side_avoid_cm*10),
                     scene='custom' if self.edited else self.scene, preset=self.scene,
                     bypass=self.detour.last if self.detour else None,
@@ -303,7 +337,10 @@ class Course:
                     revised=bool(self.detour and self.detour.revised),
                     rear_exit=bool(self.detour and self.detour.rear_exit),
                     duty=[h.duty for h in br.tw.bridges],
-                    locked=br.tw.uno.drive_locked, stop=blocked(mm, self.limits), none=NO_ECHO_MM, last=self.last_stop,
+                    locked=br.tw.uno.drive_locked, stop=list(br.tw.uno.sonar_stop) if guard else blocked(mm, self.limits),
+                    none=NO_ECHO_MM, last=self.last_stop,
+                    **(dict(braking=guard.status(), ray_axes=[guard.ray_axes[name] for name in WINDOWS])
+                       if guard else {}),
                     allowed=directions(br.tw.uno.sonar_stop),
                     travel=self.travel, angles=(self.detour.angle, self.detour.in_angle)
                     if self.detour and self.detour.last else None,

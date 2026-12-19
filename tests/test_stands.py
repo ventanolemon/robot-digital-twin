@@ -77,7 +77,10 @@ class TestStands(unittest.TestCase):
         self.assertFalse(course.status()['allowed']['forward'])
         self.assertIsNone(course.contact)
         x = s.br.d.qpos[0]
-        self.assertGreater(x, .18)
+        self.assertGreater(x, .10)
+        self.assertGreaterEqual(s.br.tw.uno.sonar_mm[0], 150)
+        self.assertEqual(course.status()['allowed'],
+                         dict(forward=False, reverse=True, left=True, right=True))
         s._apply(dict(cmd='drive', vl=40, vr=40))
         self.assertEqual(s.manual['vl'],0)
         s._apply(dict(cmd='drive', vl=-40, vr=-40))
@@ -96,8 +99,12 @@ class TestStands(unittest.TestCase):
             s.step()
         self.assertTrue(s.br.tw.uno.drive_locked)
         self.assertIsNone(s.br.course.contact)
-        self.assertGreater(s.br.tw.uno.sonar_mm[0], 25)
-        self.assertLess(s.br.tw.uno.sonar_mm[0], 150)
+        brake = s.br.course.status()['braking']
+        self.assertEqual(brake['phase'], 'hold')
+        self.assertGreater(brake['trigger']['distance_mm'], 190)
+        self.assertLess(brake['last_mm'], brake['trigger']['path_mm'])
+        self.assertGreaterEqual(s.br.tw.uno.sonar_mm[0], 150)
+        self.assertLess(s.br.tw.uno.sonar_mm[0], 200)
         self.assertLess(abs(s.br.d.qvel[0]), .01)
 
     def test_terrain_has_load_bearing_surfaces(self):

@@ -150,7 +150,10 @@ class BuckAvg(Element):
 class HBridgeAvg(Element):
     """Усреднённая модель канала L298P: ШИМ по входу разрешения, направление — по входу H.
     Выход: V_th = s*(D*V_bus - 2*D*V_ce0) - 2*(1-D)*V_f*tanh(i/I_k), последовательно R_th.
-    Шина: ток i_bus = i_out (непрерывный режим)."""
+    Шина: ток i_bus = i_out (непрерывный режим).
+    При brake=True выходы замкнуты через эквивалентное сопротивление пары
+    ключей, ток от шины равен нулю. Сопротивление оценочное. При удержании
+    на уклоне часть периода отводится под тягу против скатывания."""
 
     n_branches = 1
 
@@ -159,17 +162,31 @@ class HBridgeAvg(Element):
         self.bus, self.out_p, self.out_n = bus, out_p, out_n
         self.v_ce0, self.r_ce, self.v_f, self.i_k, self.r_d = v_ce0, r_ce, v_f, i_k, r_d
         self.duty, self.sign, self.i_prev = 0.0, 1.0, 0.0
+        self.braking = False
+        self.hold = 0.
+        self.r_brake = 2 * r_ce  # эквивалент пары проводящих ключей, Ом
         self.p_loss = 0.0
 
     def bind(self, circuit):
         super().bind(circuit)
         self.nx = circuit.node(self.name + '.x')
 
-    def set(self, duty, forward):
-        self.duty = min(1.0, max(0.0, duty))
+    def set(self, duty, forward, *, brake=False, hold=0.):
+        self.braking = brake
+        self.hold = hold if brake else 0.
+        self.duty = 0.0 if brake else min(1.0, max(0.0, duty))
         self.sign = 1.0 if forward else -1.0
 
     def stamp(self, A, b, x, dt):
+        if self.braking:
+            # Два параллельных якоря. При пассивном торможении напряжение
+            # источника и ток питания равны нулю. При активном удержании
+            # учитываем долю периода, когда мотор подключён к питанию.
+            k = self.hold
+            stamp_vcvs(A, b, self.nx, self.out_n, self.j[0], self.bus, 0, k, -2*k*self.v_ce0)
+            stamp_cccs(A, self.bus, 0, self.j[0], -k)
+            stamp_g(A, self.nx, self.out_p, 1.0 / self.r_brake)
+            return
         d, s = self.duty, self.sign
         i_cur = -float(x[self.j[0]])
         th = math.tanh(i_cur / self.i_k)
@@ -182,6 +199,9 @@ class HBridgeAvg(Element):
 
     def update(self, x, dt):
         self.i_prev = -float(x[self.j[0]])
+        if self.braking:
+            self.p_loss = self.i_prev**2 * self.r_brake + 2*self.v_ce0*abs(self.hold*self.i_prev)
+            return
         d, i = self.duty, abs(self.i_prev)
         self.p_loss = d * (2.0 * self.v_ce0 + 2.0 * self.r_ce * i) * i + (1.0 - d) * 2.0 * self.v_f * i
 

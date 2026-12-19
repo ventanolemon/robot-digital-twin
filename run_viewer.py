@@ -28,7 +28,7 @@ from twin.geometry import load_geometry          # noqa: E402
 from twin.grasp import GraspScenario, target_length  # noqa: E402
 from twin.mujoco_bridge import MuJoCoBridge      # noqa: E402
 from twin.twin import load_model                 # noqa: E402
-from twin.stands import STANDS, LANES, DRIVE_HOME, approach_command, driving_scene
+from twin.stands import STANDS, LANES, DRIVE_HOME, SURFACES, approach_command, driving_scene
 from twin.diagnostic_views import diagnostics
 from twin.tyres import MODES as TYRES
 
@@ -54,7 +54,11 @@ def contact_pairs(br):
 class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
-    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False, stand=None, lane='hill', tyres='tread'):
+    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False,
+                 stand=None, lane='hill', tyres='tread', surface='dry', adaptive=True):
+        if not isinstance(surface, str) or surface not in SURFACES:
+            raise ValueError('Неизвестное покрытие')
+        self.surface, self.adaptive = surface, adaptive
         if tyres not in TYRES:
             raise ValueError('Неизвестная модель шин')
         self.driving_tyres = tyres
@@ -84,7 +88,7 @@ class Sim:
 
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
-               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill', tyres=None):
+               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill', tyres=None, surface=None):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
@@ -93,7 +97,8 @@ class Sim:
                     'kind': p['kind'], 'axis': p['axis'], 'color': p['color']}]
         stack = collection = player = None
         if stand is not None:
-            br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres)
+            br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres,
+                               self.surface if surface is None else surface, self.adaptive)
         elif lab or replay is not None:
             from twin.collection import Collection, Replay, build_scene
             if replay is not None:
@@ -147,7 +152,7 @@ class Sim:
         with self.lock:
             self.stand, self.lane = stand, lane
             if stand:
-                self.driving_tyres = br.tyres
+                self.driving_tyres, self.surface = br.tyres, br.surface
             self.stack = stack
             self.demo_pending = False
             self.collection, self.replay = collection, player
@@ -199,7 +204,10 @@ class Sim:
             tyres = cmd.get('tyres', self.driving_tyres)
             if tyres not in TYRES:
                 raise ValueError('Неизвестная модель шин')
-            self._build(False, stand=stand, lane=lane, tyres=tyres)
+            surface = cmd.get('surface', self.surface)
+            if not isinstance(surface, str) or surface not in SURFACES:
+                raise ValueError('Неизвестное покрытие')
+            self._build(False, stand=stand, lane=lane, tyres=tyres, surface=surface)
         elif name == 'reset' and self.stand:
             self._build(False, stand=self.stand, lane=self.lane)
         elif name == 'course':
@@ -536,7 +544,7 @@ class Sim:
         elif self.replay and self.replay.paused and self.replay.position >= self.replay.duration and br.oval:
             tel['inside'] = self.replay.delivered
         snap = {
-            'tyres': br.tyres, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
+            'tyres': br.tyres, 'surface': self.surface, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
             'drive': br.course.status() if self.stand else None,
             'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,
@@ -650,7 +658,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(snap, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         elif path == '/session':
             self._send(200, json.dumps(dict(stand=self.sim.stand, port=self.server.server_port,
-                                           app='robot-twin', tyres=self.sim.br.tyres)).encode(), 'application/json')
+                                           app='robot-twin', tyres=self.sim.br.tyres, surface=self.sim.surface)).encode(), 'application/json')
         elif path == '/health':
             self._send(200, b'{"ok": true, "app": "robot-twin"}', 'application/json')
         elif path == '/state':
@@ -703,6 +711,7 @@ def main(default_port=8765, default_stand=None):
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument('--stand', choices=STANDS, help='пустая комната, препятствия или рельеф')
     modes.add_argument('--profile', choices=('robot', 'lab'), help=argparse.SUPPRESS)
+    ap.add_argument('--surface', choices=SURFACES, default='dry', help='сцепление на стендах вождения')
     ap.add_argument('--tyres', choices=TYRES, default='tread', help='шины на стендах вождения')
     ap.add_argument('--lane', choices=LANES, default='hill', help='начальная полоса рельефа')
     modes.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
@@ -733,7 +742,8 @@ def main(default_port=8765, default_stand=None):
     if not any((args.lab, args.oval, args.flex, args.sonars, args.stack13, args.stack13_sonar, args.profile)):
         stand = stand or default_stand
     sim = Sim(args.variant, stack13='sonar' if args.stack13_sonar else args.stack13, lab=args.lab,
-              oval=args.oval, flex=args.flex or args.profile == 'lab', sonars=args.sonars, stand=stand, lane=args.lane, tyres=args.tyres)
+              oval=args.oval, flex=args.flex or args.profile == 'lab', sonars=args.sonars, stand=stand, lane=args.lane, tyres=args.tyres,
+              surface=args.surface)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)

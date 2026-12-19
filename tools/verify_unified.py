@@ -87,10 +87,20 @@ def verify(url):
     command(state, 'stop')
     wait_for(lambda s: s['manual']['vl'] == s['manual']['vr'] == 0)
 
-    state = switch(state, 'stand', stand='blocks')
+    state = switch(state, 'stand', stand='blocks', surface='slick')
     assert 'partition_0' in names(state) and state['drive']['blocks']
+    assert state['surface'] == request(url + '/session')['surface'] == 'slick'
+    assert state['drive']['braking']['mu'] == .16
     cameras(state)
-    state = switch(state, 'stand', stand='terrain', lane='stairs')
+    command(state, 'drive', vl=100, vr=100)
+    stopped = wait_for(lambda s: s['drive']['braking']['phase'] == 'hold')
+    guard = stopped['drive']
+    assert guard['locked'] and guard['contact'] is None and guard['mm'][0] >= 150
+    assert guard['braking']['last_mm'] < guard['braking']['trigger']['path_mm']
+    assert guard['allowed'] == dict(forward=False, reverse=True, left=True, right=True)
+    command(stopped, 'drive', vl=-40, vr=-40)
+    wait_for(lambda s: s['tel']['x'] < stopped['tel']['x'] - .05)
+    state = switch(state, 'stand', stand='terrain', lane='stairs', surface='dry')
     assert state['lane'] == 'stairs'
     assert {'hill_0', 'stairs_0', 'rough_0', 'curbs_0', 'slope_0'} <= names(state)
     cameras(state)
