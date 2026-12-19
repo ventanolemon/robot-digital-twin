@@ -343,7 +343,11 @@ class Collection:
         self.phase = 'Проверка удержания'
         if self.verify >= 12:
             if b.oval:
-                feedback = self.bench.feedback if b.course and b.tw.uno.drive_locked else None
+                # The final grip adjustment can shift the start of the lift.
+                # In the flexible-ring lab wait for the arm to reach the bin
+                # before opening, using the transfer's normal angle tolerance.
+                check_pose = b.tw.uno.drive_locked if b.course else b.flex
+                feedback = self.bench.feedback if check_pose else None
                 self.transfer = Transfer(self.pose, self.nav.side, feedback)
                 return
             self.stop(

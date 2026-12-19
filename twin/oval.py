@@ -101,7 +101,7 @@ class Transfer:
         fraction = min(1.0, self.k / max(1, count - 5))
         pose = tuple(round(a + fraction * (b - a)) for a, b in zip(self.start, goal))
         if phase == 'Центрирование':
-            # Keep the calibrated 6 + 7 tick schedule. With the drive locked,
+            # Keep the calibrated 6 + 7 tick schedule. With arm feedback,
             # let the shoulder and elbow finish their ramp independently of
             # the jaws. Use the same feedback tolerance as Pick.tick.
             opening = self.k - self.open_delay - 6

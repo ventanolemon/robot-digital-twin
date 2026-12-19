@@ -78,6 +78,7 @@ class TestCorrugation(unittest.TestCase):
         while sim.collection.active and sim.br.t < 40:
             sim.step()
         self.assertTrue(sim.collection.inside, sim.collection.message)
+        self.assertIsNotNone(sim.collection.transfer.feedback)
         self.assertFalse(sim.br.d.xfrc_applied.any())
         self.assertFalse(sim.br.d.warning.number.any())
         self.assertTrue(sim.last_pick.flex)
