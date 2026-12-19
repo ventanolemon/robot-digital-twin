@@ -1,4 +1,5 @@
 """Switch scenes and drive the actual rover, including wheel contacts on each lane."""
+from itertools import product
 import json
 from pathlib import Path
 import shutil
@@ -100,18 +101,23 @@ class TestStands(unittest.TestCase):
         self.assertLess(abs(s.br.d.qvel[0]), .01)
 
     def test_terrain_has_load_bearing_surfaces(self):
-        for lane, y in LANES.items():
-            with self.subTest(lane=lane):
-                s = Sim(stand='terrain', lane=lane)
+        for tyres, (lane, y) in product(('rigid', 'tread'), LANES.items()):
+            with self.subTest(tyres=tyres, lane=lane):
+                s = Sim(stand='terrain', lane=lane, tyres=tyres)
                 b = s.br
                 self.assertAlmostEqual(b.d.qpos[1], y)
+                # Compare vertical lift to the loaded flat-floor position.
+                # The CAD reset pose is unloaded and differs for the two tyres after settling.
+                for _ in range(round(1/b.mj_dt)):
+                    s.step()
+                level = float(b.d.qpos[2])
                 s._apply(dict(cmd='drive', vl=42, vr=42))
                 hits = set()
                 peak = tilt = 0.
                 for step in range(3100):
                     s.step()
                     if step % 4 == 0:
-                        peak = max(peak, b.d.qpos[2])
+                        peak = max(peak, b.d.qpos[2]-level)
                         tilt = max(tilt, abs(b.d.body('chassis').xmat[7]))
                         for contact in b.d.contact:
                             g1, g2 = sorted(b.m.geom(g).name for g in contact.geom)

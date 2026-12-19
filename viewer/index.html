@@ -77,6 +77,16 @@
   #stands label, #terrain-settings label { display:block; color:var(--muted); font-weight:600; margin-bottom:5px; }
   #stand, #lane { display:block; width:100%; padding:9px 8px; font-size:14px; }
   #stand { border:1px solid var(--accent); font-weight:600; }
+  #tyre-mode { align-items:center; margin:0 0 10px; color:var(--muted); font-weight:600; }
+  #tyres { color:var(--ink); font-weight:400; }
+  body.stand #feed-slot .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  #tyre-state { width:100%; margin:10px 0; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
+  #tyre-state tr { border-bottom:1px solid var(--line); }
+  #tyre-state th, #tyre-state td { text-align:right; padding:3px 2px; }
+  #tyre-state th { color:var(--muted); font-weight:500; }
+  #tyre-state th:first-child { text-align:left; }
+  #tyre-state thead th { font-size:11px; vertical-align:bottom; }
+  #tyre-state td:nth-child(2) { color:var(--accent); font-weight:600; }
   #drive-notice { padding:7px 9px; font-size:12px; border-radius:7px; background:#deefe9; color:#14604f; margin-bottom:10px; }
   #drive-notice.warn, .pad button.restricted { color:#9c2e09; background:#ffe1cf; }
   #drive-stop { padding:10px; align-self:stretch; }
@@ -265,6 +275,12 @@
         <option value="curbs">Поребрики · 4–16 мм</option>
       </select>
     </div>
+    <label id="tyre-mode" class="row" for="tyres">Шины
+      <select id="tyres" title="При смене шин робот вернётся на старт">
+        <option value="tread">Мягкие с протектором</option>
+        <option value="rigid">Жёсткий цилиндр</option>
+      </select>
+    </label>
     <div class="row"><button id="stand-reset">На старт</button><button data-cam="map">Весь стенд</button></div>
     <div class="note" id="cube-hint" hidden>Кубики можно перетаскивать. Удобнее всего это делать в виде «Весь стенд».</div>
     <h2>Сонары</h2>
@@ -533,6 +549,20 @@
     <tr><td>Тангаж</td><td id="v-pitch"></td></tr>
     <tr><td>Крен</td><td id="v-roll"></td></tr>
   </table>
+  <table id="tyre-state" aria-label="Контакт шин с поверхностью" hidden>
+    <thead><tr>
+      <th scope="col">Колесо</th>
+      <th scope="col" title="Максимальное сжатие шины">Прогиб<br>мм</th>
+      <th scope="col" title="Нормальная сила в пятне контакта">Нагрузка<br>Н</th>
+      <th scope="col" title="Продольное скольжение по поверхности под нагрузкой">Скольжение<br>мм/с</th>
+    </tr></thead>
+    <tbody>
+      <tr><th scope="row" title="Переднее левое">Пер. левое</th><td id="def-lf"></td><td id="load-lf"></td><td id="slip-lf"></td></tr>
+      <tr><th scope="row" title="Переднее правое">Пер. правое</th><td id="def-rf"></td><td id="load-rf"></td><td id="slip-rf"></td></tr>
+      <tr><th scope="row" title="Заднее левое">Зад. левое</th><td id="def-lr"></td><td id="load-lr"></td><td id="slip-lr"></td></tr>
+      <tr><th scope="row" title="Заднее правое">Зад. правое</th><td id="def-rr"></td><td id="load-rr"></td><td id="slip-rr"></td></tr>
+    </tbody>
+  </table>
   <div id="sensor"></div><div id="motion" class="note"></div>
   <table class="tel">
     <tr><td>Время</td><td id="t-time">—</td></tr>
@@ -722,6 +752,89 @@ let bodyGroups = [];
 const onboard = new Map();
 let resPos = [0.021, 0, 0.190];
 const springs = [];
+const tyreParts = /^wheel_(lf|rf|lr|rr)_(tyre|tread)$/;
+const deformableWheels = [];
+
+// MuJoCo stores each mesh in its principal axes. Bake the geom transform into
+// this wheel's private copy before measuring any angles around the local Y axle.
+function rubberSurface(mesh, count) {
+  mesh.updateMatrix();
+  const geo = mesh.geometry = mesh.geometry.clone().applyMatrix4(mesh.matrix);
+  mesh.position.set(0,0,0);
+  mesh.quaternion.identity();
+  const p = geo.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const rest = p.array.slice(), motion = new Float32Array(rest.length);
+  const sector = new Uint16Array(p.count), weight = new Float32Array(p.count);
+  for (let i=0; i<p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const r = Math.hypot(x,z);
+    const phase = (1 + Math.atan2(z,x)/(2*Math.PI)) * count;
+    sector[i] = Math.floor(phase) % count;
+    weight[i] = phase - Math.floor(phase);
+    // Fixed bead at the rim. The sidewall moves progressively with the
+    // crown and bulges slightly outwards. Both lug roots and tips follow it.
+    const u = THREE.MathUtils.smoothstep(r, .0235, .0324);
+    motion[3*i]   = -.001 * u * x/r;
+    motion[3*i+1] = .00018 * (4*u*(1-u)) * Math.sign(y);
+    motion[3*i+2] = -.001 * u * z/r;
+  }
+  // Fragment normals preserve crisp lug edges without rebuilding normals
+  // for thousands of tread facets. Keep the sidewall smooth.
+  mesh.material.flatShading = mesh.name.endsWith('_tread');
+  geo.computeVertexNormals();
+  if (!mesh.material.flatShading) geo.attributes.normal.setUsage(THREE.DynamicDrawUsage);
+  return profile => {
+    for (let i=0; i<p.count; i++) {
+      const k = sector[i];
+      const d = profile[k] + (profile[(k+1)%count]-profile[k])*weight[i];
+      const j = 3*i;
+      p.array[j]   = rest[j]   + d*motion[j];
+      p.array[j+1] = rest[j+1] + d*motion[j+1];
+      p.array[j+2] = rest[j+2] + d*motion[j+2];
+    }
+    p.needsUpdate = true;
+    if (!mesh.material.flatShading) geo.computeVertexNormals();
+  };
+}
+
+function radialAt(profile, x) {
+  const n = profile.length, k = Math.floor(x), i = (k+n)%n;
+  return profile[i] + (profile[(i+1)%n]-profile[i])*(x-k);
+}
+
+const tyreFrustum = new THREE.Frustum(), viewProjection = new THREE.Matrix4();
+const tyreBounds = new THREE.Sphere(new THREE.Vector3(), .042);
+function updateTyres(alpha) {
+  camera.updateMatrixWorld();
+  tyreFrustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  for (const {group, tag, index, surfaces, profile} of deformableWheels) {
+    if (!group.visible || !group.children.some(part => part.visible)) continue;
+    group.getWorldPosition(tyreBounds.center);
+    if (!tyreFrustum.intersectsSphere(tyreBounds)) continue;
+    const cur = snapCur.tel.tyres[tag].radial_mm;
+    const prev = snapPrev?.tel.tyres[tag].radial_mm;
+    // Blend in the non-spinning frame so the contact patch stays on the
+    // ground between snapshots even if several lugs passed over the floor.
+    let spin = 0;
+    if (prev && alpha < 1) {
+      const a = snapPrev.bodies[index], b = snapCur.bodies[index];
+      const q = qa.set(a[4],a[5],a[6],a[3]).invert().multiply(qb.set(b[4],b[5],b[6],b[3]));
+      spin = Math.atan2(q.w < 0 ? -q.y : q.y, Math.abs(q.w)) * cur.length / Math.PI;
+    }
+    let changed = false;
+    for (let i=0; i<cur.length; i++) {
+      const d = prev && alpha < 1
+        ? (1-alpha)*radialAt(prev,i-alpha*spin) + alpha*radialAt(cur,i+(1-alpha)*spin)
+        : cur[i];
+      if (Math.abs(d-profile[i]) > .0005) {
+        profile[i] = d;
+        changed = true;
+      }
+    }
+    if (changed) for (const deform of surfaces) deform(profile);
+  }
+}
+
 function makeGeom(gm, meshes) {
   const s = gm.size;
   let geo = null;
@@ -761,6 +874,7 @@ const rays = [];
 function buildScene(desc) {
   springs.length = 0;
   rays.length = 0;
+  deformableWheels.length = 0;
   const disposed = new Set();
   bodyGroups.forEach((g) => {
     root.remove(g);
@@ -770,21 +884,33 @@ function buildScene(desc) {
     });
   });
   if (desc.reservoir) resPos = desc.reservoir;
-  const meshes = desc.meshes.map(({ vertices, faces }) => {
+  const tyres = snapCur?.stand && snapCur.tyres === 'tread' && snapCur.tel.tyres;
+  const dynamic = new Set();
+  if (tyres) for (const b of desc.bodies) for (const g of b.geoms) {
+    if (tyreParts.test(g.name)) dynamic.add(g.mesh);
+  }
+  const meshes = desc.meshes.map(({ vertices, faces }, id) => {
     const indexed = new THREE.BufferGeometry();
     indexed.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     indexed.setIndex(faces);
+    if (dynamic.has(id)) return indexed;
     const geo = indexed.toNonIndexed();
     geo.computeVertexNormals();
     return geo;
   });
-  bodyGroups = desc.bodies.map((b) => {
+  bodyGroups = desc.bodies.map((b,index) => {
     const group = new THREE.Group();
     group.name = b.name;
     b.geoms.forEach((gm) => {
       const mesh = makeGeom(gm, meshes);
       if (mesh) { mesh.name = gm.name; group.add(mesh); }
     });
+    const tag = b.name.slice(6);
+    const count = tyres && b.name.startsWith('wheel_') && tyres[tag]?.radial_mm.length;
+    if (count) {
+      const surfaces = group.children.filter(m => tyreParts.test(m.name)).map(m => rubberSurface(m,count));
+      deformableWheels.push({group, tag, index, surfaces, profile:new Float32Array(count)});
+    }
     root.add(group);
     return group;
   });
@@ -847,7 +973,8 @@ es.onmessage = (ev) => {
     sceneId = s.scene;
     resetKeys();
     if (s.stand || snapCur?.stand || s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
-      selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
+      const swappingTyres = s.stand && s.stand === snapCur?.stand && s.lane === snapCur.lane && s.tyres !== snapCur.tyres;
+      if (!swappingTyres) selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
       $('wheel-travel').open = s.stand === 'terrain';
       blockSignature = '';
       $('edit-item').value = 'add';
@@ -873,9 +1000,11 @@ es.onmessage = (ev) => {
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 const tgt = new THREE.Vector3();
 function renderFrame(now) {
+  let tyreAlpha = 1;
   if (snapCur && builtScene === snapCur.scene && snapCur.bodies.length === bodyGroups.length) {
     const ok = snapPrev && snapPrev.bodies.length === bodyGroups.length;
     const a = ok ? Math.max(0, Math.min(1.2, (now - tCur) / 1000 / interval)) : 1;
+    tyreAlpha = Math.min(a,1);
     for (const { mesh, tag, center, length } of springs) {
       const current = snapCur.tel.suspension[tag].compression_mm;
       const previous = ok ? snapPrev.tel.suspension[tag].compression_mm : current;
@@ -930,6 +1059,7 @@ function renderFrame(now) {
   }
   sun.target.position.copy(tgt);
   sun.position.set(tgt.x + 1.2, tgt.y + 2.6, tgt.z + 1.0);
+  if (deformableWheels.length && builtScene === snapCur?.scene) updateTyres(tyreAlpha);
   renderer.render(scene, camera);
   requestAnimationFrame(renderFrame);
 }
@@ -1557,7 +1687,9 @@ function updateStand(s) {
     $('stand').value = s.stand || (s.course ? 'course' : s.collection ? 'lab' : s.replay ? 'replay' :
       s.stack13?.test ? 'stack13_sonar' : s.stack13 ? 'stack13' : 'classic');
     if (s.lane) $('lane').value = s.lane;
+    if (active) $('tyres').value = s.tyres;
   }
+  $('tyre-state').hidden = !active || !s.tel.tyres;
   for (const id of ['bench','odometry','chase-view','wheel-view']) $(id).hidden = !active;
   $('terrain-settings').hidden = s.stand !== 'terrain';
   $('cube-hint').hidden = s.stand !== 'blocks';
@@ -1592,6 +1724,11 @@ function updateStand(s) {
   setText('v-travel', f(guard.travel,2)+' м');
   setText('v-pitch', f(t.pitch,1)+'°');
   setText('v-roll', f(t.roll,1)+'°');
+  for (const [tag, wheel] of Object.entries(t.tyres || {})) {
+    setText('def-'+tag, f(wheel.compression_mm,2));
+    setText('load-'+tag, f(wheel.load_n,2));
+    setText('slip-'+tag, wheel.load_n > 0 && Number.isFinite(wheel.slip_m_s) ? f(1000*wheel.slip_m_s,1) : '—');
+  }
   guard.mm.forEach((v,i) => {
     const el = $('echo'+i);
     el.textContent = v === guard.none ? '—' : v+' мм';
@@ -1617,20 +1754,23 @@ $('power').oninput = e => {
   setText('power-label', e.target.value + '%');
   if (keys.size) drive();
 };
+function startStand(stand) {
+  send({cmd:'stand', stand, lane:$('lane').value, tyres:$('tyres').value});
+}
 $('stand').onchange = e => {
   const mode = e.target.value;
   e.target.blur();
   resetKeys();
-  if (['empty','blocks','terrain'].includes(mode)) send({cmd:'stand',stand:mode,lane:$('lane').value});
+  if (['empty','blocks','terrain'].includes(mode)) startStand(mode);
   else if (mode === 'lab') send({cmd:'lab',flex:true});
   else if (mode === 'replay') $('film-name').onchange();
   else if (mode === 'stack13' || mode === 'classic') send({cmd:mode,...params()});
   else send({cmd:mode});
 };
-$('lane').onchange = e => {
+$('lane').onchange = $('tyres').onchange = e => {
   e.target.blur();
   resetKeys();
-  send({cmd:'stand',stand:'terrain',lane:e.target.value});
+  startStand($('stand').value);
 };
 $('stand-reset').onclick = () => { resetKeys(); send({cmd:'reset', scene:snapCur.scene}); };
 driveButtons.forEach(b => {

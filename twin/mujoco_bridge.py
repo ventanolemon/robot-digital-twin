@@ -19,7 +19,7 @@ SERVO_ACT = ('servo_base', 'servo_lower', 'servo_middle', 'servo_gripper')
 
 class MuJoCoBridge:
     def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False,
-                 geometry=None, grip_kp=400.0, stand=None):
+                 geometry=None, grip_kp=400.0, stand=None, tyres='rigid'):
         import mujoco
         self.mujoco = mujoco
         self.model = model if model is not None else load_model()
@@ -31,7 +31,7 @@ class MuJoCoBridge:
         self.rangefinders = sonars == '13_3'
         self.n_targets = len(targets)
         self.m = mujoco.MjModel.from_xml_string(build_mjcf(
-            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp, stand=stand))
+            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp, stand=stand, tyres=tyres))
         self.d = mujoco.MjData(self.m)
         self.m.opt.timestep = mj_dt
         self.mj_dt = mj_dt
@@ -39,6 +39,8 @@ class MuJoCoBridge:
         mujoco.mj_resetDataKeyframe(self.m, self.d, 0)
         mujoco.mj_forward(self.m, self.d)
         self._index()
+        self.tyres = tyres
+        self._tyre_sensors = None
         self.t = 0.0
         self.k = 0
         self.rec = {}
@@ -81,6 +83,12 @@ class MuJoCoBridge:
         g = self.geo['arm']['gripper']
         return max(0.0, sum(g['pivot_y'] * (1-math.cos(a)) + g['jaw_len'] * math.sin(a)
                             for a in (self.d.qpos[self.qpos[n]] for n in ('jaw_l', 'jaw_r'))))
+
+    def tyre_state(self):
+        if self._tyre_sensors is None:
+            from .tyres import TyreSensors
+            self._tyre_sensors = TyreSensors(self.m, self.geo['wheels'], self.tyres)
+        return self._tyre_sensors.read(self)
 
     def suspension_state(self):
         """Перемещения относительно позы CAD. Плюс означает сжатие."""

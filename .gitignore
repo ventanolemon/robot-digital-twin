@@ -22,6 +22,12 @@ out/vision_grasp/*
 !out/mjcf/
 out/mjcf/*
 !out/photo_audit.json
+!out/tyres/
+out/tyres/*
+!out/tyres/results.csv
+!out/tyres/results.json
+!out/tyres/timeseries.csv
+!out/tyres/comparison.md
 !out/mjcf/photo_review.png
 !out/mjcf/4WD.glb
 !out/mjcf/overview.png

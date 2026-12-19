@@ -10,7 +10,7 @@ const html = readFileSync(new URL('../viewer/index.html', import.meta.url), 'utf
 const source = html.split('<script type="module">')[1].split('</script>')[0].replace(/^import .*$/m, '');
 const element = {
   classList: {toggle(){}, contains(){return false;}}, style: {setProperty(){}},
-  appendChild(){}, querySelectorAll(){return [];}, addEventListener(){}, setAttribute(){},
+  appendChild(){}, querySelectorAll(){return [];}, addEventListener(){}, setAttribute(){}, blur(){},
   parentElement: {}, clientWidth: 800, clientHeight: 700
 };
 const elements = new Map();
@@ -74,11 +74,13 @@ for (const [layer, shown, hidden] of [
   assert.equal(vm.runInContext('onboard.size', ctx), 2);
 }
 
-// The compact status bar stays visible when the controls drawer is closed.
 if (snapshot.stand) {
   assert.equal(getElementById('stand').value, snapshot.stand);
   assert.equal(getElementById('bench').hidden, false);
   assert.equal(getElementById('terrain-settings').hidden, snapshot.stand !== 'terrain');
+  assert.equal(getElementById('tyres').value, snapshot.tyres);
+  assert.equal(getElementById('tyre-state').hidden, false);
+  assert.equal(vm.runInContext('deformableWheels.length', ctx), snapshot.tyres === 'tread' ? 4 : 0);
   for (const camera of ['map','chase','wheel']) {
     ctx.selectCamera(camera);
     next(performance.now());
@@ -97,8 +99,80 @@ if (snapshot.stand) {
     keys.delete('s'); drive();
   `, ctx);
   assert.deepEqual(commands.map(c => [c.vl,c.vr]), [[40,40],[-40,40],[-40,-40],[0,0]]);
+  if (snapshot.tyres === 'tread') {
+    // Use the generated wheel geometry on both sides. A two-sector change
+    // in spin should not shift the contact patch in the interpolated frame.
+    ctx.selectCamera('iso');
+    const group = vm.runInContext('bodyGroups',ctx);
+    const geometry = name => group.find(g => name.startsWith(g.name+'_'))
+      .children.find(m => m.name === name).geometry;
+    const depths = name => {
+      const z = geometry(name).attributes.position;
+      let lo = Infinity, hi = -Infinity;
+      for (let i=0; i<z.count; i++) {
+        lo = Math.min(lo,z.getZ(i));
+        hi = Math.max(hi,z.getZ(i));
+      }
+      return [lo,hi];
+    };
+    const snap = structuredClone(snapshot);
+    const n = snap.tel.tyres.lf.radial_mm.length;
+    const bottom = 3*n/4;
+    function setCompression(spin, mm, halfWidth=3) {
+      for (const tag of ['lf','rf','lr','rr']) {
+        const wheel = snap.tel.tyres[tag];
+        const amount = tag === 'lf' ? mm : tag === 'rf' ? mm/2 : 0;
+        wheel.radial_mm.fill(0);
+        wheel.radial_mm.fill(amount,bottom+spin-halfWidth,bottom+spin+halfWidth+1);
+        wheel.compression_mm = amount;
+        wheel.load_n = 2*amount;
+        wheel.slip_m_s = .0123;
+        const pose = snap.bodies[model.bodies.findIndex(b => b.name === 'wheel_'+tag)];
+        pose.splice(3,4,Math.cos(spin*Math.PI/n),0,Math.sin(spin*Math.PI/n),0);
+      }
+      stream.onmessage({data:JSON.stringify(snap)});
+    }
+    setCompression(0,0);
+    next(performance.now()+200);
+    const lf = depths('wheel_lf_tread'), rf = depths('wheel_rf_tread');
+    const side = depths('wheel_lf_tyre'), rim = depths('wheel_lf_rim');
+    setCompression(0,2);
+    next(performance.now()+200);
+    const close = (a,b) => assert.ok(Math.abs(a-b)<1e-6, a+' vs '+b);
+    close(depths('wheel_lf_tread')[0], lf[0]+.002);
+    close(depths('wheel_rf_tread')[0], rf[0]+.001);
+    close(depths('wheel_lf_tyre')[0], side[0]+.002);
+    close(depths('wheel_lf_tread')[1], lf[1]);
+    close(depths('wheel_lr_tread')[0], lf[0]);
+    assert.deepEqual(depths('wheel_lf_rim'),rim);
+    assert.equal(getElementById('def-lf').textContent,'2,00');
+    assert.equal(getElementById('load-rf').textContent,'2,00');
+    assert.equal(getElementById('slip-lf').textContent,'12,3');
+    assert.equal(getElementById('slip-rr').textContent,'—');
+    setCompression(0,2,0);
+    setCompression(2,2,0);
+    ctx.updateTyres(.5);
+    close(vm.runInContext("deformableWheels.find(w=>w.tag==='lf').profile",ctx)[bottom+1],2);
+    setCompression(0,0);
+    next(performance.now()+200);
+    assert.deepEqual(depths('wheel_lf_tread'),lf);
+  }
+  const tyres = getElementById('tyres'), lane = getElementById('lane');
+  lane.value = 'curbs';
+  tyres.value = 'rigid';
+  tyres.onchange({target:tyres});
+  assert.deepEqual(commands.at(-1),{cmd:'stand',stand:snapshot.stand,lane:'curbs',tyres:'rigid'});
+  const stand = getElementById('stand');
+  stand.value = 'terrain';
+  stand.onchange({target:stand});
+  assert.deepEqual(commands.at(-1),{cmd:'stand',stand:'terrain',lane:'curbs',tyres:'rigid'});
+  lane.value = 'hill';
+  lane.onchange({target:lane});
+  assert.deepEqual(commands.at(-1),{cmd:'stand',stand:'terrain',lane:'hill',tyres:'rigid'});
   process.exit(0);
 }
+// The compact status bar stays visible when the controls drawer is closed.
+assert.equal(getElementById('tyre-state').hidden, true);
 const lab = {ticks:[0,0], gyro:0, oval:true, gripping:true, frozen:true, phase:'Ручное управление'};
 lab.hand = {target:[0,125,80,79], pauseAfter:true, moving:false};
 ctx.updateUI({...snapshot, collection:lab});

@@ -123,7 +123,7 @@ COLOURS = dict(tyre='.112 .118 .13 1', tread='.175 .18 .19 1', rim='.065 .30 .73
 
 
 def add_wheel_visuals(assets, body, side, diameter, width):
-    """Reuse five visual meshes on the four rotating bodies. Contact is the original cylinder."""
+    """Reuse the same five visual meshes in both physical wheel models."""
     if assets.find("mesh[@name='wheel_tyre']") is None:
         scale = f'{diameter/72} {diameter/72} {width/35}'
         for part, mesh in wheel_meshes().items():

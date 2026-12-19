@@ -83,7 +83,7 @@ def add_pop_tube(root, i, spec, params):
 
 
 def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=False, contacts=False, targets=(), bump=False,
-                grip_kp=400.0, stand=None):
+                grip_kp=400.0, stand=None, tyres='rigid'):
     """contacts=True: полый резервуар, сталкивающиеся губки и свободные цилиндры и кольца."""
     P = lambda n: model['params'][n]['v']
     sh, prm, arm = geo['shared'], geo['params'], geo['arm']
@@ -272,12 +272,18 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     root = ET.fromstring(''.join(out))
     motor = dict(armature=str(armature), damping=str(damping), frictionloss=str(tau_roll))
     from .assembly import add_accessories
-    add_platform(root, geo, motor)
+    from .tyres import MODES, SECTORS
+    if tyres not in MODES:
+        raise ValueError('Неизвестная модель шин')
+    add_platform(root, geo, motor, tyres)
     add_accessories(root, geo)
     home_key = root.find('./keyframe/key')
     home_values = home_key.get('qpos').split()
     extra = home_values[len(home_values)-7*len(targets):]
     home_values = home_values[:len(home_values)-len(extra)]
+    if tyres == 'tread':
+        # All suspension and tyre joints have zero reset coordinates.
+        home_values.extend(['0'] * (SECTORS * len(geo['wheels'])))
     for i, spec in enumerate(targets):
         home_values.extend(extra[i*7:i*7+7])
         if spec.get('kind') == 'flex':

@@ -18,7 +18,8 @@ INCLUDE = ('README.md', 'SONARS.md', 'INTEGRATION.md', 'run_unified.py', 'start_
            'lab_near/near_pick.py', 'lab_near/pick_control.py', 'lab_near/angles.csv',
            'lab_near/README.md', 'lab_near/check_ring.py', 'lab_near/near_check.py',
            'model', 'sources', 'tools', 'twin', 'tests', 'viewer', 'logs', 'start_4wd.cmd', 'start_13_3.cmd')
-EXTRA = ('out/mjcf/photo_review.png', 'out/photo_audit.json', 'out/grasp/results.json', 'out/grasp/pop_tube/results.json', 'out/near_pick/results.json',
+EXTRA = ('out/tyres/results.csv', 'out/tyres/results.json', 'out/tyres/comparison.md', 'out/tyres/timeseries.csv',
+         'out/mjcf/photo_review.png', 'out/photo_audit.json', 'out/grasp/results.json', 'out/grasp/pop_tube/results.json', 'out/near_pick/results.json',
          'out/vision_grasp/report.md', 'out/vision_grasp/results.json', 'out/successful-collections.mp4',
          'out/oval-cameras.mp4', 'out/corrugation.mp4',
          'out/mjcf/robot_v6.xml', 'out/mjcf/robot_ont.xml',

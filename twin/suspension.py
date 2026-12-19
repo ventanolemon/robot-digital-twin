@@ -28,7 +28,7 @@ def mesh_data(file):
     return vector(vertices.ravel()), ' '.join(map(str, faces.ravel()))
 
 
-def add_platform(root, geo, motor):
+def add_platform(root, geo, motor, tyres='rigid'):
     """Attach the reference meshes to rigid links and close the four shock loops."""
     params = geo['params']
     chassis = root.find('./worldbody/body[@name="chassis"]')
@@ -124,15 +124,19 @@ def add_platform(root, geo, motor):
         wheel = ET.SubElement(arm, 'body', name=w['name'], pos=vector(relative(w['pos'], pivot)))
         ET.SubElement(wheel, 'joint', motor, name=w['joint'], type='hinge', axis='0 1 0')
         radius, half_width = geo['shared']['wheel_d']/2, params['wheel_w']['v']/2
-        # A multi-geom body makes MuJoCo reorder principal axes, even for
-        # massless visuals. Preserve the original uniform cylinder's frame.
-        transverse = w['mass'] * (radius**2/4 + half_width**2/3)
-        axial = w['mass'] * radius**2/2
-        ET.SubElement(wheel, 'inertial', pos='0 0 0', euler='1.570796327 0 0',
-                      mass=str(w['mass']), diaginertia=vector((transverse, transverse, axial)))
-        ET.SubElement(wheel, 'geom', name=w['name'] + '_geom', type='cylinder',
-                      size=vector((radius, half_width)), euler='1.570796327 0 0',
-                      mass=str(w['mass']), rgba='0 0 0 0')
+        if tyres == 'tread':
+            from .tyres import add_tread
+            add_tread(wheel, w['mass'], radius, half_width, side)
+        else:
+            # A multi-geom body makes MuJoCo reorder principal axes, even for
+            # massless visuals. Preserve the original uniform cylinder's frame.
+            transverse = w['mass'] * (radius**2/4 + half_width**2/3)
+            axial = w['mass'] * radius**2/2
+            ET.SubElement(wheel, 'inertial', pos='0 0 0', euler='1.570796327 0 0',
+                          mass=str(w['mass']), diaginertia=vector((transverse, transverse, axial)))
+            ET.SubElement(wheel, 'geom', name=w['name'] + '_geom', type='cylinder',
+                          size=vector((radius, half_width)), euler='1.570796327 0 0',
+                          mass=str(w['mass']), rgba='0 0 0 0')
         add_wheel_visuals(assets, wheel, side, radius*2, half_width*2)
 
         # The local +Z axis runs from the upper eye to the lower eye.

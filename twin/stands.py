@@ -105,13 +105,13 @@ def approach_command(course, vl, vr):
     return vl * scale, vr * scale
 
 
-def driving_scene(variant, stand, lane='hill'):
+def driving_scene(variant, stand, lane='hill', tyres='tread'):
     # Импорт стека загружает штатные NavConfig и Mission для порогов полигона.
     from .stack13 import MuJoCoBridge
     from .sonars import Course
     if stand not in STANDS or lane not in LANES:
         raise ValueError('Неизвестный стенд или полоса')
-    br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand)
+    br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand, tyres=tyres)
     if stand == 'terrain':
         br.d.qpos[1] = LANES[lane]
         br.mujoco.mj_forward(br.m, br.d)

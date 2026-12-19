@@ -30,6 +30,7 @@ from twin.mujoco_bridge import MuJoCoBridge      # noqa: E402
 from twin.twin import load_model                 # noqa: E402
 from twin.stands import STANDS, LANES, DRIVE_HOME, approach_command, driving_scene
 from twin.diagnostic_views import diagnostics
+from twin.tyres import MODES as TYRES
 
 VIEWER = os.path.join(ROOT, 'viewer')
 HOME = [115.0, 10.0, 20.0, 0.0]
@@ -53,7 +54,10 @@ def contact_pairs(br):
 class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
-    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False, stand=None, lane='hill'):
+    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False, stand=None, lane='hill', tyres='tread'):
+        if tyres not in TYRES:
+            raise ValueError('Неизвестная модель шин')
+        self.driving_tyres = tyres
         self.model = load_model()
         self.geo = load_geometry()
         self.front = self.geo['params']['front_edge_x']['v']
@@ -80,7 +84,7 @@ class Sim:
 
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
-               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill'):
+               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill', tyres=None):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
@@ -89,7 +93,7 @@ class Sim:
                     'kind': p['kind'], 'axis': p['axis'], 'color': p['color']}]
         stack = collection = player = None
         if stand is not None:
-            br = driving_scene(p['variant'], stand, lane)
+            br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres)
         elif lab or replay is not None:
             from twin.collection import Collection, Replay, build_scene
             if replay is not None:
@@ -142,6 +146,8 @@ class Sim:
             self.parked = None
         with self.lock:
             self.stand, self.lane = stand, lane
+            if stand:
+                self.driving_tyres = br.tyres
             self.stack = stack
             self.demo_pending = False
             self.collection, self.replay = collection, player
@@ -156,7 +162,9 @@ class Sim:
             if player:
                 self.mode = 'replay'
             self.result = None
-            self.body_ids = list(range(1, br.m.nbody))
+            # Invisible radial strips are represented by the compression
+            # profile in telemetry. Do not transmit 160 redundant transforms.
+            self.body_ids = [i for i in range(1, br.m.nbody) if '_sector_' not in br.m.body(i).name]
             if stand:
                 self.body_ids.append(0)  # неподвижные элементы комнаты, шасси остаётся первым
             self.scene_id += 1
@@ -188,7 +196,10 @@ class Sim:
             stand, lane = cmd.get('stand'), cmd.get('lane', 'hill')
             if stand not in STANDS or not isinstance(lane, str) or lane not in LANES:
                 raise ValueError('Неизвестный стенд или полоса')
-            self._build(False, stand=stand, lane=lane)
+            tyres = cmd.get('tyres', self.driving_tyres)
+            if tyres not in TYRES:
+                raise ValueError('Неизвестная модель шин')
+            self._build(False, stand=stand, lane=lane, tyres=tyres)
         elif name == 'reset' and self.stand:
             self._build(False, stand=self.stand, lane=self.lane)
         elif name == 'course':
@@ -500,7 +511,7 @@ class Sim:
         }
         if self.stand:
             rot = d.body('chassis').xmat.reshape(3, 3)
-            tel.update(height_mm=round(float(d.qpos[2])*1000, 1),
+            tel.update(tyres=br.tyre_state(), height_mm=round(float(d.qpos[2])*1000, 1),
                        pitch=round(math.degrees(math.asin(max(-1., min(1., rot[2, 0])))), 1),
                        roll=round(math.degrees(math.atan2(rot[2, 1], rot[2, 2])), 1),
                        velocity=round(float(d.qvel[:3] @ rot[:, 0]), 3))
@@ -525,7 +536,7 @@ class Sim:
         elif self.replay and self.replay.paused and self.replay.position >= self.replay.duration and br.oval:
             tel['inside'] = self.replay.delivered
         snap = {
-            'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
+            'tyres': br.tyres, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
             'drive': br.course.status() if self.stand else None,
             'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,
@@ -639,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps(snap, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
         elif path == '/session':
             self._send(200, json.dumps(dict(stand=self.sim.stand, port=self.server.server_port,
-                                           app='robot-twin')).encode(), 'application/json')
+                                           app='robot-twin', tyres=self.sim.br.tyres)).encode(), 'application/json')
         elif path == '/health':
             self._send(200, b'{"ok": true, "app": "robot-twin"}', 'application/json')
         elif path == '/state':
@@ -692,6 +703,7 @@ def main(default_port=8765, default_stand=None):
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument('--stand', choices=STANDS, help='пустая комната, препятствия или рельеф')
     modes.add_argument('--profile', choices=('robot', 'lab'), help=argparse.SUPPRESS)
+    ap.add_argument('--tyres', choices=TYRES, default='tread', help='шины на стендах вождения')
     ap.add_argument('--lane', choices=LANES, default='hill', help='начальная полоса рельефа')
     modes.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
     modes.add_argument('--stack13-sonar', action='store_true', help='13_3 с виртуальными сонарами и ADS')
@@ -721,7 +733,7 @@ def main(default_port=8765, default_stand=None):
     if not any((args.lab, args.oval, args.flex, args.sonars, args.stack13, args.stack13_sonar, args.profile)):
         stand = stand or default_stand
     sim = Sim(args.variant, stack13='sonar' if args.stack13_sonar else args.stack13, lab=args.lab,
-              oval=args.oval, flex=args.flex or args.profile == 'lab', sonars=args.sonars, stand=stand, lane=args.lane)
+              oval=args.oval, flex=args.flex or args.profile == 'lab', sonars=args.sonars, stand=stand, lane=args.lane, tyres=args.tyres)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)

@@ -74,8 +74,8 @@ def verify(url):
     assert request(url + '/session')['app'] == 'robot-twin'
     assert len(request(url + '/vendor/three.module.js')) > 1_000_000
     state = wait_for(lambda s: True)
-    if state['stand'] != 'empty' or state['scene'] != 1:
-        state = switch(state, 'stand', stand='empty')
+    if state['stand'] != 'empty' or state['scene'] != 1 or state['tyres'] != 'tread':
+        state = switch(state, 'stand', stand='empty', tyres='tread')
     cameras(state)
     parts = names(state)
     assert sum(n.startswith('axle_bolt_') for n in parts) == 8
@@ -94,6 +94,16 @@ def verify(url):
     assert state['lane'] == 'stairs'
     assert {'hill_0', 'stairs_0', 'rough_0', 'curbs_0', 'slope_0'} <= names(state)
     cameras(state)
+    state = wait_for(lambda s: s['t'] >= .6)
+    active = state['tel']['tyres']
+    assert state['tyres'] == 'tread' and len(active) == 4
+    assert all(len(w['radial_mm']) == 40 and w['compression_mm'] > 0 and w['load_n'] > 0
+               for w in active.values())
+    state = switch(state, 'stand', stand='terrain', lane='stairs', tyres='rigid')
+    assert state['tyres'] == 'rigid' and state['lane'] == 'stairs'
+    assert all(not w['radial_mm'] and w['compression_mm'] == 0 for w in state['tel']['tyres'].values())
+    cameras(state)
+    state = switch(state, 'stand', stand='empty', tyres='tread')
 
     for cmd in ('classic', 'stack13', 'stack13_sonar'):
         state = switch(state, cmd)
