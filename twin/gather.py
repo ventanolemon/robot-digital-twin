@@ -1,11 +1,11 @@
-"""Multi-cube mission on the obstacle stand, using only image, sonar and odometry."""
+"""Multi-object search and collection from image, sonar and odometry."""
 import math
 from collections import deque
 
 import cv2
 import numpy as np
 
-from .cube_vision import cube_observations
+from .corrugation import rim_offset
 from .exploration import CELL, HALF, N, Explorer
 from .sonars import NO_ECHO_MM
 from .spatial import SpatialMemory
@@ -29,7 +29,8 @@ class Gather(Explorer):
         super().start(t)
         self.queue = []
         self.mission = gather
-        self.sweep()
+        if gather:
+            self.sweep()
         self.rounds = 0
         self.last_yaw = None
 
@@ -117,7 +118,7 @@ class Gather(Explorer):
             d = math.dist(here, obj.point)
             angle = abs(direction(self.pose,obj.point))
             route = []
-            if d < .33:
+            if d < (.33 if obj.kind == 'cube' else .18):
                 continue
             if d > .65 and not clear(here, obj.point):
                 cells = [c for c in parents if .44 <= math.dist(pos(c),obj.point) <= .73
@@ -143,7 +144,7 @@ class Gather(Explorer):
             _, self.selected, self.path = routes[0]
             self.selected.state = 'selected'
             self.target = self.selected.point
-            self.deadline = t + 12.
+            self.deadline = t + 16.
             self.stage = 'to_target'
             self.settle = None
             self.lost = None
@@ -171,18 +172,19 @@ class Gather(Explorer):
                 return self.stop('Доступные участки осмотрены')
         return 0.,0.
 
-    def tick(self, t, motion, echoes, allowed, frame=None, jpeg=None):
+    def tick(self, t, motion, echoes, allowed, frame=None, jpeg=None, near=None):
         if t+1e-8 < self.next_update:
             return None
         pose = motion.x,motion.y,motion.yaw
         if (not self.picking and frame is not None and jpeg is not None and
                 frame > self.memory.frame and t-frame <= .10):
-            self.memory.update(frame,pose,cube_observations(jpeg))
+            from .object_vision import object_observations
+            self.memory.update(frame,pose,object_observations(jpeg,near))
         if not self.mission:
-            return super().tick(t,motion,echoes,allowed,frame,jpeg)
+            return super().tick(t,motion,echoes,allowed,frame,jpeg,near)
         self.next_update = t+.05
         if self.picking:
-            self.phase = 'Подъём кубика'
+            self.phase = 'Подъём кубика' if self.selected.kind == 'cube' else 'Захват кольца за обод'
             return 0.,0.
         if not self.observe(pose,echoes) or t-self.start_t > 120.:
             return self.stop('Предел исследования')
@@ -213,6 +215,10 @@ class Gather(Explorer):
                 return 0.,0.
             return 20.,20.
         if self.stage == 'scan':
+            # Do not sweep the wheels across a payload already at the gripper.
+            if self.turn == 0. and any(o.state == 'seen' and t-o.last < .18
+                    and .18 < o.local[0] < .40 and abs(o.local[1]) < .07 for o in self.memory.items):
+                return self.choose(t)
             self.turn += delta*self.direction
             if self.turn >= math.tau-.10:
                 self.rounds += 1
@@ -272,7 +278,7 @@ class Gather(Explorer):
         fresh = t-obj.last < .32
         if t>self.deadline:
             return self.defer(t,'Отложено до нового осмотра')
-        if abs(error) > .12:
+        if abs(error) > .12 and (obj.kind == 'cube' or not fresh or distance > .45):
             self.phase = 'Поворот к цели'
             if not allowed['left' if error>0 else 'right']:
                 return self.defer(t,'Поворот перекрыт')
@@ -285,6 +291,8 @@ class Gather(Explorer):
                 return self.defer(t,'Цель не подтверждена')
             return 0.,0.
         self.lost = None
+        if obj.kind != 'cube':
+            return self.align_ring(t, motion, allowed)
         if distance < .46 and 105 <= echoes[0] <= 169:
             if abs(error) > .066:
                 if not allowed['left' if error>0 else 'right']:
@@ -310,6 +318,46 @@ class Gather(Explorer):
         power = min(31.,max(8.,(echoes[0]-158)*.13))
         if distance < .5:
             power = min(power,12.)
+        return self.steer(error,power,motion.yaw_rate)
+
+    def align_ring(self, t, motion, allowed):
+        # Low rings pass under a horizontal sonar. Align one side of the rim
+        # using the latest image in the chassis frame, not a stale map coordinate.
+        obj = self.selected
+        x, y = obj.local
+        if t-obj.last > .16:
+            return 0.,0.
+        offset = dict(flex=rim_offset(1), oval=.014, ring=.0375)[obj.kind]
+        goal = .212
+        error = math.atan2(y-offset, max(.08,x-.065))
+        if x < .19:
+            return self.defer(t,'Кольцо слишком близко')
+        if abs(error) > (.035 if x < .26 else .080):
+            self.phase = 'Наведение на обод'
+            self.settle = None
+            if not allowed['left' if error>0 else 'right']:
+                return self.defer(t,'Поворот перекрыт')
+            u = math.copysign(min(24.,max(6.,45*abs(error))),error)
+            return -u,u
+        if x <= goal+.007:
+            self.phase = 'Остановка у кольца'
+            if abs(motion.velocity) < .012 and abs(motion.yaw_rate) < .08:
+                if self.settle is None:
+                    self.settle = t
+                if t-self.settle >= .20:
+                    self.picking = True
+                    obj.state = 'pickup'
+            else:
+                self.settle = None
+            return 0.,0.
+        self.settle = None
+        if not allowed['forward']:
+            return self.defer(t,'Подход к кольцу перекрыт')
+        self.phase = 'Подъезд к кольцу'
+        # Brake early at camera rate. Small final corrections use low power.
+        if x-goal < .011 and motion.velocity > .03:
+            return 0.,0.
+        power = min(25.,max(6.,(x-goal)*100))
         return self.steer(error,power,motion.yaw_rate)
 
     def status(self):

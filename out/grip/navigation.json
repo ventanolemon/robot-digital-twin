@@ -1,107 +1,109 @@
 [
   {
     "case": "start",
-    "cube_m": [
-      0.52,
-      0
+    "ring_m": [
+      0.34,
+      0.0214
     ],
     "target_m": [
-      0.5188380437658028,
-      2.0034628650006764e-05
+      0.3420570794571616,
+      0.02100819711913507
     ],
     "decision_s": 0.202,
-    "error_mm": 1.2,
+    "error_mm": 2.1,
     "coverage_m2": 0.29,
-    "pose_error_mm": 0.1,
+    "pose_error_mm": 0.0,
     "travel_m": 0.002,
     "contact": false,
     "phases": [
       "Осмотр",
       "Проверка по камере",
-      "Кубик найден"
+      "ЦО найден"
     ]
   },
   {
     "case": "left",
-    "cube_m": [
+    "ring_m": [
       0.12,
       0.72
     ],
     "target_m": [
-      0.12343875718267999,
-      0.7241894931688214
+      0.12452861328712558,
+      0.7824873251156694
     ],
-    "decision_s": 2.552,
-    "error_mm": 5.4,
-    "coverage_m2": 3.44,
-    "pose_error_mm": 14.9,
-    "travel_m": 0.323,
+    "decision_s": 2.752,
+    "error_mm": 62.7,
+    "coverage_m2": 3.38,
+    "pose_error_mm": 18.8,
+    "travel_m": 0.367,
     "contact": false,
     "phases": [
       "Осмотр",
       "Проверка по камере",
-      "Подъезд к кубику",
-      "Кубик найден"
+      "Подъезд к ЦО",
+      "ЦО найден"
     ]
   },
   {
     "case": "behind",
-    "cube_m": [
+    "ring_m": [
       -0.4,
       0.68
     ],
     "target_m": [
-      -0.4068253483643864,
-      0.7130781111920363
+      -0.43205639204459545,
+      0.7459430131272402
     ],
-    "decision_s": 3.602,
-    "error_mm": 33.8,
-    "coverage_m2": 4.37,
-    "pose_error_mm": 33.5,
-    "travel_m": 0.485,
+    "decision_s": 3.652,
+    "error_mm": 73.3,
+    "coverage_m2": 4.33,
+    "pose_error_mm": 34.4,
+    "travel_m": 0.526,
     "contact": false,
     "phases": [
       "Осмотр",
       "Проверка по камере",
-      "Подъезд к кубику",
-      "Кубик найден"
+      "Подъезд к ЦО",
+      "ЦО найден"
     ]
   },
   {
     "case": "far",
-    "cube_m": [
+    "ring_m": [
       1.2,
       0
     ],
     "target_m": [
-      1.2239870143198113,
-      -1.8754136293312902e-05
+      1.247941762173295,
+      0.001157757627490099
     ],
-    "decision_s": 3.202,
-    "error_mm": 24.0,
-    "coverage_m2": 0.95,
-    "pose_error_mm": 22.4,
-    "travel_m": 0.622,
+    "decision_s": 3.302,
+    "error_mm": 48.0,
+    "coverage_m2": 1.16,
+    "pose_error_mm": 23.6,
+    "travel_m": 0.651,
     "contact": false,
     "phases": [
       "Осмотр",
       "Проверка по камере",
-      "Подъезд к кубику",
-      "Кубик найден"
+      "Подъезд к ЦО",
+      "ЦО найден"
     ]
   },
   {
     "case": "empty",
-    "cube_m": null,
+    "ring_m": null,
     "target_m": null,
-    "decision_s": 5.938,
+    "decision_s": 8.274,
     "error_mm": null,
-    "coverage_m2": 10.04,
-    "pose_error_mm": 5.3,
-    "travel_m": 0.704,
+    "coverage_m2": 10.25,
+    "pose_error_mm": 28.4,
+    "travel_m": 1.007,
     "contact": false,
     "phases": [
       "Осмотр",
+      "Поворот к цели",
+      "К границе карты",
       "Поворот к цели",
       "К границе карты"
     ]

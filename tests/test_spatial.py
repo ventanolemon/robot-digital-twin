@@ -15,24 +15,24 @@ class TestMemory(unittest.TestCase):
 
     def test_two_frames_odom_rotation_and_revisit(self):
         m = self.m
-        m.update(.1, self.pose, [(0., .85)])
-        m.update(.1, self.pose, [(0., .85)])
+        m.update(.1, self.pose, [(0., 1., 'flex')])
+        m.update(.1, self.pose, [(0., 1., 'flex')])
         self.assertFalse(m.items)
-        m.update(.2, (1., -1., math.pi/2), [(0., .85)])
+        m.update(.2, (1., -1., math.pi/2), [(0., 1., 'flex')])
         self.assertEqual(len(m.items), 1)
         p = m.items[0]
         self.assertAlmostEqual(p.point[0], 1.)
         self.assertAlmostEqual(p.point[1], 0.)
         m.update(2., self.pose, [])
-        m.update(40., (.01,.18,0.), [(0., .85)])
-        m.update(40.1, (.01,.18,0.), [(0., .85)])
+        m.update(40., (.01,.18,0.), [(0., 1., 'flex')])
+        m.update(40.1, (.01,.18,0.), [(0., 1., 'flex')])
         self.assertEqual([(obj.id,obj.hits) for obj in m.items], [(1,4)])
         self.assertGreater(p.point[1], .08)
 
     def test_two_simultaneous_detections_cannot_claim_one_id(self):
         for t in (.1,.2):
-            self.m.update(t, self.pose, [(.05,.9), (-.05,.9)])
-        self.m.update(.3, self.pose, [(-.04,.9), (.04,.9)])
+            self.m.update(t, self.pose, [(.05,.9,'ring'), (-.05,.9,'ring')])
+        self.m.update(.3, self.pose, [(-.04,.9,'ring'), (.04,.9,'ring')])
         a,b = self.m.items
         self.assertGreater(a.point[1], 0.)
         self.assertLess(b.point[1], 0.)
@@ -41,23 +41,23 @@ class TestMemory(unittest.TestCase):
     def test_occluded_single_frame_expires_and_retry_requires_sighting(self):
         m = self.m
         for t in (0.,1.):
-            m.update(t, self.pose, [(0., .5)])
+            m.update(t, self.pose, [(0., .5, 'cube')])
         self.assertFalse(m.items)
-        m.update(1.1, self.pose, [(0., .5)])
+        m.update(1.1, self.pose, [(0., .5, 'cube')])
         p, = m.items
         m.defer(p, 2.)
-        m.update(3., self.pose, [(0., .5)])
+        m.update(3., self.pose, [(0., .5, 'cube')])
         self.assertEqual(p.state, 'deferred')
         m.update(8., self.pose, [])
         self.assertEqual(p.state, 'deferred')
-        m.update(9., self.pose, [(0., .5)])
+        m.update(9., self.pose, [(0., .5, 'cube')])
         self.assertEqual(p.state, 'seen')
         with self.assertRaises(ValueError):
             m.confirm(p)
         p.state = 'pickup'
         m.confirm(p)
         for t in (10.,10.1):
-            m.update(t, self.pose, [(0., .5)])
+            m.update(t, self.pose, [(0., .5, 'cube')])
         self.assertEqual(m.collected, [1])
         self.assertEqual(len(m.items), 1)
         self.assertEqual(p.state, 'collected')

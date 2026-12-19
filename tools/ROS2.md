@@ -61,7 +61,7 @@ ROS для испытаний и укажите его также во всех 
 ```bash
 source /opt/ros/jazzy/setup.bash
 export ROS_DOMAIN_ID=61
-python3 tools/ros2_bridge.py --url http://127.0.0.1:8776 --rate 20
+python3 tools/ros2_bridge.py --url http://127.0.0.1:8777 --rate 20
 ```
 
 Мост опрашивает сервер с заданной частотой в Гц. Одинаковые пары `scene` и
@@ -76,7 +76,7 @@ python3 tools/ros2_bridge.py --url http://127.0.0.1:8776 --rate 20
 Можно использовать кнопку «Сохранить телеметрию JSON» или PowerShell в корне проекта.
 
 ```powershell
-Invoke-WebRequest -Uri http://127.0.0.1:8776/snapshot -OutFile snapshot.json
+Invoke-WebRequest -Uri http://127.0.0.1:8777/snapshot -OutFile snapshot.json
 ```
 
 В WSL откройте эту же папку через `/mnt/c` и активируйте окружение ROS 2.

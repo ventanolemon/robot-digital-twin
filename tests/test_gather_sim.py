@@ -13,13 +13,14 @@ from twin.stands import CUBES, DRIVE_HOME
 
 
 class TestGatherSim(unittest.TestCase):
-    def test_only_blocks_and_current_scene_can_start_gathering(self):
+    def test_all_stands_and_only_current_scene_can_start_gathering(self):
         sim = Sim(stand='empty')
         old = sim.scene_id
-        with self.assertRaises(ValueError):
+        for name in ('empty', 'terrain', 'blocks'):
+            sim._apply(dict(cmd='stand', stand=name))
             sim._apply(dict(cmd='gather'))
-        self.assertFalse(sim.explorer.active)
-        sim._apply(dict(cmd='stand', stand='blocks'))
+            self.assertTrue(sim.explorer.mission)
+            sim._apply(dict(cmd='stop'))
         sim._apply(dict(cmd='gather', scene=old))
         self.assertFalse(sim.explorer.active)
         sim._apply(dict(cmd='gather', scene=sim.scene_id))
@@ -32,9 +33,9 @@ class TestGatherSim(unittest.TestCase):
         self.assertEqual((sim.manual['vl'], sim.manual['vr']), (0, 0))
 
     def begin_pickup(self):
-        sim = Sim(stand='blocks')
+        sim = Sim(stand='blocks',objects=[dict(kind='cube',x=.365,y=0.)])
         self.addCleanup(lambda: sim.monitor and sim.monitor.close())
-        sim._apply(dict(cmd='block', index=0, x=.365, y=0.))
+        self.assertEqual(sim.br.course.layout()['blocks'][0], list(CUBES[0]))
         sim._apply(dict(cmd='gather'))
         nav = sim.explorer
         # Use the real forward camera and sonar. End the search sweep as soon
@@ -56,13 +57,15 @@ class TestGatherSim(unittest.TestCase):
         sim = self.begin_pickup()
         br, nav = sim.br, sim.explorer
         original = br.d.mocap_pos.copy()
-        while br.t < 2.6 and br.d.mocap_pos[0, 2] < br.course.h + .04:
+        cube = br.d.joint('target_0').qpos
+        while br.t < 2.6 and cube[2] < .076:
             sim.step()
-        self.assertGreater(br.d.mocap_pos[0, 2], br.course.h + .035)
+        self.assertGreater(cube[2],.071)
         self.assertIsNotNone(sim.pickup)
         self.assertEqual(nav.memory.collected, [])
         sim._apply(dict(cmd='drive', vl=-15., vr=-15.))
         self.assertIsNone(sim.pickup)
+        self.assertAlmostEqual(cube[2],.036,delta=.001)
         self.assertFalse(nav.active or nav.picking or nav.mission)
         self.assertIsNone(nav.selected)
         self.assertEqual(nav.memory.items[0].state, 'seen')
@@ -102,7 +105,8 @@ class TestGatherSim(unittest.TestCase):
         self.assertFalse(nav.picking)
         self.assertTrue(nav.mission)
         self.assertEqual(sim.snapshot['navigation']['collected'], [target])
-        self.assertIsNone(sim.snapshot['drive']['blocks'][0])
+        self.assertEqual(sim.snapshot['drive']['blocks'][0], list(CUBES[0]))
+        self.assertEqual(sim.snapshot['objects'], [])
         self.assertIsNone(sim.br.course.contact)
         sim._apply(dict(cmd='stop'))
         sim._apply(dict(cmd='gather'))

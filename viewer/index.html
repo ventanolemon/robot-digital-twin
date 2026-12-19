@@ -80,6 +80,19 @@
   #road-settings { display:grid; grid-template-columns:auto 1fr; gap:5px; align-items:center; margin:0 0 10px; }
   #road-settings label { color:var(--muted); font-weight:600; }
   #road-settings select { width:100%; padding:5px; }
+  #object-editor { background:#eff5f6; border-radius:9px; padding:8px; margin-top:8px; }
+  #object-editor summary { color:var(--accent); cursor:pointer; font-weight:600; }
+  #object-palette { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:7px 0; }
+  #object-editor button { font-size:12px; padding:5px 6px; }
+  #object-palette button { display:flex; align-items:center; gap:7px; }
+  #object-palette button::before { content:""; width:16px; height:16px; box-sizing:border-box; border:4px solid var(--color); border-radius:50%; }
+  #object-palette #kind-flex::before { border-style:dashed; }
+  #object-palette #kind-oval::before { height:12px; border-width:3px; }
+  #object-palette #kind-cube::before { border:none; border-radius:3px; background:var(--color); }
+  #object-list { width:100%; margin-bottom:6px; font-size:12px; }
+  #object-editor .row { gap:4px; margin:0; }
+  #object-editor .row button { flex:1; }
+  #object-help { font-size:11px; }
   body.stand #feed-slot .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   #tyre-state { width:100%; margin:10px 0; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
   #tyre-state tr { border-bottom:1px solid var(--line); }
@@ -312,8 +325,24 @@
         <option value="slick">Скользкое</option>
       </select>
     </div>
-    <div class="row"><button id="stand-reset">На старт</button><button data-cam="map">Весь стенд</button></div>
-    <div class="note" id="cube-hint" hidden>Кубики можно перетаскивать. Удобнее всего это делать в виде «Весь стенд».</div>
+    <div class="row"><button id="stand-reset" title="Вернуть робота на старт и восстановить расстановку ЦО">На старт</button><button data-cam="map">Весь стенд</button></div>
+    <details id="object-editor" open>
+      <summary>Целевые объекты · <span id="object-count">0</span></summary>
+      <div id="object-palette" role="group" aria-label="Тип ЦО для добавления">
+        <button id="kind-flex" class="on" title="Красное кольцо с гофрой" aria-pressed="true">Гофра</button>
+        <button id="kind-oval" title="Зелёный гладкий овал">Овал</button>
+        <button id="kind-ring" title="Розовое круглое кольцо">Кольцо</button>
+        <button id="kind-cube" title="Фиолетовый кубик">Кубик</button>
+      </div>
+      <select id="object-list" aria-label="Выбранный ЦО на стенде" hidden></select>
+      <div class="row">
+        <button id="object-add" class="primary" aria-pressed="false">Добавить</button>
+        <button id="object-remove" disabled>Удалить</button>
+        <button id="object-clear" disabled>Очистить</button>
+      </div>
+      <p id="object-help" class="note" role="status"></p>
+      <p class="note" id="cube-hint" hidden>Жёлтые кубики — препятствия. Их можно перетаскивать отдельно.</p>
+    </details>
     <h2>Сонары</h2>
     <div id="bench-sonars" class="channels">
       <div>Левый<b id="echo1"></b></div><div>Центр<b id="echo0"></b></div><div>Правый<b id="echo2"></b></div>
@@ -493,23 +522,24 @@
   <details id="navigation" hidden>
     <summary>Автопоиск и карта</summary>
     <div class="row">
-      <button class="primary" id="explore" title="Найти один кубик и остановиться">Искать кубики</button>
+      <button id="explore" title="Найти один целевой объект и остановиться">Искать ЦО</button>
       <button class="danger" id="explore-stop" disabled>Стоп поиска</button>
-      <button class="primary" id="gather" hidden aria-describedby="gather-note">Собрать кубики</button>
+      <button class="primary" id="gather" aria-describedby="gather-note">Собирать ЦО</button>
     </div>
     <div id="nav-phase" role="status"></div>
-    <div id="nav-memory" hidden>
+    <div id="nav-memory">
       <div class="srow">
         <b id="nav-known"></b>
         <b class="good" id="nav-count"></b>
       </div>
       <dl>
+        <dt id="nav-current-title" hidden>Цель</dt><dd id="nav-current" hidden></dd>
         <dt>Очередь</dt><dd id="nav-queue"></dd>
         <dt>Порядок сбора</dt><dd id="nav-history"></dd>
       </dl>
     </div>
     <div id="nav-map-panel" hidden>
-      <canvas id="nav-map" width="420" height="420" role="img" aria-label="Карта робота, план пути и номера обнаруженных кубиков"
+      <canvas id="nav-map" width="420" height="420" role="img" aria-label="Карта робота, план пути и номера обнаруженных ЦО"
               title="Серые клетки ещё не изучены. Белые свободны. Ось X направлена вправо, Y вверх."></canvas>
       <div id="nav-info"><span>Сетка 1 м</span><span id="nav-coverage"></span></div>
       <div id="nav-key" class="nav-key">
@@ -524,7 +554,7 @@
         <span style="--swatch:#08734c">Собран</span>
       </div>
     </div>
-    <p class="note" id="gather-note" hidden>Робот нумерует кубики по мере обнаружения. Для неподвижных кубиков используется модель съёма. После остановки нажмите «Собрать кубики» ещё раз для продолжения.</p>
+    <p class="note" id="gather-note">Номера на карте робот присваивает по мере обнаружения ЦО. Для продолжения после остановки нажмите «Собирать ЦО».</p>
     <p class="note">WASD — взять управление. Пробел — стоп.</p>
   </details>
   <div id="driving">
@@ -986,6 +1016,8 @@ function buildScene(desc) {
   bodyGroups = desc.bodies.map((b,index) => {
     const group = new THREE.Group();
     group.name = b.name;
+    const target = /^target_(\d+)(?:_|$)/.exec(b.name);
+    if (target) group.userData.targetIndex = Number(target[1]);
     b.geoms.forEach((gm) => {
       const mesh = makeGeom(gm, meshes);
       if (mesh) { mesh.name = gm.name; group.add(mesh); }
@@ -1033,6 +1065,7 @@ async function loadModel(id) {
     if (desc.scene !== id) throw new Error('сцена обновляется');
     buildScene(desc);
     builtScene = id;
+    if (snapCur?.stand) updateObjects(snapCur);
     snapPrev = null;
     $('fatal').style.display = 'none';
   } catch (err) {
@@ -1055,19 +1088,25 @@ es.onerror = () => {
 };
 es.onmessage = (ev) => {
   const s = JSON.parse(ev.data);
+  if (s.command_error && pendingObject?.scene === s.scene) pendingObject = null;
   if (s.scene !== sceneId) {
     sceneId = s.scene;
     resetKeys();
     if (s.stand || snapCur?.stand || s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
       const sameTrack = s.stand && s.stand === snapCur?.stand && s.lane === snapCur.lane;
-      const comparing = sameTrack && (s.tyres !== snapCur.tyres || s.surface !== snapCur.surface);
-      if (!comparing) selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
-      $('wheel-travel').open = s.stand === 'terrain';
+      // Moving a target recompiles the model on the same track.
+      if (!sameTrack) {
+        selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
+        $('wheel-travel').open = s.stand === 'terrain';
+        $('layer').value = 'all';
+        placing = false;
+        selectedObject = pendingObject = null;
+        view.style.cursor = '';
+      }
       blockSignature = '';
       $('edit-item').value = 'add';
       drag = null;
       marker.visible = false;
-      $('layer').value = 'all';
     }
     loadModel(sceneId);
   }
@@ -1106,6 +1145,16 @@ function renderFrame(now) {
         g.visible = c[2] > 0;
         const selected = g.name === 'block_'+$('edit-item').value;
         if (g.children[0]) g.children[0].material.emissive.set(selected ? 0x523500 : 0);
+      }
+      if (snapCur.stand && g.userData.targetIndex != null) {
+        // A collected object keeps its body ID until the next model build.
+        g.visible = visibleObjects.has(g.userData.targetIndex);
+        if (!g.visible) continue;
+        const selected = g.userData.targetIndex === selectedObject;
+        if (selected !== g.userData.selected) {
+          g.userData.selected = selected;
+          for (const m of g.children) m.material?.emissive?.set(selected ? 0x304443 : 0);
+        }
       }
       if (ok && !block) {
         const p = snapPrev.bodies[i];
@@ -1251,12 +1300,127 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(.0275,.0475,48),
     new THREE.MeshBasicMaterial({color:0x00ab73, side:THREE.DoubleSide, transparent:true, opacity:.7}));
 marker.visible = false;
 root.add(marker);
+const objectKinds = {
+  flex: {name:'Гофра', color:'#cb242b'}, oval: {name:'Овал', color:'#078643'},
+  ring: {name:'Кольцо', color:'#ef5295'}, cube: {name:'Кубик', color:'#7842c7'}
+};
+let objectKind = 'flex', placing = false, selectedObject = null, pendingObject = null;
+let objectListKey = '', visibleObjects = new Set();
+function updateObjects(s) {
+  const objects = s.objects || [];
+  if (pendingObject && pendingObject.scene !== s.scene) {
+    const {action,kind,x,y,index} = pendingObject;
+    if (action === 'add' || action === 'move') {
+      // The server may renumber bodies when collected entries are omitted.
+      const match = objects.find(o => o.kind === kind && Math.hypot(o.x-x,o.y-y) < .04);
+      selectedObject = match?.index ?? index ?? null;
+    } else selectedObject = null;
+    pendingObject = null;
+  }
+  const list = $('object-list');
+  const key = objects.map(o => o.index+'-'+o.kind).join(',');
+  if (objectListKey !== key) {
+    objectListKey = key;
+    visibleObjects = new Set(objects.map(o => o.index));
+    list.innerHTML = '<option value="">Выберите ЦО</option>' + objects.map(o =>
+      '<option value="'+o.index+'">№'+(o.index+1)+' · '+objectKinds[o.kind].name+'</option>').join('');
+  }
+  if (!visibleObjects.has(selectedObject)) selectedObject = null;
+  const busy = !!pendingObject || builtScene !== s.scene;
+  list.hidden = !objects.length;
+  list.disabled = busy;
+  const value = selectedObject == null ? '' : String(selectedObject);
+  if (list.value !== value) list.value = value;
+  $('object-remove').disabled = busy || selectedObject == null;
+  $('object-clear').disabled = busy || !objects.length;
+  setText('object-count',String(objects.length));
+  setText('object-add',placing ? 'Готово' : 'Добавить');
+  $('object-add').setAttribute('aria-pressed',String(placing));
+  view.style.cursor = busy ? 'progress' : placing ? 'crosshair' : '';
+  const hint = busy ? 'Обновляем стенд…' : placing ?
+    objectKinds[objectKind].name+' · Нажимайте на поверхность стенда. Для выхода нажмите «Готово» или Esc.' :
+    'Выберите тип и нажмите на стенд. ЦО можно выбирать и перетаскивать. «На старт» восстановит расстановку.';
+  setText('object-help',hint);
+}
+function setPlacement(on) {
+  placing = on;
+  marker.visible = false;
+  if (on && onboard.has(cam.follow)) selectCamera('map');
+  if (snapCur?.stand) updateObjects(snapCur);
+}
+for (const [kind,spec] of Object.entries(objectKinds)) {
+  const button = $('kind-'+kind);
+  button.style.setProperty('--color',spec.color);
+  button.onclick = () => {
+    objectKind = kind;
+    for (const k of Object.keys(objectKinds)) {
+      $('kind-'+k).classList.toggle('on',k === kind);
+      $('kind-'+k).setAttribute('aria-pressed',String(k === kind));
+    }
+    setPlacement(true);
+  };
+}
+function objectCmd(action, data = {}) {
+  if (!snapCur?.stand || pendingObject || builtScene !== snapCur.scene) return;
+  const cmd = {cmd:'object',scene:snapCur.scene,action,...data};
+  const kind = data.kind || snapCur.objects?.find(o => o.index === data.index)?.kind;
+  pendingObject = {...cmd,kind};
+  marker.visible = false;
+  updateObjects(snapCur);
+  send(cmd).then(response => {
+    if ((!response || response.ok === false) && pendingObject?.scene === cmd.scene) {
+      pendingObject = null;
+      updateObjects(snapCur);
+    }
+  });
+}
+$('object-list').onchange = e => {
+  selectedObject = e.target.value === '' ? null : Number(e.target.value);
+  e.target.blur();
+  setPlacement(false);
+};
+$('object-editor').ontoggle = () => { if (!$('object-editor').open) setPlacement(false); };
+$('object-add').onclick = () => setPlacement(!placing);
+$('object-remove').onclick = () => { if (selectedObject != null) objectCmd('remove',{index:selectedObject}); };
+$('object-clear').onclick = () => objectCmd('clear');
+
 function floorPoint(e) {
-  if ((!snapCur?.collection && snapCur?.stand !== 'blocks') || onboard.has(cam.follow)) return null;
+  if ((!snapCur?.collection && !snapCur?.stand) || onboard.has(cam.follow)) return null;
+  if (snapCur.stand && (pendingObject || builtScene !== snapCur.scene)) return null;
   const rect = view.getBoundingClientRect();
   pointer.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1, y:1-2*(e.clientY-rect.top)/rect.height}, camera);
+  marker.quaternion.identity();
+  if (snapCur.stand === 'terrain') {
+    const room = bodyGroups.find(g => g.name === 'room');
+    const hit = room && pointer.intersectObjects(room.children,false)
+      .find(h => h.point.y >= 0 && !h.object.name.startsWith('perimeter_'));
+    if (hit) {
+      const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+      marker.quaternion.setFromUnitVectors(rayZ,new THREE.Vector3(n.x,-n.z,n.y));
+      return [hit.point.x,-hit.point.z,hit.point.y];
+    }
+  }
   const p = pointer.ray.intersectPlane(ground, new THREE.Vector3());
-  return p && [p.x, -p.z];
+  return p && [p.x, -p.z,0];
+}
+function objectHit() {
+  const objects = snapCur.objects || [];
+  if (!objects.length) return null;
+  const groups = bodyGroups.filter(g => g.userData.targetIndex != null && g.visible);
+  const hit = pointer.intersectObjects(groups,true).find(h => h.object.visible);
+  if (hit) return objects.find(o => o.index === hit.object.parent.userData.targetIndex);
+  // A click in the hole should select a ring just like a click on its rim.
+  const centre = new THREE.Vector3();
+  return objects.find(o => o.kind !== 'cube' &&
+    pointer.ray.distanceToPoint(centre.set(o.x,o.z,-o.y)) < .033);
+}
+function previewObject(e) {
+  const p = floorPoint(e);
+  marker.visible = !!p;
+  if (!p) return;
+  marker.material.color.set(drag?.block != null ? 0xe19403 :
+    snapCur.stand ? objectKinds[drag?.kind || objectKind].color : 0x00ab73);
+  marker.position.set(p[0]+(drag?.offset?.[0]||0), p[1]+(drag?.offset?.[1]||0), p[2]+.004);
 }
 function place(x,y) {
   send({cmd:'place', scene:snapCur.scene, x, y, auto:!snapCur.course && !snapCur.collection.hand && $('auto-move').checked});
@@ -1265,7 +1429,18 @@ view.addEventListener('pointerdown', (e) => {
   const pan = e.button === 2 || e.shiftKey;
   const p = !pan && floorPoint(e);
   const obj = snapCur?.tel.obj;
-
+  marker.visible = false;
+  if (p && snapCur.stand) {
+    const item = objectHit();
+    if (item) {
+      selectedObject = item.index;
+      updateObjects(snapCur);
+      drag = {x:e.clientX,y:e.clientY,pan,moving:true,object:item.index,kind:item.kind,
+              offset:[item.x-p[0],item.y-p[1]],distance:0};
+      view.setPointerCapture(e.pointerId);
+      return;
+    }
+  }
   if (p && (snapCur.stand === 'blocks' || (snapCur.course && $('edit-item').value !== 'ring'))) {
     const groups = bodyGroups.filter(g => g.name.startsWith('block_') && g.visible);
     const hit = pointer.intersectObjects(groups,true)[0];
@@ -1277,24 +1452,23 @@ view.addEventListener('pointerdown', (e) => {
     const block = !snapCur.course ? (index ?? -1) : editor === 'add' ? blocks.indexOf(null) : +editor;
     const anchor = hit && blocks[block];
     const offset = anchor ? [anchor[0]-p[0],anchor[1]-p[1]] : [0,0];
-    drag = {x:e.clientX, y:e.clientY, pan, moving:!!hit, block, offset, distance:0};
+    drag = {x:e.clientX, y:e.clientY, pan, moving:!!hit, block, offset, distance:0,
+            add:!hit && snapCur.stand && placing};
     view.setPointerCapture(e.pointerId);
     return;
   }
-  const moving = p && pointer.ray.distanceToPoint(new THREE.Vector3(obj[0],obj[2],-obj[1])) < .059;
-  drag = {x:e.clientX, y:e.clientY, pan, moving, distance:0};
+  const moving = p && obj && pointer.ray.distanceToPoint(new THREE.Vector3(obj[0],obj[2],-obj[1])) < .059;
+  drag = {x:e.clientX, y:e.clientY, pan, moving, distance:0,add:p && snapCur.stand && placing};
   view.setPointerCapture(e.pointerId);
 });
 view.addEventListener('pointermove', (e) => {
-  if (!drag || onboard.has(cam.follow)) return;
+  if (onboard.has(cam.follow)) return;
+  if (!drag) { if (placing) previewObject(e); return; }
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
   drag.distance += Math.hypot(dx, dy);
-  if (drag.moving) {
-    const p = floorPoint(e);
-    if (p) { marker.material.color.set(drag.block != null ? 0xe19403 : 0x00ab73); marker.visible = true; marker.position.set(p[0]+(drag.offset?.[0]||0), p[1]+(drag.offset?.[1]||0), .004); }
-    return;
-  }
+  if (drag.moving) { previewObject(e); return; }
+  if (drag.add && drag.distance < 5) return;
   if (drag.pan) {
     const k = cam.dist * 0.0015;
     const dX = -(Math.sin(cam.az) * dx + Math.cos(cam.az) * dy) * k;
@@ -1308,7 +1482,11 @@ view.addEventListener('pointermove', (e) => {
 view.addEventListener('pointerup', e => {
   if (drag && !drag.pan && (drag.moving || drag.distance < 5)) {
     const p = floorPoint(e);
-    if (p && drag.block != null) {
+    if (p && drag.object != null) {
+      if (drag.distance >= 5) objectCmd('move',{index:drag.object,x:p[0]+drag.offset[0],y:p[1]+drag.offset[1]});
+    } else if (p && drag.add && placing) {
+      objectCmd('add',{kind:objectKind,x:p[0],y:p[1]});
+    } else if (p && drag.block != null) {
       if (drag.block >= 0 && (!drag.moving || drag.distance >= 5)) {
         blockCmd({index:drag.block,x:p[0]+drag.offset[0],y:p[1]+drag.offset[1]});
       }
@@ -1318,6 +1496,7 @@ view.addEventListener('pointerup', e => {
   drag = null;
 });
 view.addEventListener('pointercancel', () => { drag = null; marker.visible = false; });
+view.addEventListener('pointerleave', () => { if (!drag) marker.visible = false; });
 view.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(0.12, Math.min(6, cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
 view.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1568,7 +1747,7 @@ function updateUI(s) {
   setText('t-time', f(s.t, 2) + ' с');
   setText('t-speed', f(s.speed, 2) + '×' + (s.speed < s.speed_set - 0.05 ? ' (задано ' + f(s.speed_set, 2) + '×)' : ''));
   const livePhase = s.collection?.hand && s.collection.frozen ? 'Рука · пауза' : s.collection?.phase;
-  const navigationMode = s.navigation?.mission ? 'Сбор кубиков' : 'Автопоиск';
+  const navigationMode = s.navigation?.mission ? 'Сбор ЦО' : 'Автопоиск';
   setText('t-mode', s.replay ? 'Повтор' : s.collection ? livePhase : p ? '13_3 · ' + p.state : s.mode === 'scenario' ? 'сценарий: ' + STEP_NAMES[s.step] : s.navigation?.active ? navigationMode : 'ручной');
   $('b-bump').classList.toggle('on', t.bump);
   for (const [tag, q] of Object.entries(t.suspension)) {
@@ -1802,12 +1981,12 @@ function updateBraking(guard) {
   setText('brake-last',b.last_mm == null ? '—' : f(b.last_mm,1)+' мм');
 }
 
-const cubeStates = {
+const targetStates = {
   seen:['#fff2b6','замечен'], selected:['#f5ad17','выбран'], pickup:['#f5ad17','съём'],
   deferred:['#90a5b0','отложен'], collected:['#08734c','собран']
 };
-const currentCube = item => item.state === 'selected' || item.state === 'pickup';
-function drawCubeMemory(ctx, memory, X, Y, w, h, robot) {
+const currentTarget = item => item.state === 'selected' || item.state === 'pickup';
+function drawTargetMemory(ctx, memory, X, Y, w, h, robot) {
   // Keep the current target at its measured position where possible. If
   // another label would cover it or the robot, connect it to a nearby spot.
   const occupied = [robot], labels = [];
@@ -1819,7 +1998,7 @@ function drawCubeMemory(ctx, memory, X, Y, w, h, robot) {
   ctx.strokeStyle = '#153a49';
   ctx.lineWidth = 2;
   ctx.fillStyle = ctx.strokeStyle;
-  for (const item of [...memory].sort((a,b) => currentCube(b)-currentCube(a))) {
+  for (const item of [...memory].sort((a,b) => currentTarget(b)-currentTarget(a))) {
     const x = X(item.x), y = Y(item.y);
     if (x < 0 || x > w || y < 0 || y > h) continue;
     const spots = offsets.map(([dx,dy]) => [
@@ -1836,12 +2015,21 @@ function drawCubeMemory(ctx, memory, X, Y, w, h, robot) {
   for (const {item,u,v} of labels) {
     ctx.beginPath();
     ctx.arc(u,v,14,0,2*Math.PI);
-    ctx.fillStyle = cubeStates[item.state][0];
+    ctx.fillStyle = targetStates[item.state][0];
     ctx.fill();
-    ctx.lineWidth = currentCube(item) ? 4 : 2;
+    ctx.lineWidth = currentTarget(item) ? 4 : 2;
     ctx.stroke();
     ctx.fillStyle = item.state === 'collected' ? '#fff' : '#102c37';
     ctx.fillText(String(item.id),u,v+1,24);
+    const kind = objectKinds[item.kind];
+    if (kind) {
+      ctx.beginPath();
+      ctx.arc(u+10,v-10,5,0,2*Math.PI);
+      ctx.fillStyle = kind.color;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
@@ -1876,7 +2064,7 @@ function drawNavigationMap(nav, memory = []) {
     ctx.strokeStyle = '#006f67';
     ctx.stroke();
   }
-  if (nav.target && !memory.some(currentCube)) {
+  if (nav.target && !memory.some(currentTarget)) {
     const left = X(nav.target[0])-7, top = Y(nav.target[1])-7;
     ctx.fillStyle = '#f5ad17';
     ctx.fillRect(left,top,14,14);
@@ -1884,7 +2072,7 @@ function drawNavigationMap(nav, memory = []) {
     ctx.lineWidth = 2;
     ctx.strokeRect(left,top,14,14);
   }
-  if (memory.length) drawCubeMemory(ctx,memory,X,Y,w,h,[X(x),Y(y)]);
+  if (memory.length) drawTargetMemory(ctx,memory,X,Y,w,h,[X(x),Y(y)]);
   ctx.save();
   ctx.translate(X(x),Y(y));
   ctx.rotate(-yaw);
@@ -1904,25 +2092,24 @@ function updateNavigation(s) {
   const nav = s.navigation;
   $('navigation').hidden = !s.stand;
   if (!s.stand) return;
-  const blocks = s.stand === 'blocks';
-  const memory = blocks ? nav?.memory || [] : [];
-  $('gather').hidden = $('gather-note').hidden = $('nav-memory').hidden = !blocks;
+  const memory = nav?.memory || [];
   $('nav-memory-key').hidden = !memory.length;
-  $('explore').classList.toggle('primary', !blocks);
-  $('gather').disabled = !blocks || !!nav?.active;
+  $('gather').disabled = !!nav?.active;
   $('explore').disabled = !!nav?.active;
   $('explore-stop').disabled = !nav?.active;
   setText('explore-stop',nav?.mission ? 'Стоп' : 'Стоп поиска');
-  setText('nav-phase',nav?.phase || 'Поиск жёлтых кубиков по камере');
-  if (blocks) {
-    const order = ids => ids?.length ? ids.map(id => '№'+id).join(' → ') : '—';
-    setText('nav-known','В памяти '+memory.length);
-    $('nav-known').title = memory.map(item =>
-      '№'+item.id+' · '+cubeStates[item.state][1]+' · наблюдений '+item.hits).join('\n');
-    setText('nav-count','Собрано '+(nav?.collected?.length || 0));
-    setText('nav-queue',order(nav?.queue));
-    setText('nav-history',order(nav?.collected));
-  }
+  setText('nav-phase',nav?.phase || 'Поиск ЦО по камере');
+  const order = ids => ids?.length ? ids.map(id => '№'+id).join(' → ') : '—';
+  const identify = item => '№'+item.id+(objectKinds[item.kind] ? ' · '+objectKinds[item.kind].name : '');
+  const current = memory.find(currentTarget);
+  $('nav-current-title').hidden = $('nav-current').hidden = !current;
+  if (current) setText('nav-current',identify(current));
+  setText('nav-known','В памяти '+memory.length);
+  $('nav-known').title = memory.map(item =>
+    identify(item)+' · '+targetStates[item.state][1]+' · наблюдений '+item.hits).join('\n');
+  setText('nav-count','Собрано '+(nav?.collected?.length || 0));
+  setText('nav-queue',order(nav?.queue));
+  setText('nav-history',order(nav?.collected));
   const mapped = nav?.resolution > 0 && nav.grid?.length && nav.grid.length === nav.width*nav.height;
   $('nav-map-panel').hidden = !mapped;
   if (!mapped || !$('navigation').open || !ui.left) return;
@@ -1974,6 +2161,7 @@ function updateStand(s) {
     b.classList.toggle('on', keys.has(b.dataset.key));
   });
   if (!active) return;
+  updateObjects(s);
   $('stagebar').hidden = false;
   $('legacy').hidden = $('target-params').hidden = $('bump-row').hidden = true;
   stepsEl.style.display = 'none';
@@ -2011,8 +2199,8 @@ function stopDrive() {
   else { drive(); const a = cur(); a[0] = 115; setArm(a); }
 }
 $('drive-stop').onclick = stopDrive;
-$('explore').onclick = () => { resetKeys(); send({cmd:'explore',scene:snapCur.scene}); };
-$('gather').onclick = () => { resetKeys(); send({cmd:'gather',scene:snapCur.scene}); };
+$('explore').onclick = () => { setPlacement(false); resetKeys(); send({cmd:'explore',scene:snapCur.scene}); };
+$('gather').onclick = () => { setPlacement(false); resetKeys(); send({cmd:'gather',scene:snapCur.scene}); };
 $('explore-stop').onclick = stopDrive;
 $('power').oninput = e => {
   setText('power-label', e.target.value + '%');
@@ -2068,6 +2256,7 @@ $('speed').addEventListener('input', () => send({ cmd: 'speed', value: parseFloa
 const KEYMAP = { KeyW: 'w', KeyS: 's', KeyA: 'a', KeyD: 'd', ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd' };
 window.addEventListener('keydown', (e) => {
   if (e.target === $('layout-name')) return;
+  if (e.code === 'Escape' && placing) { setPlacement(false); return; }
   if (e.code === 'Space' && (snapCur?.collection || snapCur?.replay)) {
     e.preventDefault();
     if (!e.repeat) { keys.clear(); if (snapCur.replay) toggleFilm(); else send({cmd:'stop'}); }

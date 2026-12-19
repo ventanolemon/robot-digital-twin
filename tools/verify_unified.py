@@ -96,7 +96,7 @@ def verify(url):
     started = wait_for(lambda s: s['navigation']['mission'] and s['navigation']['memory'])
     assert started['navigation']['active'] and not started['navigation']['collected']
     first = started['navigation']['memory'][0]
-    assert first['hits'] >= 2 and abs(first['x'] - .52) < .07
+    assert first['hits'] >= 2 and first['kind'] == 'flex' and abs(first['x'] - .34) < .035
     command(started, 'stop')
     paused = wait_for(lambda s: not s['navigation']['active'])
     assert not paused['navigation']['mission'] and paused['navigation']['memory'][0]['id'] == first['id']
@@ -104,10 +104,12 @@ def verify(url):
     state = switch(paused, 'stand', stand='blocks', surface='slick')
     command(state, 'explore')
     found = wait_for(lambda s: s['navigation']['target'] is not None and not s['navigation']['active'])
-    assert abs(found['navigation']['target'][0] - .52) < .07
+    assert abs(found['navigation']['target'][0] - .34) < .035
     assert found['navigation']['coverage'] > 0
     assert not (found['manual']['vl'] or found['manual']['vr'])
     cameras(state)
+    state = switch(state, 'object', action='clear', stand='blocks')
+    assert not state['objects'] and sum(bool(b) for b in state['drive']['blocks']) == 10
     command(state, 'drive', vl=100, vr=100)
     stopped = wait_for(lambda s: s['drive']['braking']['phase'] == 'hold')
     guard = stopped['drive']

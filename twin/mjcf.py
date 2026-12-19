@@ -176,6 +176,8 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         kind = t.get('kind')
         if kind == 'pop_tube':
             radius = prm['pop_tube_d']['v'] / 2
+        elif kind == 'cube':
+            radius = .036
         elif kind in ('ring','flex'):
             radius = t.get('tube_radius', 0.01)
         else:
@@ -184,6 +186,12 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         target_poses.append(pos)
         add(f'    <body name="target_{i}" pos="{pos}">')
         add(f'      <freejoint name="target_{i}"/>')
+        if kind == 'cube':
+            # A free purple payload is distinct from the yellow mocap barriers.
+            add(f'      <geom name="target_{i}_geom" type="box" size=".036 .036 .036" '
+                'group="1" mass=".05" rgba=".56 .10 .95 1"/>')
+            add('    </body>')
+            continue
         if kind in ('pop_tube','flex'):
             # Add the mesh after the platform assets are available.
             add('    </body>')

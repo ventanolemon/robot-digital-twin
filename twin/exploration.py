@@ -114,22 +114,21 @@ class Explorer:
             best = parent[best]
         self.path = route[::-1]
 
-    def camera(self, t, jpeg):
-        from .cube_vision import cube_observation
-        obs = cube_observation(jpeg)
-        if not obs:
+    def camera(self, t, jpeg, near=None):
+        from .object_vision import object_observations
+        observations = object_observations(jpeg, near)
+        if not observations:
             self.candidate = None
             return
-        bearing, distance = obs
+        bearing, distance, kind = observations[0]
         x, y, yaw = self.pose
-        point = (x + .15*math.cos(yaw) + distance*math.cos(yaw+bearing),
-                 y + .15*math.sin(yaw) + distance*math.sin(yaw+bearing))
-        if self.candidate and math.dist(point, self.candidate) < .18:
+        point = (x + distance*math.cos(yaw+bearing), y + distance*math.sin(yaw+bearing))
+        if self.candidate and self.candidate[1] == kind and math.dist(point,self.candidate[0]) < .18:
             self.target = point
             self.last_seen = t
-        self.candidate = point
+        self.candidate = (point,kind)
 
-    def tick(self, t, motion, echoes, allowed, frame=None, jpeg=None):
+    def tick(self, t, motion, echoes, allowed, frame=None, jpeg=None, near=None):
         if t + 1e-8 < self.next_update:
             return None
         self.next_update = t+.05
@@ -141,7 +140,7 @@ class Explorer:
         if not motion.valid:
             return (0., 0.) if t-self.start_t < .1 else self.stop('Нет одометрии')
         if jpeg is not None and frame != self.last_camera:
-            self.camera(t, jpeg)
+            self.camera(t, jpeg, near)
             self.last_camera = frame
         if self.last_camera is None or t-self.last_camera > .5:
             if t-self.start_t > .6:
@@ -158,7 +157,7 @@ class Explorer:
                 self.turn = 0.
             else:
                 if math.dist((x,y), self.target) < .60:
-                    return self.stop('Кубик найден')
+                    return self.stop('ЦО найден')
                 self.path = [self.target]
         if not allowed['forward']:
             if self.target:
@@ -194,7 +193,7 @@ class Explorer:
         if abs(error) > .32:
             self.phase = 'Поворот к цели'
             return -steer, steer
-        self.phase = 'Подъезд к кубику' if self.target else 'К границе карты'
+        self.phase = 'Подъезд к ЦО' if self.target else 'К границе карты'
         return 24-steer, 24+steer
 
     def status(self):

@@ -19,7 +19,7 @@ from twin.stands import CUBES, LANES
 
 class TestCubeVision(unittest.TestCase):
     def stand(self, name):
-        br = Sim(stand=name).br
+        br = Sim(stand=name, objects=[]).br
         views = CameraViews(br)
         self.addCleanup(views.close)
         return br, views

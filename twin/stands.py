@@ -118,14 +118,18 @@ def _surface(br, surface):
             br.m.geom_friction[i, 0] = mu
 
 
-def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True):
+def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True,
+                  objects=(), blocks=None):
     # Импорт стека загружает штатные NavConfig и Mission для порогов полигона.
     from .stack13 import MuJoCoBridge
     from .sonars import Course
     from .braking import BrakeGuard
     if stand not in STANDS or lane not in LANES:
         raise ValueError('Неизвестный стенд или полоса')
-    br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand, tyres=tyres)
+    from .stand_objects import configure, specs
+    targets = specs(objects)
+    br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand, tyres=tyres,
+                      targets=targets, grip_kp=4000. if any(o['kind'] != 'cube' for o in objects) else 400.)
     from .motion import MotionEstimate
     _surface(br, surface)
     tw = br.tw
@@ -139,8 +143,10 @@ def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', ada
     if stand == 'terrain':
         br.d.qpos[1] = LANES[lane]
         br.mujoco.mj_forward(br.m, br.d)
+    configure(br, stand, objects)
     br.course = Course(br, 'clear', position_check=check_cube if stand == 'blocks' else None)
     if stand == 'blocks':
-        for i, (x, y) in enumerate(CUBES):
-            br.course.move(i, x, y)
+        for i, xy in enumerate(CUBES if blocks is None else blocks):
+            if xy is not None:
+                br.course.move(i, *xy)
     return br

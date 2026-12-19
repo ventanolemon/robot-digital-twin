@@ -31,7 +31,7 @@ from twin.twin import load_model                 # noqa: E402
 from twin.stands import STANDS, LANES, DRIVE_HOME, SURFACES, approach_command, driving_scene
 from twin.diagnostic_views import diagnostics
 from twin.tyres import MODES as TYRES
-from twin.exploration import Explorer
+from twin import stand_objects
 from twin.gather import Gather
 from twin.cube_pickup import CubePickup
 
@@ -58,7 +58,7 @@ class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
     def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False,
-                 stand=None, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True):
+                 stand=None, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True, objects=None):
         if not isinstance(surface, str) or surface not in SURFACES:
             raise ValueError('Неизвестное покрытие')
         self.surface, self.adaptive, self.estimate_grip = surface, adaptive, estimate_grip
@@ -74,6 +74,11 @@ class Sim:
         self.lock = threading.RLock()
         self.snapshot = None
         self.scene_id = 0
+        self.reset_blocks = None
+        self.layouts = {name: [] for name in STANDS}
+        self.layouts['blocks'] = list(stand_objects.DEFAULT_OBJECTS)
+        if stand and objects is not None:
+            self.layouts[stand] = list(objects)
         self.speed = 1.0
         self.running = True
         self.server = None
@@ -91,7 +96,8 @@ class Sim:
 
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
-               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill', tyres=None, surface=None):
+               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill', tyres=None, surface=None,
+               edit_objects=None):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
@@ -101,7 +107,17 @@ class Sim:
         stack = collection = player = None
         if stand is not None:
             br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres,
-                               self.surface if surface is None else surface, self.adaptive, self.estimate_grip)
+                               self.surface if surface is None else surface, self.adaptive, self.estimate_grip,
+                               objects=self.layouts[stand] if edit_objects is None else edit_objects,
+                               blocks=(self.br.course.layout()['blocks'] if edit_objects is not None
+                                       else self.reset_blocks))
+            if edit_objects is not None:
+                old_arm = self.manual['th'].copy()
+                stand_objects.restore_rover(br, self.br)
+                self.layouts[stand] = edit_objects
+                # An object may occupy the previous site of a moved obstacle.
+                if stand == 'blocks':
+                    self.reset_blocks = br.course.layout()['blocks']
         elif lab or replay is not None:
             from twin.collection import Collection, Replay, build_scene
             if replay is not None:
@@ -154,7 +170,7 @@ class Sim:
             self.parked = None
         with self.lock:
             self.stand, self.lane = stand, lane
-            self.explorer = Gather() if stand == 'blocks' else Explorer() if stand else None
+            self.explorer = Gather() if stand else None
             self.pickup = None
             if stand:
                 self.driving_tyres, self.surface = br.tyres, br.surface
@@ -166,6 +182,8 @@ class Sim:
             self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
             self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else DRIVE_HOME if stand else HOME)}
+            if edit_objects is not None:
+                self.manual['th'] = old_arm
             if collection:
                 self.manual['th'] = [115., *collection.pose]
                 self.mode = 'auto' if collection.active else 'manual'
@@ -202,9 +220,9 @@ class Sim:
         name = cmd.get('cmd')
         if 'scene' in cmd and cmd['scene'] != self.scene_id:
             return
-        if name == 'gather' and self.stand != 'blocks':
-            raise ValueError('Сбор доступен на стенде с кубиками')
-        if self.explorer and name in ('drive', 'stop', 'arm', 'block', 'explore', 'gather'):
+        if name in ('object', 'gather') and not self.stand:
+            raise ValueError('Выберите один из трёх стендов')
+        if self.explorer and name in ('drive', 'stop', 'arm', 'block', 'object', 'explore', 'gather'):
             if self.pickup:
                 self.pickup.cancel(self.br)
                 self.pickup = None
@@ -222,7 +240,10 @@ class Sim:
                 else:
                     self.explorer.start(self.br.t)
                 return
-        if name == 'stand':
+        if name == 'object':
+            self._build(False, stand=self.stand, lane=self.lane,
+                        edit_objects=stand_objects.edit(self.br, cmd))
+        elif name == 'stand':
             stand, lane = cmd.get('stand'), cmd.get('lane', 'hill')
             if stand not in STANDS or not isinstance(lane, str) or lane not in LANES:
                 raise ValueError('Неизвестный стенд или полоса')
@@ -395,19 +416,26 @@ class Sim:
     def _explore(self):
         br, nav = self.br, self.explorer
         if isinstance(nav, Gather) and nav.picking:
-            if self.pickup is None:
-                self.pickup = CubePickup()
             self.manual.update(vl=0., vr=0.)
             try:
+                if self.pickup is None:
+                    if nav.selected.kind == 'cube':
+                        self.pickup = CubePickup()
+                    else:
+                        from twin.ring_pickup import RingPickup
+                        self.pickup = RingPickup(nav.selected.kind, *nav.selected.local)
                 angles, result = self.pickup.tick(br)
                 if angles is not None:
                     self.manual['th'] = angles
                 if result:
+                    if result == 'ok':
+                        stand_objects.retire(br, self.pickup.index)
                     nav.finish_pickup(br.t, result == 'ok')
                     self.pickup = None
                     return
             except Exception as exc:
-                self.pickup.cancel(br)
+                if self.pickup:
+                    self.pickup.cancel(br)
                 self.pickup = None
                 self.manual['th'] = DRIVE_HOME.copy()
                 self.command_error = f'Ошибка съёма. {exc}'
@@ -421,7 +449,8 @@ class Sim:
         from twin.sonars import directions
         try:
             cmd = nav.tick(br.t, br.motion, br.tw.uno.sonar_mm, directions(br.tw.uno.sonar_stop),
-                           views.last_t if views else None, views.images.get('far') if views else None)
+                           views.last_t if views else None, views.images.get('far') if views else None,
+                           views.images.get('near') if views else None)
         except Exception as exc:
             self.command_error = f'Ошибка навигации. {exc}'
             cmd = nav.stop('Сбой навигации')
@@ -468,6 +497,10 @@ class Sim:
             if self.stand:
                 pi.vl, pi.vr = approach_command(br.course, pi.vl, pi.vr)
             pi.angles = list(self.manual['th'])
+        if self.stand:
+            for i,(q,v) in enumerate(br.retired):
+                br.d.qpos[q+2] = -1.-i*.15
+                br.d.qvel[v+2] = 0.
         br.step()
         if self.stand or (self.collection and br.course):
             br.course.record_step()
@@ -617,6 +650,7 @@ class Sim:
         snap = {
             'tyres': br.tyres, 'surface': self.surface, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
             'drive': br.course.status() if self.stand else None,
+            'objects': stand_objects.snapshot(br) if self.stand else [],
             'navigation': self.explorer.status() if self.explorer else None,
             'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,
