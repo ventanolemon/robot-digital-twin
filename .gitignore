@@ -54,3 +54,4 @@ out/tyres/*
 
 # Архивы
 *.zip
+!out/vision_grasp/vision-4wd.zip

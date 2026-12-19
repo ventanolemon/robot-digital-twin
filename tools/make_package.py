@@ -12,7 +12,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOP = 'robot-digital-twin'
-INCLUDE = ('README.md', 'NAVIGATION.md', 'SONARS.md', 'INTEGRATION.md', 'run_unified.py', 'start_unified.cmd',
+INCLUDE = ('README.md', 'CHANGELOG.md', 'NAVIGATION.md', 'SONARS.md', 'INTEGRATION.md', 'run_unified.py', 'start_unified.cmd',
            'start_13_3_sonar.cmd', 'requirements.txt', 'run_demo.py', 'run_grasp.py', 'run_viewer.py',
            'run_vision_grasp.py', 'run_near_pick.py', 'start_near_pick.cmd', 'start_sim.cmd',
            'lab_near/near_pick.py', 'lab_near/pick_control.py', 'lab_near/angles.csv',
@@ -23,7 +23,7 @@ EXTRA = ('out/memory/collection.mp4', 'out/memory/results.json', 'out/memory/tim
          'out/braking/results.csv', 'out/braking/results.json', 'out/braking/comparison.md',
          'out/tyres/results.csv', 'out/tyres/results.json', 'out/tyres/comparison.md', 'out/tyres/timeseries.csv',
          'out/mjcf/photo_review.png', 'out/photo_audit.json', 'out/grasp/results.json', 'out/grasp/pop_tube/results.json', 'out/near_pick/results.json',
-         'out/vision_grasp/report.md', 'out/vision_grasp/results.json', 'out/successful-collections.mp4',
+         'out/vision_grasp/report.md', 'out/vision_grasp/results.json', 'out/vision_grasp/vision-4wd.zip', 'out/successful-collections.mp4',
          'out/oval-cameras.mp4', 'out/corrugation.mp4',
          'out/mjcf/robot_v6.xml', 'out/mjcf/robot_ont.xml',
          'out/mjcf/4WD.glb', 'out/mjcf/overview.png', 'out/mjcf/assembly.png',
