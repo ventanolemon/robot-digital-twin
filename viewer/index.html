@@ -80,19 +80,26 @@
   #road-settings { display:grid; grid-template-columns:auto 1fr; gap:5px; align-items:center; margin:0 0 10px; }
   #road-settings label { color:var(--muted); font-weight:600; }
   #road-settings select { width:100%; padding:5px; }
-  #object-editor { background:#eff5f6; border-radius:9px; padding:8px; margin-top:8px; }
-  #object-editor summary { color:var(--accent); cursor:pointer; font-weight:600; }
-  #object-palette { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:7px 0; }
-  #object-editor button { font-size:12px; padding:5px 6px; }
-  #object-palette button { display:flex; align-items:center; gap:7px; }
-  #object-palette button::before { content:""; width:16px; height:16px; box-sizing:border-box; border:4px solid var(--color); border-radius:50%; }
+  .stand-editor { background:#eff5f6; border-radius:9px; padding:8px; margin-top:8px; }
+  .stand-editor summary { color:var(--accent); cursor:pointer; font-weight:600; }
+  .stand-editor button { font-size:12px; padding:5px 6px; }
+  .stand-editor [role=group] { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:7px 0; }
+  .stand-editor [role=group] button { display:flex; align-items:center; gap:7px; }
+  .stand-editor [role=group] button::before { content:""; width:16px; height:16px; box-sizing:border-box; border:4px solid var(--color); border-radius:50%; }
   #object-palette #kind-flex::before { border-style:dashed; }
   #object-palette #kind-oval::before { height:12px; border-width:3px; }
   #object-palette #kind-cube::before { border:none; border-radius:3px; background:var(--color); }
-  #object-list { width:100%; margin-bottom:6px; font-size:12px; }
-  #object-editor .row { gap:4px; margin:0; }
-  #object-editor .row button { flex:1; }
-  #object-help { font-size:11px; }
+  #obstacle-palette { grid-template-columns:repeat(3,1fr); }
+  #obstacle-palette button { flex-direction:column; gap:4px; }
+  #obstacle-palette button::before { border:none; border-radius:2px; background:var(--color); }
+  #obstacle-palette #obstacle-wall_x::before { width:28px; height:6px; margin:5px 0; }
+  #obstacle-palette #obstacle-wall_y::before { width:6px; }
+  #obstacle-reset { width:100%; margin-top:5px; }
+  .stand-editor select { width:100%; margin-bottom:6px; font-size:12px; }
+  .stand-editor .row { gap:4px; margin:0; }
+  .stand-editor .row button { flex:1; }
+  .stand-editor .note { font-size:11px; }
+  .stand-editor .note.bad { color:var(--bad); }
   body.stand #feed-slot .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   #tyre-state { width:100%; margin:10px 0; border-collapse:collapse; font-size:12px; font-variant-numeric:tabular-nums; }
   #tyre-state tr { border-bottom:1px solid var(--line); }
@@ -328,7 +335,23 @@
       </select>
     </div>
     <div class="row"><button id="stand-reset" title="Вернуть робота на старт и восстановить расстановку ЦО">На старт</button><button data-cam="map">Весь стенд</button></div>
-    <details id="object-editor" open>
+    <details id="obstacle-editor" class="stand-editor">
+      <summary>Препятствия · <span id="obstacle-count">0</span></summary>
+      <div id="obstacle-palette" role="group" aria-label="Тип препятствия для добавления">
+        <button id="obstacle-cube" class="on" title="Жёлтый кубик со стороной 72 мм" aria-pressed="true">Кубик</button>
+        <button id="obstacle-wall_x" title="Стенка длиной 45 см вдоль оси X" aria-pressed="false">Стенка X</button>
+        <button id="obstacle-wall_y" title="Стенка длиной 45 см вдоль оси Y" aria-pressed="false">Стенка Y</button>
+      </div>
+      <select id="obstacle-list" aria-label="Выбранное препятствие" hidden></select>
+      <div class="row">
+        <button id="obstacle-add" class="primary" aria-pressed="false">Добавить</button>
+        <button id="obstacle-remove" disabled>Удалить</button>
+        <button id="obstacle-clear" title="Убрать все кубики и перегородки, сохранив ЦО" disabled>Очистить</button>
+      </div>
+      <button id="obstacle-reset" hidden>Вернуть исходные препятствия</button>
+      <p id="obstacle-help" class="note" role="status"></p>
+    </details>
+    <details id="object-editor" class="stand-editor" open>
       <summary>ЦО на стенде · <span id="object-count">0</span></summary>
       <div id="object-palette" role="group" aria-label="Тип ЦО для добавления">
         <button id="kind-flex" class="on" title="Красное кольцо с гофрой" aria-pressed="true">Гофра</button>
@@ -343,7 +366,6 @@
         <button id="object-clear" title="Убрать ЦО со стенда. Груз останется в резервуаре." disabled>Очистить</button>
       </div>
       <p id="object-help" class="note" role="status"></p>
-      <p class="note" id="cube-hint" hidden>Жёлтые кубики — препятствия. Их можно перетаскивать отдельно.</p>
     </details>
     <h2>Сонары</h2>
     <div id="bench-sonars" class="channels">
@@ -993,6 +1015,7 @@ $('layer').onchange = showLayer;
 const rays = [];
 const rayZ = new THREE.Vector3(0,0,1), echoAxis = new THREE.Vector3();
 function buildScene(desc) {
+  obstacleMeshes.length = terrainTops.length = 0;
   springs.length = 0;
   rays.length = 0;
   deformableWheels.length = 0;
@@ -1026,7 +1049,18 @@ function buildScene(desc) {
     if (target) group.userData.targetIndex = Number(target[1]);
     b.geoms.forEach((gm) => {
       const mesh = makeGeom(gm, meshes);
-      if (mesh) { mesh.name = gm.name; group.add(mesh); }
+      if (!mesh) return;
+      mesh.name = gm.name;
+      group.add(mesh);
+      const obstacle = /^(block_\d+|partition_\d+)(?:_edge)?$/.exec(gm.name);
+      if (obstacle) {
+        mesh.userData.obstacle = obstacle[1];
+        obstacleMeshes.push(mesh);
+      } else if (b.name === 'room' && /^(hill|slope|stairs|rough|curbs)_/.test(gm.name)) {
+        const [hx,hy,hz] = gm.size;
+        terrainTops.push([[hx,hy],[-hx,hy],[-hx,-hy],[hx,-hy]].map(([x,y]) =>
+          new THREE.Vector3(x,y,hz).applyQuaternion(mesh.quaternion).add(mesh.position)));
+      }
     });
     const tag = b.name.slice(6);
     const count = tyres && b.name.startsWith('wheel_') && tyres[tag]?.radial_mm.length;
@@ -1094,25 +1128,29 @@ es.onerror = () => {
 };
 es.onmessage = (ev) => {
   const s = JSON.parse(ev.data);
-  if (s.command_error && pendingObject?.scene === s.scene) pendingObject = null;
+  if (s.command_error && pendingEdit?.scene === s.scene) {
+    editors[pendingEdit.cmd].error = s.command_error;
+    pendingEdit = null;
+  }
   if (s.scene !== sceneId) {
     sceneId = s.scene;
     resetKeys();
     if (s.stand || snapCur?.stand || s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
       const sameTrack = s.stand && s.stand === snapCur?.stand && s.lane === snapCur.lane;
-      // Moving a target recompiles the model on the same track.
+      // Editing an obstacle or target recompiles the model on the same track.
       if (!sameTrack) {
         selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
         $('wheel-travel').open = s.stand === 'terrain';
         $('layer').value = 'all';
         placing = false;
-        selectedObject = pendingObject = null;
+        pendingEdit = null;
+        for (const editor of Object.values(editors)) editor.selected = editor.error = null;
         view.style.cursor = '';
       }
       blockSignature = '';
       $('edit-item').value = 'add';
       drag = null;
-      marker.visible = false;
+      hidePreview();
     }
     loadModel(sceneId);
   }
@@ -1151,14 +1189,16 @@ function renderFrame(now) {
       const block = g.name.startsWith('block_');
       if (block) {
         g.visible = c[2] > 0;
-        const selected = g.name === 'block_'+$('edit-item').value;
-        if (g.children[0]) g.children[0].material.emissive.set(selected ? 0x523500 : 0);
+        if (!snapCur.stand && g.children[0]) {
+          const selected = g.name === 'block_'+$('edit-item').value;
+          g.children[0].material.emissive.set(selected ? 0x523500 : 0);
+        }
       }
       if (snapCur.stand && g.userData.targetIndex != null) {
         // Keep the actual moving folds on board. Only retired bodies disappear.
-        g.visible = floorObjects.has(g.userData.targetIndex) || cargoObjects.has(g.userData.targetIndex);
+        g.visible = editors.object.ids.has(g.userData.targetIndex) || cargoObjects.has(g.userData.targetIndex);
         if (!g.visible) continue;
-        const selected = g.userData.targetIndex === selectedObject;
+        const selected = g.userData.targetIndex === editors.object.selected;
         if (selected !== g.userData.selected) {
           g.userData.selected = selected;
           for (const m of g.children) m.material?.emissive?.set(selected ? 0x304443 : 0);
@@ -1328,108 +1368,160 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(.0275,.0475,48),
     new THREE.MeshBasicMaterial({color:0x00ab73, side:THREE.DoubleSide, transparent:true, opacity:.7}));
 marker.visible = false;
 root.add(marker);
+const obstaclePreview = new THREE.Mesh(new THREE.BoxGeometry(),
+    new THREE.MeshBasicMaterial({transparent:true, opacity:.54, depthWrite:false}));
+root.add(obstaclePreview);
+function hidePreview() {
+  marker.visible = obstaclePreview.visible = false;
+}
+hidePreview();
 const objectKinds = {
   flex: {name:'Гофра', color:'#cb242b'}, oval: {name:'Овал', color:'#078643'},
   ring: {name:'Кольцо', color:'#ef5295'}, cube: {name:'Кубик', color:'#7842c7'}
 };
-let objectKind = 'flex', placing = false, selectedObject = null, pendingObject = null;
-let objectListKey = '', floorObjects = new Set();
+const obstacleKinds = {
+  cube: {name:'Кубик', color:'#e59e0c', size:[.072,.072,.072]},
+  wall_x: {name:'Стенка X', color:'#268f9d', size:[.45,.05,.145]},
+  wall_y: {name:'Стенка Y', color:'#268f9d', size:[.05,.45,.145]}
+};
+// Both editors use the same pointer and one pending rebuild. Their IDs are
+// independent, even when a yellow block and a target have the same number.
+const editors = {
+  object: {kinds:objectKinds, kind:'flex', button:'kind-', prompt:'Выберите ЦО', ids:new Set()},
+  obstacle: {kinds:obstacleKinds, kind:'cube', button:'obstacle-', prompt:'Выберите препятствие', ids:new Set()}
+};
+let placing = false, pendingEdit = null;
 const cargoObjects = new Set();
+const obstacleMeshes = [], terrainTops = [];
+function selectEditable(name, index) {
+  editors[name].selected = index;
+  editors[name === 'object' ? 'obstacle' : 'object'].selected = null;
+}
 function updateObjects(s) {
   cargoObjects.clear();
   for (const item of s.cargo || []) cargoObjects.add(item.index);
-  const objects = s.objects || [];
-  if (pendingObject && pendingObject.scene !== s.scene) {
-    const {action,kind,x,y,index} = pendingObject;
-    if (action === 'add' || action === 'move') {
-      // The server may renumber bodies when collected entries are omitted.
-      const match = objects.find(o => o.kind === kind && Math.hypot(o.x-x,o.y-y) < .04);
-      selectedObject = match?.index ?? index ?? null;
-    } else selectedObject = null;
-    pendingObject = null;
-  }
-  const list = $('object-list');
-  const key = objects.map(o => o.index+'-'+o.kind).join(',');
-  if (objectListKey !== key) {
-    objectListKey = key;
-    floorObjects = new Set(objects.map(o => o.index));
-    list.innerHTML = '<option value="">Выберите ЦО</option>' + objects.map(o =>
-      '<option value="'+o.index+'">№'+(o.index+1)+' · '+objectKinds[o.kind].name+'</option>').join('');
-  }
-  if (!floorObjects.has(selectedObject)) selectedObject = null;
-  if (drag?.object != null && !floorObjects.has(drag.object)) {
-    drag = null;
-    marker.visible = false;
-  }
-  const busy = !!pendingObject || builtScene !== s.scene;
-  list.hidden = !objects.length;
-  list.disabled = busy;
-  const value = selectedObject == null ? '' : String(selectedObject);
-  if (list.value !== value) list.value = value;
-  $('object-remove').disabled = busy || selectedObject == null;
-  $('object-clear').disabled = busy || !objects.length;
-  setText('object-count',String(objects.length));
-  setText('object-add',placing ? 'Готово' : 'Добавить');
-  $('object-add').setAttribute('aria-pressed',String(placing));
+  const busy = builtScene !== s.scene || pendingEdit?.scene === s.scene;
   view.style.cursor = busy ? 'progress' : placing ? 'crosshair' : '';
-  const hint = busy ? 'Обновляем стенд…' : placing ?
-    objectKinds[objectKind].name+' · Нажимайте на поверхность стенда. Для выхода нажмите «Готово» или Esc.' :
-    'Выберите тип и нажмите на стенд. ЦО можно выбирать и перетаскивать. «На старт» восстановит расстановку.';
-  setText('object-help',hint + (cargoObjects.size && !busy && !placing ? ' При редактировании груз остаётся на борту.' : ''));
+  for (const [name,editor] of Object.entries(editors)) {
+    const items = s[name+'s'] || [];
+    if (pendingEdit?.cmd === name && pendingEdit.scene !== s.scene) {
+      const {action,kind,x,y,index} = pendingEdit;
+      // A rebuild can renumber targets after a collection.
+      if (action === 'add' || action === 'move') {
+        const match = items.find(o => o.kind === kind && Math.hypot(o.x-x,o.y-y) < .04);
+        selectEditable(name,match?.index ?? index ?? null);
+      } else editor.selected = null;
+      pendingEdit = null;
+    }
+    const list = $(name+'-list');
+    const key = items.map(o => o.index+'-'+o.kind+'-'+Math.max(o.dx||0,o.dy||0)).join(',');
+    if (key !== editor.listKey) {
+      editor.listKey = key;
+      editor.ids = new Set(items.map(o => o.index));
+      list.innerHTML = '<option value="">'+editor.prompt+'</option>' + items.map(o => {
+        const wall = o.kind.startsWith('wall_');
+        const number = wall ? Number(o.name.split('_')[1])+1 : o.index+1;
+        const size = wall ? ' · '+Math.round(1000*Math.max(o.dx,o.dy))+' мм' : '';
+        return '<option value="'+o.index+'">'+editor.kinds[o.kind].name+' №'+number+size+'</option>';
+      }).join('');
+    }
+    if (!editor.ids.has(editor.selected)) editor.selected = null;
+    if (drag?.editor === name && !editor.ids.has(drag.item.index)) {
+      drag = null;
+      hidePreview();
+    }
+    const active = placing === name;
+    list.hidden = !items.length;
+    list.disabled = busy;
+    const value = editor.selected == null ? '' : String(editor.selected);
+    if (list.value !== value) list.value = value;
+    $(name+'-remove').disabled = busy || editor.selected == null;
+    $(name+'-clear').disabled = busy || !items.length;
+    setText(name+'-count',String(items.length));
+    setText(name+'-add',active ? 'Готово' : 'Добавить');
+    $(name+'-add').setAttribute('aria-pressed',String(active));
+    const hint = busy ? 'Обновляем стенд…' : active ?
+      editor.kinds[editor.kind].name+' · Нажимайте на поверхность стенда. Для выхода нажмите «Готово» или Esc.' :
+      name === 'obstacle' ? 'Выберите форму и нажмите на стенд. Кубики и стенки можно перетаскивать.' :
+      'Выберите тип и нажмите на стенд. ЦО можно выбирать и перетаскивать. «На старт» восстановит расстановку.';
+    const error = editor.error && editor.error === s.command_error;
+    setText(name+'-help',error ? editor.error : hint + (cargoObjects.size && !busy && !active ?
+      ' При редактировании груз остаётся на борту.' : ''),error ? 'note bad' : 'note');
+  }
+  $('obstacle-reset').hidden = s.stand !== 'blocks';
+  $('obstacle-reset').disabled = busy;
+  const selected = s.obstacles?.find(item => item.index === editors.obstacle.selected);
+  for (const mesh of obstacleMeshes) {
+    const on = mesh.userData.obstacle === selected?.name;
+    if (mesh.userData.selected !== on) {
+      mesh.userData.selected = on;
+      mesh.material.emissive.set(on ? 0x624200 : 0);
+    }
+  }
 }
-function setPlacement(on) {
-  placing = on;
-  marker.visible = false;
-  if (on && onboard.has(cam.follow)) selectCamera('map');
+function setPlacement(name) {
+  if (name && (onboard.has(cam.follow) || (name === 'obstacle' && placing !== name && cam.follow !== 'map'))) {
+    selectCamera('map');
+  }
+  placing = name;
+  hidePreview();
   if (snapCur?.stand) updateObjects(snapCur);
 }
-for (const [kind,spec] of Object.entries(objectKinds)) {
-  const button = $('kind-'+kind);
-  button.style.setProperty('--color',spec.color);
-  button.onclick = () => {
-    objectKind = kind;
-    for (const k of Object.keys(objectKinds)) {
-      $('kind-'+k).classList.toggle('on',k === kind);
-      $('kind-'+k).setAttribute('aria-pressed',String(k === kind));
-    }
-    setPlacement(true);
-  };
-}
-function objectCmd(action, data = {}) {
-  if (!snapCur?.stand || pendingObject || builtScene !== snapCur.scene) return;
-  if (data.index != null && !floorObjects.has(data.index)) return;
-  const cmd = {cmd:'object',scene:snapCur.scene,action,...data};
-  const kind = data.kind || snapCur.objects?.find(o => o.index === data.index)?.kind;
-  pendingObject = {...cmd,kind};
-  marker.visible = false;
+function editStand(name, action, data = {}) {
+  if (!snapCur?.stand || pendingEdit || builtScene !== snapCur.scene) return;
+  if (data.index != null && !editors[name].ids.has(data.index)) return;
+  const cmd = {cmd:name,scene:snapCur.scene,action,...data};
+  const kind = data.kind || snapCur[name+'s']?.find(o => o.index === data.index)?.kind;
+  const edit = pendingEdit = {...cmd,kind};
+  editors[name].error = null;
+  hidePreview();
   updateObjects(snapCur);
   send(cmd).then(response => {
-    if ((!response || response.ok === false) && pendingObject?.scene === cmd.scene) {
-      pendingObject = null;
+    if ((!response || response.ok === false) && pendingEdit === edit) {
+      pendingEdit = null;
       updateObjects(snapCur);
     }
   });
 }
-$('object-list').onchange = e => {
-  selectedObject = e.target.value === '' ? null : Number(e.target.value);
-  e.target.blur();
-  setPlacement(false);
-};
-$('object-editor').ontoggle = () => { if (!$('object-editor').open) setPlacement(false); };
-$('object-add').onclick = () => setPlacement(!placing);
-$('object-remove').onclick = () => { if (selectedObject != null) objectCmd('remove',{index:selectedObject}); };
-$('object-clear').onclick = () => objectCmd('clear');
+for (const [name,editor] of Object.entries(editors)) {
+  for (const [kind,spec] of Object.entries(editor.kinds)) {
+    const button = $(editor.button+kind);
+    button.style.setProperty('--color',spec.color);
+    button.onclick = () => {
+      editor.kind = kind;
+      for (const k of Object.keys(editor.kinds)) {
+        $(editor.button+k).classList.toggle('on',k === kind);
+        $(editor.button+k).setAttribute('aria-pressed',String(k === kind));
+      }
+      setPlacement(name);
+    };
+  }
+  $(name+'-list').onchange = e => {
+    selectEditable(name,e.target.value === '' ? null : Number(e.target.value));
+    e.target.blur();
+    setPlacement(false);
+  };
+  $(name+'-editor').ontoggle = () => {
+    if (placing === name && !$(name+'-editor').open) setPlacement(false);
+  };
+  $(name+'-add').onclick = () => setPlacement(placing === name ? false : name);
+  $(name+'-remove').onclick = () => {
+    if (editor.selected != null) editStand(name,'remove',{index:editor.selected});
+  };
+  $(name+'-clear').onclick = () => { setPlacement(false); editStand(name,'clear'); };
+}
+$('obstacle-reset').onclick = () => { setPlacement(false); editStand('obstacle','reset'); };
 
 function floorPoint(e) {
   if ((!snapCur?.collection && !snapCur?.stand) || onboard.has(cam.follow)) return null;
-  if (snapCur.stand && (pendingObject || builtScene !== snapCur.scene)) return null;
+  if (snapCur.stand && (pendingEdit || builtScene !== snapCur.scene)) return null;
   const rect = view.getBoundingClientRect();
   pointer.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1, y:1-2*(e.clientY-rect.top)/rect.height}, camera);
   marker.quaternion.identity();
   if (snapCur.stand === 'terrain') {
     const room = bodyGroups.find(g => g.name === 'room');
     const hit = room && pointer.intersectObjects(room.children,false)
-      .find(h => h.point.y >= 0 && !h.object.name.startsWith('perimeter_'));
+      .find(h => h.point.y >= 0 && !h.object.userData.obstacle && !h.object.name.startsWith('perimeter_'));
     if (hit) {
       const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
       marker.quaternion.setFromUnitVectors(rayZ,new THREE.Vector3(n.x,-n.z,n.y));
@@ -1439,28 +1531,73 @@ function floorPoint(e) {
   const p = pointer.ray.intersectPlane(ground, new THREE.Vector3());
   return p && [p.x, -p.z,0];
 }
-function objectHit() {
+function standHit() {
   const objects = snapCur.objects || [];
-  if (!objects.length && !cargoObjects.size) return null;
   const groups = bodyGroups.filter(g => g.userData.targetIndex != null && g.visible);
+  // Include vertical faces and the thin coloured caps of the partitions.
+  for (const mesh of obstacleMeshes) if (mesh.parent.visible) groups.push(mesh);
   // A ray through the opening of a loaded ring should stop at the bin bottom.
   const shell = cargoObjects.size && bodyGroups[0].getObjectByName('bin_shell');
   if (shell?.visible) groups.push(shell);
   const hit = pointer.intersectObjects(groups,true).find(h => h.object.visible);
-  if (hit && (hit.object === shell || cargoObjects.has(hit.object.parent.userData.targetIndex))) return {cargo:true};
-  if (hit) return objects.find(o => o.index === hit.object.parent.userData.targetIndex);
+  if (hit) {
+    const obstacle = hit.object.userData.obstacle;
+    if (obstacle) {
+      const item = snapCur.obstacles?.find(o => o.name === obstacle);
+      if (item) return {editor:'obstacle',item};
+    }
+    const index = hit.object.parent.userData.targetIndex;
+    if (hit.object === shell || cargoObjects.has(index)) return {cargo:true};
+    const item = objects.find(o => o.index === index);
+    if (item) return {editor:'object',item};
+  }
   // A click in the hole should select a ring just like a click on its rim.
   const centre = new THREE.Vector3();
-  return objects.find(o => o.kind !== 'cube' &&
+  const item = objects.find(o => o.kind !== 'cube' &&
     pointer.ray.distanceToPoint(centre.set(o.x,o.z,-o.y)) < .033);
+  return item && {editor:'object',item};
+}
+function supportHeight(x,y,dx,dy) {
+  // Clip the tops of ramps and steps to the footprint. A vertical wall can
+  // span several steps, so its centre alone does not determine its height.
+  const edges = [['x',x-dx/2,1],['x',x+dx/2,-1],['y',y-dy/2,1],['y',y+dy/2,-1]];
+  let top = 0;
+  for (let poly of terrainTops) {
+    for (const [axis,limit,sign] of edges) {
+      const clipped = [];
+      let a = poly.at(-1);
+      for (const b of poly) {
+        const da = (a[axis]-limit)*sign, db = (b[axis]-limit)*sign;
+        if ((da>0) !== (db>0)) clipped.push(a.clone().lerp(b,da/(da-db)));
+        if (db > 0) clipped.push(b);
+        a = b;
+      }
+      poly = clipped;
+      if (!poly.length) break;
+    }
+    for (const point of poly) top = Math.max(top,point.z);
+  }
+  return top;
 }
 function previewObject(e) {
   const p = floorPoint(e);
-  marker.visible = !!p;
+  hidePreview();
   if (!p) return;
-  marker.material.color.set(drag?.block != null ? 0xe19403 :
-    snapCur.stand ? objectKinds[drag?.kind || objectKind].color : 0x00ab73);
-  marker.position.set(p[0]+(drag?.offset?.[0]||0), p[1]+(drag?.offset?.[1]||0), p[2]+.004);
+  const x = p[0]+(drag?.offset?.[0]||0), y = p[1]+(drag?.offset?.[1]||0);
+  const item = drag?.item;
+  if ((drag?.editor || placing) === 'obstacle') {
+    const spec = obstacleKinds[item?.kind || editors.obstacle.kind];
+    const [dx,dy,dz] = item ? [item.dx,item.dy,item.dz] : spec.size;
+    obstaclePreview.visible = true;
+    obstaclePreview.material.color.set(spec.color);
+    obstaclePreview.scale.set(dx,dy,dz);
+    obstaclePreview.position.set(x,y,supportHeight(x,y,dx,dy)+dz/2);
+  } else {
+    marker.visible = true;
+    marker.material.color.set(drag?.block != null ? 0xe19403 :
+      snapCur.stand ? objectKinds[item?.kind || editors.object.kind].color : 0x00ab73);
+    marker.position.set(x,y,p[2]+.004);
+  }
 }
 function place(x,y) {
   send({cmd:'place', scene:snapCur.scene, x, y, auto:!snapCur.course && !snapCur.collection.hand && $('auto-move').checked});
@@ -1469,42 +1606,35 @@ view.addEventListener('pointerdown', (e) => {
   const pan = e.button === 2 || e.shiftKey;
   const p = !pan && floorPoint(e);
   const obj = snapCur?.tel.obj;
-  marker.visible = false;
-  if (p && snapCur.stand) {
-    const item = objectHit();
-    if (item?.cargo) {
-      drag = {x:e.clientX,y:e.clientY,pan,distance:0};
-      view.setPointerCapture(e.pointerId);
-      return;
-    }
-    if (item) {
-      selectedObject = item.index;
+  hidePreview();
+  view.setPointerCapture(e.pointerId);
+  drag = {x:e.clientX, y:e.clientY, pan, distance:0};
+  if (!p) return;
+  if (snapCur.stand) {
+    const hit = standHit();
+    if (hit?.cargo) return;
+    if (hit) {
+      const {editor,item} = hit;
+      selectEditable(editor,item.index);
+      $(editor+'-editor').open = true;
       updateObjects(snapCur);
-      drag = {x:e.clientX,y:e.clientY,pan,moving:true,object:item.index,kind:item.kind,
-              offset:[item.x-p[0],item.y-p[1]],distance:0};
-      view.setPointerCapture(e.pointerId);
-      return;
-    }
-  }
-  if (p && (snapCur.stand === 'blocks' || (snapCur.course && $('edit-item').value !== 'ring'))) {
-    const groups = bodyGroups.filter(g => g.name.startsWith('block_') && g.visible);
-    const hit = pointer.intersectObjects(groups,true)[0];
-    const index = hit && +hit.object.name.split('_')[1];
-    if (hit && snapCur.course) $('edit-item').value = String(index);
-    const editor = $('edit-item').value;
-    const blocks = (snapCur.course || snapCur.drive).blocks;
-    // On the driving stand, a drag on open ground only rotates the view.
-    const block = !snapCur.course ? (index ?? -1) : editor === 'add' ? blocks.indexOf(null) : +editor;
-    const anchor = hit && blocks[block];
-    const offset = anchor ? [anchor[0]-p[0],anchor[1]-p[1]] : [0,0];
-    drag = {x:e.clientX, y:e.clientY, pan, moving:!!hit, block, offset, distance:0,
-            add:!hit && snapCur.stand && placing};
-    view.setPointerCapture(e.pointerId);
+      Object.assign(drag,hit,{moving:true,offset:[item.x-p[0],item.y-p[1]]});
+    } else drag.add = placing;
     return;
   }
-  const moving = p && obj && pointer.ray.distanceToPoint(new THREE.Vector3(obj[0],obj[2],-obj[1])) < .059;
-  drag = {x:e.clientX, y:e.clientY, pan, moving, distance:0,add:p && snapCur.stand && placing};
-  view.setPointerCapture(e.pointerId);
+  if (snapCur.course && $('edit-item').value !== 'ring') {
+    const groups = bodyGroups.filter(g => g.name.startsWith('block_') && g.visible);
+    const hit = pointer.intersectObjects(groups,true)[0];
+    if (hit) $('edit-item').value = hit.object.name.split('_')[1];
+    const editor = $('edit-item').value;
+    const blocks = snapCur.course.blocks;
+    const block = editor === 'add' ? blocks.indexOf(null) : +editor;
+    const anchor = hit && blocks[block];
+    const offset = anchor ? [anchor[0]-p[0],anchor[1]-p[1]] : [0,0];
+    Object.assign(drag,{moving:!!hit, block, offset});
+    return;
+  }
+  drag.moving = obj && pointer.ray.distanceToPoint(new THREE.Vector3(obj[0],obj[2],-obj[1])) < .059;
 });
 view.addEventListener('pointermove', (e) => {
   if (onboard.has(cam.follow)) return;
@@ -1527,21 +1657,22 @@ view.addEventListener('pointermove', (e) => {
 view.addEventListener('pointerup', e => {
   if (drag && !drag.pan && (drag.moving || drag.distance < 5)) {
     const p = floorPoint(e);
-    if (p && drag.object != null) {
-      if (drag.distance >= 5) objectCmd('move',{index:drag.object,x:p[0]+drag.offset[0],y:p[1]+drag.offset[1]});
-    } else if (p && drag.add && placing) {
-      objectCmd('add',{kind:objectKind,x:p[0],y:p[1]});
+    if (p && drag.item) {
+      if (drag.distance >= 5) editStand(drag.editor,'move',
+        {index:drag.item.index,x:p[0]+drag.offset[0],y:p[1]+drag.offset[1]});
+    } else if (p && drag.add && drag.add === placing) {
+      editStand(placing,'add',{kind:editors[placing].kind,x:p[0],y:p[1]});
     } else if (p && drag.block != null) {
       if (drag.block >= 0 && (!drag.moving || drag.distance >= 5)) {
         blockCmd({index:drag.block,x:p[0]+drag.offset[0],y:p[1]+drag.offset[1]});
       }
     } else if (p && snapCur.collection) place(...p);
   }
-  marker.visible = false;
+  hidePreview();
   drag = null;
 });
-view.addEventListener('pointercancel', () => { drag = null; marker.visible = false; });
-view.addEventListener('pointerleave', () => { if (!drag) marker.visible = false; });
+view.addEventListener('pointercancel', () => { drag = null; hidePreview(); });
+view.addEventListener('pointerleave', () => { if (!drag) hidePreview(); });
 view.addEventListener('wheel', (e) => { e.preventDefault(); cam.dist = Math.max(0.12, Math.min(6, cam.dist * Math.exp(e.deltaY * 0.0012))); }, { passive: false });
 view.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1571,10 +1702,19 @@ function updateFeeds(s) {
     $('cam-'+name).src = src;
     if (zoomCamera === name) $('zoom-image').src = src;
   }
-  const note = viewMode === 'overlay' ? !s.collection && !s.replay ?
-    'Голубым выделена граница цвета. Разметка для просмотра.' : 'Голубой контур — граница цвета. Белая линия — ось обода. ' +
-    (s.replay ? 'Разметка восстановлена по кадрам повтора.' : 'Жёлтый крест — точка захвата.') :
-    viewMode === 'mask' ? 'Белые пиксели проходят фильтр цвета кольца.' : 'Исходное изображение камеры MuJoCo.';
+  let note = 'Исходное изображение камеры MuJoCo.';
+  if (viewMode === 'mask') {
+    note = s.stand ? 'Белым выделены цвета целевых объектов.' : 'Белые пиксели проходят фильтр цвета кольца.';
+  } else if (viewMode === 'overlay') {
+    if (s.stand) {
+      note = 'Голубой контур — граница ЦО. На ближней камере белая линия показывает обод, жёлтый крест — видимую точку захвата.';
+    } else if (s.collection || s.replay) {
+      note = 'Голубой контур — граница цвета. Белая линия — ось обода. ' +
+        (s.replay ? 'Разметка восстановлена по кадрам повтора.' : 'Жёлтый крест — точка захвата.');
+    } else {
+      note = 'Голубым выделена граница цвета. Разметка для просмотра.';
+    }
+  }
   setText('feed-info',note);
   setText('zoom-legend',note);
   feedFrame = key;
@@ -2188,7 +2328,6 @@ function updateStand(s) {
   $('tyre-state').hidden = !active || !s.tel.tyres;
   for (const id of ['bench','odometry','chase-view','wheel-view']) $(id).hidden = !active;
   $('terrain-settings').hidden = s.stand !== 'terrain';
-  $('cube-hint').hidden = s.stand !== 'blocks';
   const contact = s.tel.contacts?.[0];
   $('contact-report').hidden = !contact;
   if (contact) {

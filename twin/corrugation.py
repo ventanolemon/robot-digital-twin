@@ -211,3 +211,10 @@ def dimensions(br):
 
 def rim_offset(side):
     return 0.0214 if side > 0 else -0.0239
+
+
+def grasp_offset(kind, side):
+    """Lateral offset of the rim used by the driving arm, in metres."""
+    if kind == 'flex':
+        return rim_offset(side)
+    return side * {'oval': .014, 'ring': .0375}[kind]

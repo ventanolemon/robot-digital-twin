@@ -20,16 +20,11 @@ CUBES = ((.52, 0.), (.33, -.44), (.80, -.66), (1.39, .24), (1.96, -.26),
          (.13, .83), (-.46, .36), (.60, 1.08), (1.23, 1.02), (1.94, -.94))
 
 
-def check_cube(x, y, h):
-    """Static walls and mocap cubes have no solver contacts with each other."""
-    left, right, bottom, top = ROOM
-    if not (left+h <= x <= right-h and bottom+h <= y <= top-h):
-        raise ValueError('Поставьте кубик внутри комнаты')
-    if any(abs(x-x0) < h+dx/2 and abs(y-y0) < h+dy/2 for x0,y0,dx,dy in WALLS):
-        raise ValueError('Кубик пересекает стенку')
+def default_partitions(stand):
+    return tuple((*wall, 0.) for wall in WALLS) if stand == 'blocks' else ()
 
 
-def add_room(root, stand):
+def add_room(root, stand, partitions=None):
     """Стены и рельеф видны в тех же координатах и в камерах, и в MuJoCo."""
     if stand not in STANDS:
         raise ValueError('Неизвестный стенд')
@@ -41,11 +36,11 @@ def add_room(root, stand):
                       contype='0' if paint else '7' if echo else '3',
                       conaffinity='0' if paint else '9', **attrs)
 
-    def wall(name, spec, height, outside=False):
+    def wall(name, spec, height, outside=False, z=0.):
         x, y, dx, dy = spec
-        box(name, (x, y, height/2), (dx, dy, height),
+        box(name, (x, y, z+height/2), (dx, dy, height),
             '.62 .69 .74' if outside else '.27 .39 .5', echo=True)
-        box(name+'_edge', (x, y, height+.0006), (dx, dy, .0012),
+        box(name+'_edge', (x, y, z+height+.0006), (dx, dy, .0012),
             '.38 .5 .6' if outside else '.29 .70 .76', paint=True)
 
     # Внутренний размер комнаты 3,6 × 3,1 м. Модель стартует в (0, 0).
@@ -55,9 +50,11 @@ def add_room(root, stand):
     for i, shape in enumerate([(left-.02,y,.04,width), (right+.02,y,.04,width),
                                (x,top+.02,length,.04), (x,bottom-.02,length,.04)]):
         wall(f'perimeter_{i}', shape, .22, True)
-    if stand == 'blocks':
-        for i, shape in enumerate(WALLS):
-            wall(f'partition_{i}', shape, .145)
+    if partitions is None:
+        partitions = default_partitions(stand)
+    for i, shape in enumerate(partitions):
+        if shape is not None:
+            wall(f'partition_{i}', shape[:4], .145, z=shape[4])
     if stand != 'terrain':
         return
 
@@ -119,7 +116,7 @@ def _surface(br, surface):
 
 
 def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', adaptive=True, estimate_grip=True,
-                  objects=(), blocks=None):
+                  objects=(), blocks=None, partitions=None):
     # Импорт стека загружает штатные NavConfig и Mission для порогов полигона.
     from .stack13 import MuJoCoBridge
     from .sonars import Course
@@ -128,8 +125,11 @@ def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', ada
         raise ValueError('Неизвестный стенд или полоса')
     from .stand_objects import configure, specs
     targets = specs(objects)
+    if partitions is None:
+        partitions = default_partitions(stand)
     br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand, tyres=tyres,
-                      targets=targets, grip_kp=4000. if any(o['kind'] != 'cube' for o in objects) else 400.)
+                      partitions=partitions, targets=targets,
+                      grip_kp=4000. if any(o['kind'] != 'cube' for o in objects) else 400.)
     from .motion import MotionEstimate
     _surface(br, surface)
     tw = br.tw
@@ -143,10 +143,13 @@ def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', ada
     if stand == 'terrain':
         br.d.qpos[1] = LANES[lane]
         br.mujoco.mj_forward(br.m, br.d)
+    from .stand_obstacles import cube_base
+    br.stand, br.partitions, br.stand_specs = stand, partitions, objects
     configure(br, stand, objects)
-    br.course = Course(br, 'clear', position_check=check_cube if stand == 'blocks' else None)
-    if stand == 'blocks':
-        for i, xy in enumerate(CUBES if blocks is None else blocks):
-            if xy is not None:
-                br.course.move(i, *xy)
+    br.course = Course(br, 'clear', position_check=lambda x, y, h: cube_base(br, x, y, h))
+    if blocks is None:
+        blocks = CUBES if stand == 'blocks' else ()
+    for i, xy in enumerate(blocks):
+        if xy is not None:
+            br.course.move(i, *xy)
     return br

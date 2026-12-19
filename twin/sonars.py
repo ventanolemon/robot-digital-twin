@@ -286,14 +286,15 @@ class Course:
         br, h = self.br, self.h
         if i not in range(CAPACITY):
             raise ValueError('Выберите блок из списка')
+        z = h
         if x is not None:
             if not all(math.isfinite(v) and abs(v) <= 3-h for v in (x, y)):
                 raise ValueError('Поставьте блок внутри площадки')
             if self.position_check:
-                self.position_check(x, y, h)
+                z += self.position_check(x, y, h) or 0.
             base = br.d.body('chassis')
             R = base.xmat.reshape(3, 3)
-            local = (np.array([x, y, h])-base.xpos) @ R
+            local = (np.array([x, y, z])-base.xpos) @ R
             # Keep the editor out of the chassis even between contact geoms.
             half = np.array([br.geo['params']['front_edge_x']['v'],
                              max(abs(w['pos'][1]) for w in br.geo['wheels']) +
@@ -304,7 +305,7 @@ class Course:
                 if j != i and bz > 0 and round(max(abs(x-bx), abs(y-by)), 12) < 2*h:
                     raise ValueError('Блоки пересекаются')
         old = br.d.mocap_pos[i].copy()
-        br.d.mocap_pos[i] = (0, 0, -2*h) if x is None else (x, y, h)
+        br.d.mocap_pos[i] = (0, 0, -2*h) if x is None else (x, y, z)
         br.mujoco.mj_forward(br.m, br.d)
         gid = br.m.geom(f'block_{i}').id
         if x is not None and any(gid in c.geom and c.dist < 0 for c in br.d.contact):

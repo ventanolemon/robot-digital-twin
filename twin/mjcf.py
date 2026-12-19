@@ -83,7 +83,7 @@ def add_pop_tube(root, i, spec, params):
 
 
 def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=False, contacts=False, targets=(), bump=False,
-                grip_kp=400.0, stand=None, tyres='rigid'):
+                grip_kp=400.0, stand=None, tyres='rigid', partitions=None):
     """contacts=True: полый резервуар, сталкивающиеся губки и свободные цилиндры и кольца."""
     P = lambda n: model['params'][n]['v']
     sh, prm, arm = geo['shared'], geo['params'], geo['arm']
@@ -317,6 +317,6 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         install(root, geo)
     if stand:
         from .stands import add_room
-        add_room(root, stand)
+        add_room(root, stand, partitions)
     ET.indent(root, space='  ')
     return ET.tostring(root, encoding='unicode') + '\n'

@@ -5,7 +5,7 @@ from collections import deque
 import cv2
 import numpy as np
 
-from .corrugation import rim_offset
+from .corrugation import grasp_offset
 from .exploration import CELL, HALF, N, Explorer
 from .sonars import NO_ECHO_MM
 from .spatial import SpatialMemory
@@ -336,7 +336,7 @@ class Gather(Explorer):
         x, y = obj.local
         if t-obj.last > .16:
             return 0.,0.
-        offset = dict(flex=rim_offset(1), oval=.014, ring=.0375)[obj.kind]
+        offset = grasp_offset(obj.kind, 1)
         goal = .212
         error = math.atan2(y-offset, max(.08,x-.065))
         if x < .19:

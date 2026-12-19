@@ -85,6 +85,9 @@ if (snapshot.stand) {
   assert.equal(getElementById('navigation').hidden, false);
   assert.equal(getElementById('gather').disabled,!!snapshot.navigation?.active);
   assert.equal(getElementById('object-count').textContent,String(snapshot.objects?.length || 0));
+  assert.equal(getElementById('obstacle-count').textContent,String(snapshot.obstacles.length));
+  assert.equal(getElementById('obstacle-list').hidden,!snapshot.obstacles.length);
+  assert.equal(getElementById('obstacle-reset').hidden,snapshot.stand !== 'blocks');
   assert.equal(binView.hidden,false);
   assert.equal(binView.textContent,'Резервуар · '+(snapshot.cargo?.length || 0));
   assert.equal(getElementById('terrain-settings').hidden, snapshot.stand !== 'terrain');
@@ -393,6 +396,14 @@ if (snapshot.stand) {
     view.onpointerup(end);
   }
   const list = getElementById('object-list');
+  const obstacles = getElementById('obstacle-list');
+  const preview = vm.runInContext('obstaclePreview',ctx);
+  function rejectEdit(state) {
+    stream.onmessage({data:JSON.stringify({...state,command_error:'Препятствия пересекаются'})});
+    assert.match(getElementById('obstacle-help').textContent,/пересекаются/);
+    stream.onmessage({data:JSON.stringify(state)});
+    next(performance.now()+200);
+  }
   const cam = vm.runInContext('cam',ctx);
   if (snapshot.stand === 'blocks') {
     const item = snapshot.objects?.find(o => o.kind === 'flex');
@@ -470,14 +481,58 @@ if (snapshot.stand) {
       ctx.selectCamera('map');
       next(performance.now()+200);
     }
-    const index = snapshot.drive.blocks.findIndex(Boolean);
-    if (index >= 0) {
-      const [x,y] = snapshot.drive.blocks[index];
-      click(project(x,y,.036),project(x+.14,y,.036));
-      assert.equal(commands.at(-1).cmd,'block');
-      assert.equal(commands.at(-1).index,index);
+    // Both the mocap blocks and the static coloured caps on the partitions
+    // must be selectable, even if an editable target has the same ID.
+    for (const kind of ['cube','wall_x','wall_y']) {
+      const obstacle = snapshot.obstacles.find(o => o.kind === kind);
+      if (!obstacle) continue;
+      const {x,y,z,index,name} = obstacle;
+      const origin = project(x,y,z);
+      click(origin);
+      assert.equal(obstacles.value,String(index));
+      const mesh = vm.runInContext('obstacleMeshes',ctx).find(m => m.name === name);
+      assert.ok(mesh.material.emissive.getHex() !== 0);
+      click(origin,project(x+.14,y,z));
+      const move = commands.at(-1);
+      assert.deepEqual([move.cmd,move.action,move.index,move.scene],['obstacle','move',index,snapshot.scene]);
+      assert.ok(Math.abs(move.x-x-.14)<.003);
+      rejectEdit(snapshot);
+      getElementById('obstacle-remove').onclick();
+      assert.deepEqual(commands.at(-1),{cmd:'obstacle',scene:snapshot.scene,action:'remove',index});
+      rejectEdit(snapshot);
     }
+    getElementById('obstacle-reset').onclick();
+    assert.deepEqual(commands.at(-1),{cmd:'obstacle',scene:snapshot.scene,action:'reset'});
+    rejectEdit(snapshot);
   }
+  // Repeated placement preserves the camera and commands are serialized
+  // across both editors until the server has supplied the replacement model.
+  for (const [kind,dimensions] of [['cube',[.072,.072,.072]],['wall_x',[.45,.05,.145]],['wall_y',[.05,.45,.145]]]) {
+    getElementById('obstacle-'+kind).onclick();
+    assert.equal(getElementById('obstacle-add').textContent,'Готово');
+    assert.equal(getElementById('object-add').textContent,'Добавить');
+    const z = snapshot.stand === 'terrain' ? .075 : 0;
+    const point = project(1.005,0,z);
+    view.onpointermove(point);
+    assert.ok(preview.visible);
+    assert.deepEqual(preview.scale.toArray(),dimensions);
+    assert.ok(Math.abs(preview.position.z-z-dimensions[2]/2)<.0001);
+    if (kind === 'wall_x' && snapshot.stand === 'terrain') {
+      // Only the right-hand end of the wall reaches the top of the hill.
+      view.onpointermove(project(.64,0,.045));
+      assert.ok(Math.abs(preview.position.z-.075-.145/2)<.0001);
+    }
+    click(point);
+    const added = commands.at(-1);
+    assert.deepEqual([added.cmd,added.action,added.kind,added.scene],['obstacle','add',kind,snapshot.scene]);
+    assert.ok(Math.hypot(added.x-1.005,added.y)<.0001);
+    assert.ok(!preview.visible);
+    getElementById('kind-flex').onclick();
+    click(point);
+    assert.equal(commands.at(-1),added);
+    rejectEdit(snapshot);
+  }
+  ctx.window.onkeydown({code:'Escape'});
   cam.el = 1.05; cam.az = 1.26; cam.pan[0] = .17;
   next(performance.now()+200);
   const beforeEdit = JSON.stringify(cam);
@@ -570,6 +625,27 @@ if (snapshot.stand) {
   await rebuild([]);
   assert.equal(getElementById('object-clear').disabled,true);
   assert.equal(binView.textContent,'Резервуар · 1');
+  // Confirm an accepted edit without disturbing the cargo or ground targets.
+  getElementById('obstacle-add').onclick();
+  const placementCam = JSON.stringify(cam);
+  next(performance.now()+200);
+  click(project(-.75,.65));
+  const obstacleCmd = commands.at(-1);
+  assert.equal(obstacleCmd.kind,'wall_y');
+  const wall = {kind:'wall_y',index:63,name:'partition_15',x:-.75,y:.65,z:.0725,dx:.05,dy:.45,dz:.145};
+  state.obstacles = [...snapshot.obstacles,wall];
+  state.scene++;
+  desc = {...desc,scene:state.scene};
+  stream.onmessage({data:JSON.stringify(state)});
+  await new Promise(resolve=>setImmediate(resolve));
+  next(performance.now()+200);
+  assert.equal(obstacles.value,'63');
+  assert.equal(JSON.stringify(cam),placementCam);
+  assert.equal(getElementById('obstacle-add').textContent,'Готово');
+  assert.equal(getElementById('nav-cargo').textContent,'1');
+  getElementById('obstacle-clear').onclick();
+  assert.deepEqual(commands.at(-1),{cmd:'obstacle',scene:state.scene,action:'clear'});
+  assert.equal(getElementById('obstacle-add').textContent,'Добавить');
   getElementById('stand-reset').onclick();
   assert.deepEqual(commands.at(-1),{cmd:'reset',scene:state.scene});
   process.exit(0);

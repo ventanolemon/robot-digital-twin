@@ -19,7 +19,7 @@ SERVO_ACT = ('servo_base', 'servo_lower', 'servo_middle', 'servo_gripper')
 
 class MuJoCoBridge:
     def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False,
-                 geometry=None, grip_kp=400.0, stand=None, tyres='rigid'):
+                 geometry=None, grip_kp=400.0, stand=None, tyres='rigid', partitions=None):
         import mujoco
         self.mujoco = mujoco
         self.model = model if model is not None else load_model()
@@ -31,7 +31,8 @@ class MuJoCoBridge:
         self.rangefinders = sonars == '13_3'
         self.n_targets = len(targets)
         self.m = mujoco.MjModel.from_xml_string(build_mjcf(
-            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp, stand=stand, tyres=tyres))
+            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp,
+            stand=stand, tyres=tyres, partitions=partitions))
         self.d = mujoco.MjData(self.m)
         self.m.opt.timestep = mj_dt
         self.mj_dt = mj_dt

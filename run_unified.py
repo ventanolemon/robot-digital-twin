@@ -2,4 +2,4 @@
 from run_viewer import main
 
 if __name__ == '__main__':
-    raise SystemExit(main(default_port=8778, default_stand='empty'))
+    raise SystemExit(main(default_port=8779, default_stand='empty'))

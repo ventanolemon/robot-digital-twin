@@ -77,6 +77,17 @@ def verify(url):
     if state['stand'] != 'empty' or state['scene'] != 1 or state['tyres'] != 'tread':
         state = switch(state, 'stand', stand='empty', tyres='tread')
     cameras(state)
+    assert not state['obstacles']
+    state = switch(state, 'obstacle', action='add', kind='wall_y', x=.65, y=0., stand='empty')
+    wall, = state['obstacles']
+    assert wall['kind'] == 'wall_y' and wall['name'] in names(state)
+    assert state['drive']['mm'][0] < 650
+    state = switch(state, 'obstacle', action='move', index=wall['index'], x=.85, y=.62, stand='empty')
+    assert state['obstacles'][0]['index'] == wall['index']
+    state = switch(state, 'obstacle', action='add', kind='cube', x=.55, y=0., stand='empty')
+    assert len(state['obstacles']) == 2 and not state['objects']
+    state = switch(state, 'obstacle', action='clear', stand='empty')
+    assert not state['obstacles']
     parts = names(state)
     assert sum(n.startswith('axle_bolt_') for n in parts) == 8
     assert {'camera_shoe', 'servo_pivot_elbow', 'servo_pivot_shoulder', 'wheel_lf_tread'} <= parts
@@ -90,6 +101,16 @@ def verify(url):
     state = switch(state, 'stand', stand='blocks', surface='slick')
     assert 'partition_0' in names(state) and state['drive']['blocks']
     assert state['cargo'] == []
+    assert len(state['obstacles']) == 16
+    diag = request(url + '/diagnostics')
+    assert diag['color'] == 'multi'
+    u, v = diag['grip_px']
+    def frame(key):
+        return cv2.imdecode(np.frombuffer(base64.b64decode(diag['frames'][key]), np.uint8),
+                            cv2.IMREAD_COLOR)
+    assert frame('near-mask')[v, u, 0] > 127
+    assert frame('near-overlay')[v, u, 1] > 170
+    assert frame('far-mask')[:, :, 0].max() > 127
     assert state['navigation']['grid'] and state['tel']['imu']['gyro_dps']
     assert state['surface'] == request(url + '/session')['surface'] == 'slick'
     assert state['drive']['braking']['confidence'] == 0.
@@ -157,6 +178,7 @@ def verify(url):
     page = request(url + '/').decode()
     assert 'id="gather"' in page and 'id="nav-memory"' in page
     assert 'id="gather-start"' in page and 'id="nav-cargo"' in page
+    assert 'id="obstacle-editor"' in page and 'id="obstacle-wall_y"' in page
     assert '<select id="stand"' in page and '<iframe' not in page
 
 

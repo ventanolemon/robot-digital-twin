@@ -5,7 +5,7 @@ import numpy as np
 
 from .corrugation import FLEX, rim_offset
 from .oval import OVAL
-from .stands import LANES, ROOM, WALLS
+from .stands import LANES, ROOM
 
 
 # The driving benches use distinct colours for identification by the cameras.
@@ -66,8 +66,8 @@ def configure(br, stand, objects):
             # Temporary spawn outside the room only while recompiling an edit.
             br.d.joint(f'target_{i}').qpos[:3] = 4., i*.2, .3
             continue
-        if stand == 'blocks' and any(math.hypot(max(0.,abs(x-a)-w/2),
-                max(0.,abs(y-b)-h/2)) < r for a,b,w,h in WALLS):
+        if any(math.hypot(max(0., abs(x-a)-w/2), max(0., abs(y-b)-h/2)) < r
+               for a,b,w,h,_ in filter(None, br.partitions)):
             raise ValueError('ЦО пересекает перегородку')
         if any(math.hypot(x-o['x'],y-o['y']) < r+RADII[o['kind']] for o in objects[:i]):
             raise ValueError('Целевые объекты пересекаются')
@@ -145,27 +145,41 @@ def edit(br, cmd):
     return [dict(kind=o['kind'],x=o['x'],y=o['y']) for o in current]
 
 
-def restore_rover(br, previous):
+def restore_rover(br, previous, *, keep_objects=False):
     """Carry the stopped chassis and arm to the newly compiled object layout."""
     size = int(br.m.joint('target_0').qposadr[0]) if br.n_targets else br.m.nq
     br.d.qpos[:size] = previous.d.qpos[:size]
     br.motion.x,br.motion.y,br.motion.yaw = previous.motion.x,previous.motion.y,previous.motion.yaw
     br.course.last_xy = tuple(br.d.qpos[:2])
     br.course.travel = previous.course.travel
-    br.course.edited = previous.course.edited
-    # Preserve all joint coordinates of the payload during an editor rebuild.
+    br.course.edited = previous.course.edited or keep_objects
     first = br.n_targets - len(previous.cargo)
-    for i, old in enumerate(sorted(previous.cargo), first):
-        src = int(previous.m.joint(f'target_{old}').qposadr[0])
-        dst = int(br.m.joint(f'target_{i}').qposadr[0])
-        end = int(br.m.joint(f'target_{i+1}').qposadr[0]) if i+1 < br.n_targets else br.m.nq
-        br.d.qpos[dst:end] = previous.d.qpos[src:src + (end - dst)]
-        br.cargo.add(i)
+    if keep_objects:
+        # Changing only obstacles preserves the target DOFs, their indices
+        # and which payloads have already been collected.
+        for i, kind in enumerate(previous.object_kinds):
+            if kind is None:
+                retire(br, i)
+        br.d.qpos[size:] = previous.d.qpos[size:]
+        br.cargo.update(previous.cargo)
+    else:
+        # Preserve all joint coordinates of the cargo when floor targets change.
+        for i, old in enumerate(sorted(previous.cargo), first):
+            src = int(previous.m.joint(f'target_{old}').qposadr[0])
+            dst = int(br.m.joint(f'target_{i}').qposadr[0])
+            end = int(br.m.joint(f'target_{i+1}').qposadr[0]) if i+1 < br.n_targets else br.m.nq
+            br.d.qpos[dst:end] = previous.d.qpos[src:src + (end - dst)]
+            br.cargo.add(i)
     br.mujoco.mj_forward(br.m,br.d)
     chassis = br.m.body('chassis').id
     for c in br.d.contact:
+        if c.dist >= 0:
+            continue
         roots = br.m.body_rootid[br.m.geom_bodyid[c.geom]]
-        if c.dist < 0 and chassis in roots and any(b in br.targets[:first] for b in roots):
+        if keep_objects:
+            if any(br.m.geom(g).name.startswith(('block_', 'partition_')) for g in c.geom):
+                raise ValueError('Препятствие пересекает робота или ЦО')
+        elif chassis in roots and any(b in br.targets[:first] for b in roots):
             raise ValueError('Выберите место вне робота и манипулятора')
     from .sonars import measure
     measure(br)

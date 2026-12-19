@@ -12,7 +12,7 @@ import numpy as np
 from lab_near.near_pick import load_table
 from lab_near.pick_control import Point
 
-from .corrugation import rim_offset
+from .corrugation import grasp_offset
 from .oval import turn
 from .stands import DRIVE_HOME
 
@@ -40,7 +40,7 @@ class RingPickup:
     def _plan(self, br):
         dx = self.forward - br.geo['arm']['base']['pos'][0]
         side = 1 if self.left >= 0 else -1
-        offset = rim_offset(side) if self.kind == 'flex' else side * PROFILES[self.kind][1]
+        offset = grasp_offset(self.kind, side)
         dy = self.left - offset
         if not (.060 <= dx <= .092 and abs(dy) <= .010):
             return False

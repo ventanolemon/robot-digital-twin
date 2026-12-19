@@ -31,7 +31,7 @@ from twin.twin import load_model                 # noqa: E402
 from twin.stands import STANDS, LANES, DRIVE_HOME, SURFACES, approach_command, driving_scene
 from twin.diagnostic_views import diagnostics
 from twin.tyres import MODES as TYRES
-from twin import stand_objects
+from twin import stand_objects, stand_obstacles
 from twin.cargo import contained, load_snapshot
 from twin.gather import Gather
 from twin.cube_pickup import CubePickup
@@ -75,7 +75,7 @@ class Sim:
         self.lock = threading.RLock()
         self.snapshot = None
         self.scene_id = 0
-        self.reset_blocks = None
+        self.obstacle_layouts = {name: stand_obstacles.defaults(name) for name in STANDS}
         self.layouts = {name: [] for name in STANDS}
         self.layouts['blocks'] = list(stand_objects.DEFAULT_OBJECTS)
         if stand and objects is not None:
@@ -98,7 +98,7 @@ class Sim:
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
                flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill', tyres=None, surface=None,
-               edit_objects=None):
+               edit_objects=None, edit_obstacles=None):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
@@ -108,22 +108,24 @@ class Sim:
         stack = collection = player = None
         if stand is not None:
             stand_layout = self.layouts[stand]
+            obstacles = self.obstacle_layouts[stand]
+            if edit_obstacles is not None:
+                obstacles = edit_obstacles
+                stand_layout = self.br.stand_specs
             if edit_objects is not None:
+                obstacles = stand_obstacles.current(self.br)
                 # Cargo stays in the rover when rebuilding the editable floor.
                 stand_layout = edit_objects + [dict(kind='flex', x=0., y=0., cargo_from=i)
                                                for i in sorted(self.br.cargo)]
             br = driving_scene(p['variant'], stand, lane, self.driving_tyres if tyres is None else tyres,
                                self.surface if surface is None else surface, self.adaptive, self.estimate_grip,
-                               objects=stand_layout,
-                               blocks=(self.br.course.layout()['blocks'] if edit_objects is not None
-                                       else self.reset_blocks))
-            if edit_objects is not None:
+                               objects=stand_layout, blocks=obstacles.blocks, partitions=obstacles.partitions)
+            if edit_objects is not None or edit_obstacles is not None:
                 old_arm = self.manual['th'].copy()
-                stand_objects.restore_rover(br, self.br)
-                self.layouts[stand] = edit_objects
-                # An object may occupy the previous site of a moved obstacle.
-                if stand == 'blocks':
-                    self.reset_blocks = br.course.layout()['blocks']
+                stand_objects.restore_rover(br, self.br, keep_objects=edit_obstacles is not None)
+                self.obstacle_layouts[stand] = obstacles
+                if edit_objects is not None:
+                    self.layouts[stand] = edit_objects
         elif lab or replay is not None:
             from twin.collection import Collection, Replay, build_scene
             if replay is not None:
@@ -188,7 +190,7 @@ class Sim:
             self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
             self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else DRIVE_HOME if stand else HOME)}
-            if edit_objects is not None:
+            if edit_objects is not None or edit_obstacles is not None:
                 self.manual['th'] = old_arm
             if collection:
                 self.manual['th'] = [115., *collection.pose]
@@ -226,8 +228,13 @@ class Sim:
         name = cmd.get('cmd')
         if 'scene' in cmd and cmd['scene'] != self.scene_id:
             return
-        if name in ('object', 'gather') and not self.stand:
+        if name in ('object', 'obstacle', 'gather') and not self.stand:
             raise ValueError('Выберите один из трёх стендов')
+        if name == 'obstacle':
+            if self.pickup:
+                raise ValueError('Остановите захват перед редактированием препятствий')
+            return self._build(False, stand=self.stand, lane=self.lane,
+                               edit_obstacles=stand_obstacles.edit(self.br, cmd))
         if name == 'gather' and cmd.get('restart') is True:
             # Reset and start in one simulation tick, as in verify_memory.
             self._build(False, stand=self.stand, lane=self.lane)
@@ -272,7 +279,7 @@ class Sim:
             self._build(False, lab=True, flex=True, course=preset, layout=layout)
             if cmd.get('demo'):
                 self._apply(dict(cmd='collect'))
-        elif name == 'block' and ((self.collection and self.br.course) or self.stand == 'blocks'):
+        elif name == 'block' and ((self.collection and self.br.course) or self.stand):
             self.command_error = ''
             course = self.br.course
             if cmd.get('clear'):
@@ -604,7 +611,16 @@ class Sim:
                 self.monitor = CameraViews(self.br,legacy_red=red)
             interval = .10 if getattr(self.explorer, 'mission', False) else .2
             if self.monitor.last_t is None or self.br.t-self.monitor.last_t >= interval - 1e-8:
-                self.monitor.capture(self.br,on_floor=False)
+                selected = getattr(self.explorer, 'selected', None)
+                target = (selected.kind, *selected.local) if selected else None
+                pick = getattr(self.pickup, 'pick', self.pickup)
+                start = getattr(pick, 'start', None)
+                # Stop projecting onto the floor when the tool begins lifting.
+                if isinstance(pick, CubePickup):
+                    on_floor = pick.attached is None
+                else:
+                    on_floor = bool(self.stand) and (start is None or self.br.t-start < 2.99)
+                self.monitor.capture(self.br, on_floor=on_floor, target=target)
         except Exception as exc:
             self.command_error = f'Нет изображения камер. {exc}'
             if self.monitor:
@@ -680,6 +696,7 @@ class Sim:
             'tyres': br.tyres, 'surface': self.surface, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
             'drive': br.course.status() if self.stand else None,
             'objects': stand_objects.snapshot(br) if self.stand else [],
+            'obstacles': stand_obstacles.snapshot(br) if self.stand else [],
             'cargo': load_snapshot(br) if self.stand else [],
             'navigation': self.explorer.status() if self.explorer else None,
             'course': br.course.status() if self.collection and br.course else None,

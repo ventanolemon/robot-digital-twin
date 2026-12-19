@@ -5,7 +5,7 @@ import math
 import cv2
 import numpy as np
 
-from .corrugation import PATH
+from .corrugation import PATH, grasp_offset
 
 
 # Camera extrinsics from model/geometry.json, in the chassis frame (+X forward, +Y left).
@@ -56,11 +56,11 @@ def _templates(kind):
         xy = np.rint(50 + points @ [[-s, c], [-c, -s]]).astype(np.int32)
         rim = np.zeros((101, 101), np.float32)
         cv2.polylines(rim, [xy], True, 1, 20)
-        kernels.append(rim)
+        kernels.append((rim, xy - 50))
     return kernels
 
 
-def _rings(kind, mask):
+def _ring_fits(kind, mask):
     projection, visible = _rectify(*mask.shape)
     floor = cv2.remap(mask, projection, None, cv2.INTER_NEAREST)
     evidence = 2*np.float32(floor > 0) - visible
@@ -75,12 +75,19 @@ def _rings(kind, mask):
         patch = evidence[top:cy+82, left:cx+82]
         if min(patch.shape) < 101:
             continue
-        peak, (u, v) = max(cv2.minMaxLoc(cv2.matchTemplate(patch, k, cv2.TM_CCORR))[1::2]
-                           for k in _templates(kind))
+        templates = _templates(kind)
+        peak, (u, v), best = max(
+            (*cv2.minMaxLoc(cv2.matchTemplate(patch, k, cv2.TM_CCORR))[1::2], i)
+            for i, (k, _) in enumerate(templates))
         if peak >= 530:
             # Partial arcs expose the forward lip of the tube. The mask
             # centres about one millimetre ahead of the tube centreline.
-            yield (150+top+v-1)/1000, (130-left-u)/1000
+            yield (150+top+v-1)/1000, (130-left-u)/1000, templates[best][1]
+
+
+def _rings(kind, mask):
+    for x, y, _ in _ring_fits(kind, mask):
+        yield x, y
 
 
 def _cube(mask):
@@ -158,3 +165,58 @@ def object_observations(far, near=None):
                 points.append((x, y, kind))
     return sorted(((math.atan2(y, x), math.hypot(x, y), k) for x, y, k in points),
                   key=lambda row: row[1])
+
+
+def _near_pixels(shape, x, y, height=.010):
+    """Inverse of _rectify. Local metres to near-camera column and row."""
+    h, w = shape
+    f = h / (2 * math.tan(math.radians(22.5)))
+    dx, dz = x - NEAR_X, NEAR_Z - DROP - height
+    u = (w-1)/2 - math.sqrt(2)*f*y/(dx+dz)
+    v = (h-1)/2 + f*(dz-dx)/(dx+dz)
+    return np.rint(np.stack((u, v), axis=-1)).astype(np.int32)
+
+
+def stand_overlay(image, camera, *, show_grip=True, target=None):
+    """Draw stand detections on a copy of a BGR frame.
+
+    A yellow cross is a visible candidate, never a confirmation of pickup.
+    target, if supplied, is a camera track (kind, forward, left) in metres.
+    """
+    if camera not in ('near', 'far'):
+        raise ValueError('Expected near or far')
+    overlay = image.copy()
+    combined = np.zeros(image.shape[:2], np.uint8)
+    candidates = []
+    for kind, mask in _masks(image):
+        combined |= mask
+        contours, _ = cv2.findContours(mask, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        edges = [c for c in contours if cv2.contourArea(c) >= 35]
+        for color, thickness in [((24, 28, 32), 4), ((255, 220, 16), 2)]:
+            cv2.drawContours(overlay, edges, -1, color, thickness, cv2.LINE_AA)
+        if camera != 'near' or not show_grip or (target and kind != target[0]):
+            continue
+        fits = ((x, y, None) for x, y in _cube(mask)) if kind == 'cube' else _ring_fits(kind, mask)
+        for x, y, axis in fits:
+            if axis is not None:
+                # Project the rotated centreline, clipped by the observed colour.
+                pixels = _near_pixels(mask.shape, x+axis[:, 1]/1000, y-axis[:, 0]/1000)
+                stroke = np.zeros_like(mask)
+                cv2.polylines(stroke, [pixels], True, 255, 2, cv2.LINE_AA)
+                overlay[(stroke > 0) & (mask > 0)] = 255
+                side = 1 if target or y >= 0 else -1
+                px = _near_pixels(mask.shape, x, y-grasp_offset(kind, side))
+            else:
+                # The cube tool approaches the centre of the visible front face.
+                px = _near_pixels(mask.shape, x-.036, y, .036)
+            u, v = map(int, px)
+            if not (0 <= u < mask.shape[1] and 0 <= v < mask.shape[0] and mask[v, u]):
+                continue
+            distance = math.hypot(x-target[1], y-target[2]) if target else math.hypot(x, y)
+            if not target or distance < .085:
+                candidates.append((distance, (u, v)))
+    point = min(candidates)[1] if candidates else None
+    if point is not None:
+        for color, thickness in [((15, 20, 30), 6), ((0, 230, 255), 3)]:
+            cv2.drawMarker(overlay, point, color, cv2.MARKER_CROSS, 30, thickness, cv2.LINE_AA)
+    return overlay, combined, point

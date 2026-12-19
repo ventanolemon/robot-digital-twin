@@ -5,7 +5,7 @@ import numpy as np
 
 from .corrugation import PATH
 from .ring_navigation import RingDetector, red
-from .stack13 import Camera
+from .object_vision import stand_overlay
 
 
 def annotate(detector, image, label, obs, point=None, on_floor=True, shoulder_mm=131):
@@ -48,7 +48,10 @@ def annotate(detector, image, label, obs, point=None, on_floor=True, shoulder_mm
 
 class CameraViews:
     def __init__(self, br, legacy_red=False):
+        from .stack13 import Camera
         self.camera = Camera()
+        self.stand = hasattr(br, 'object_kinds')
+        self.grip_px = None
         if br.m.nmocap:
             self.camera.mocap_pos = br.d.mocap_pos
         self.detector = RingDetector(
@@ -60,26 +63,39 @@ class CameraViews:
         self.images = {}
         self.last_t = None
 
-    def capture(self, br, point=None, on_floor=True, candidate=None):
+    def capture(self, br, point=None, on_floor=True, candidate=None, *, target=None):
         observations = {}
         images = {}
+        grip_px = None
         for name in ('near', 'far'):
             raw = self.camera._render(br.m, br.d.qpos, 'cam_' + name, self.detector.size)
-            obs = self.detector.near(raw) if name == 'near' else self.detector.far(raw)
-            observations[name] = obs
-            if name == 'near' and candidate and point is None and on_floor:
-                point = candidate(obs)
-            overlay, mask = annotate(
-                self.detector, raw, name, obs, point, on_floor, 1000 * br.geo['arm']['base']['pos'][0]
-            )
-            for suffix, img in [('', raw), ('-overlay', overlay), ('-mask', mask)]:
+            # The controller sees only the original JPEG, never its annotation.
+            ok, encoded = cv2.imencode('.jpg', raw, [cv2.IMWRITE_JPEG_QUALITY, 88])
+            if not ok:
+                raise RuntimeError('Не удалось сохранить кадр камеры')
+            images[name] = encoded.tobytes()
+            if self.stand:
+                frame = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+                overlay, mask, px = stand_overlay(frame, name, show_grip=on_floor, target=target)
+                if name == 'near':
+                    grip_px = px
+            else:
+                obs = self.detector.near(raw) if name == 'near' else self.detector.far(raw)
+                observations[name] = obs
+                if name == 'near' and candidate and point is None and on_floor:
+                    point = candidate(obs)
+                overlay, mask = annotate(
+                    self.detector, raw, name, obs, point, on_floor, 1000 * br.geo['arm']['base']['pos'][0]
+                )
+            for suffix, img in [('-overlay', overlay), ('-mask', mask)]:
                 ok, data = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 88])
                 if ok:
                     images[name + suffix] = data.tobytes()
+        self.grip_px = grip_px
         self.images = images
         self.frame += 1
         self.last_t = br.t
-        return observations['near'] or observations['far']
+        return observations.get('near') or observations.get('far')
 
     def close(self):
         self.camera.close()

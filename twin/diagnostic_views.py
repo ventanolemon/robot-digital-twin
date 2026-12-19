@@ -13,7 +13,8 @@ def diagnostics(sim):
         # Keep the reference so a later capture cannot mix camera layers.
         images = views.images
         result = dict(scene=sim.scene_id, t=round(views.last_t, 3), frame=views.frame,
-                      color='red' if views.detector.mask is red else 'green',
+                      color='multi' if views.stand else ('red' if views.detector.mask is red else 'green'),
+                      grip_px=views.grip_px,
                       pitch=[c['pitch_deg'] for c in sim.br.geo['cameras']])
     frames = {}
     for camera in ('near', 'far'):
