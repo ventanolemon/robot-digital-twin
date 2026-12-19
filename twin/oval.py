@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from lab_near.pick_control import valid_pose
+
 OVAL = {
     'kind': 'ring',
     'ring_radius': 0.031,
@@ -76,8 +78,10 @@ def turn(br, goal):
 class Transfer:
     """20 Hz simulated pickup-to-bin motion. No object position feedback."""
 
-    def __init__(self, pose, side):
+    def __init__(self, pose, side, feedback=None):
         closed = 72  # Increase grip gradually as the arm rises above the chassis.
+        self.feedback = feedback
+        self.open_delay = 0
         self.start = pose
         self.plan = [
             ('Подъём над бортом', 32, (45, 80, closed), 0),
@@ -97,11 +101,23 @@ class Transfer:
         fraction = min(1.0, self.k / max(1, count - 5))
         pose = tuple(round(a + fraction * (b - a)) for a, b in zip(self.start, goal))
         if phase == 'Центрирование':
-            # Start opening as the arm reaches the bin, before the tube can slide out.
-            aperture = round(self.start[2] + (goal[2] - self.start[2]) * max(0.0, (self.k - 6) / 7))
+            # Keep the calibrated 6 + 7 tick schedule. With the drive locked,
+            # let the shoulder and elbow finish their ramp independently of
+            # the jaws. Use the same feedback tolerance as Pick.tick.
+            opening = self.k - self.open_delay - 6
+            if opening == 1 and self.feedback is not None:
+                measured = self.feedback()
+                if measured is None or not valid_pose(measured, 3):
+                    self.k -= 1
+                    raise ValueError('Нет обратной связи перед разжимом')
+                if max(abs(a-b) for a, b in zip(measured[:2], goal[:2])) > 4:
+                    self.open_delay += 1
+                    opening = 0
+            aperture = round(self.start[2] + (goal[2] - self.start[2]) * max(0.0, opening / 7))
             pose = (*pose[:2], aperture)
-            if self.k > 6:
+            if opening > 0:
                 phase = 'Разжим над контейнером'
+            count += self.open_delay
         if self.k >= count:
             self.i += 1
             self.start, self.k = goal, 0

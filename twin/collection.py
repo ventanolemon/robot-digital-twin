@@ -160,6 +160,9 @@ class Collection:
         self.restart(False)
 
     def restart(self, active=True):
+        if active and self.br.course and not self.br.course.request_drive():
+            self.protective_stop()
+            return
         self.hand = None
         self.bin_samples = 0
         self.recording = Recording()
@@ -211,6 +214,12 @@ class Collection:
         self.prepare()
 
     def send(self):
+        if self.br.course:
+            # Mission.COLLECT_STAGES starts with visual approach and includes
+            # placement. A bypass or a lost target returns us to search.
+            tracking = self.nav.side is not None and self.obs is not None and not self.detour.stage
+            collecting = self.active and (tracking or self.pick is not None or self.transfer is not None)
+            self.br.course.set_collecting(collecting)
         self.bench.link.send(*self.wheels, [self.rotation, *self.pose])
 
     def stop(self, phase='Остановлен', msg=''):
@@ -220,6 +229,9 @@ class Collection:
         self.phase, self.message = phase, msg
         self.wheels = (0, 0)
         self.send()
+
+    def protective_stop(self):
+        self.stop('Защитный стоп', 'Освободите путь. Для движения нужна новая команда.')
 
     def switch_control(self, manual):
         """Change command ownership without homing the arm or editing MuJoCo state."""
@@ -326,7 +338,8 @@ class Collection:
         self.phase = 'Проверка удержания'
         if self.verify >= 12:
             if b.oval:
-                self.transfer = Transfer(self.pose, self.nav.side)
+                feedback = self.bench.feedback if b.course and b.tw.uno.drive_locked else None
+                self.transfer = Transfer(self.pose, self.nav.side, feedback)
                 return
             self.stop(
                 'Кольцо поднято' if self.holding else 'Кольцо не удержано',
@@ -365,6 +378,11 @@ class Collection:
         self.yaw += b.tw.mpu.gz_dps * b.mj_dt
         if b.course:
             self.bearing += b.tw.mpu.gz_dps * b.mj_dt
+            if b.tw.uno.drive_locked:
+                manual.update(vl=0, vr=0)
+                self.wheels = (0, 0)
+                if self.active and not self.pick and not self.transfer:
+                    self.protective_stop()
         if b.k < self.next_tick:
             return
         self.next_tick = b.k + round(0.05 / b.mj_dt)
@@ -376,10 +394,8 @@ class Collection:
             self.stop('Время истекло', 'Повторите поиск или измените положение кольца.')
             return
         if b.course and not self.pick and not self.transfer:
-            from .sonars import blocked
             # Use the received 0x5B frame, never scene or target coordinates.
             packet = b.tw.pi.last.get('sonar', ())
-            obstacle = any(blocked(packet))
             if self.active and b.t >= self.ready:
                 ticks = sum(b.tw.uno.enc_count)
                 dist = ticks * math.pi * sim.protocol.WHEEL_D_M / (4 * sim.protocol.TICKS_PER_REV)
@@ -389,6 +405,10 @@ class Collection:
                     self.yaw, self.last_counts = 0., ticks
                     self.nav.still = self.confirms = 0
                     if self.detour.stage == 'help':
+                        b.course.set_collecting(False)
+                        if b.tw.uno.drive_locked:
+                            self.protective_stop()
+                            return
                         self.stop(self.phase, self.detour.reason + ' Освободите путь и запустите поиск снова.')
                     elif self.detour.stage is None:
                         self.gate = Lock(self.bench.table)
@@ -397,9 +417,6 @@ class Collection:
                         self.next_frame = b.t
                     self.send()
                     return
-            if obstacle and max(manual['vl'], manual['vr']) > 0:
-                b.course.last_stop = packet
-                manual.update(vl=0, vr=0)
         if self.hand:
             self.wheels = (manual['vl'], manual['vr'])
             self.frozen = self.hand.advance(self)
