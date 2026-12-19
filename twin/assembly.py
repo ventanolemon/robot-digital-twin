@@ -9,6 +9,7 @@ METAL = '0.53 0.60 0.65 1'
 DARK = '0.10 0.13 0.16 1'
 XY = '-1 0 0 0 0 1'     # STL Y is vertical
 FORE = '0 0 -1 -1 0 0'  # forearm extends along STL -X
+ARM_CONTACT = 8  # Independent of the payload, ground and sonar bumper bits.
 
 
 def visual(body, name, kind, pos, color, mass=0, **attrs):
@@ -98,6 +99,36 @@ def add_accessories(root, geo):
         box(chassis, 'cam_far_body', p['pos'], (.012, *p['size'][1:]), vector(p['rgba']))
     lens('cam_far', .0058 if tilted else .001, .008, '0.12 0.20 0.29 1')
     add_arm(root, chassis, geo['arm'],geo['params']['pocket_gap']['v'])
+    if contacts:
+        arm_contacts(root, chassis)
+
+
+def arm_contacts(root, chassis):
+    """Stop the arm at solid surfaces without filling the bin or the jaw opening."""
+    # Only the two distal pads interact with a loose target. Each arm mesh
+    # contributes its own convex hull to contact with the bin and the deck.
+    # There is no extra inertia and the meshing gear pair never repels itself.
+    for geom in chassis.find(".//body[@name='link1']").iter('geom'):
+        if geom.get('type') == 'mesh':
+            geom.attrib.update(contype=str(ARM_CONTACT), conaffinity='0', priority='2',
+                               condim='1', margin='0.0002', solref='0.004 1',
+                               solimp='0.999 0.9999 0.0001')
+
+    def solid(geom):
+        geom.set('conaffinity', str(int(geom.get('conaffinity', '1')) | ARM_CONTACT))
+
+    # The STL shell would become a solid convex block. Use the existing four
+    # walls and floor instead, retaining the hole at the top for placement.
+    for geom in chassis.findall('geom'):
+        name = geom.get('name', '')
+        if (name in ('yaw_plate', 'upper_plate', 'pi_pcb', 'pi_cpu', 'pi_gpio', 'pca9685_pcb', 'pca_chip')
+                or name.startswith(('reservoir_', 'bin_post_', 'pi_port_', 'pca_out_', 'clip_', 'tray_'))):
+            solid(geom)
+    solid(chassis.find(".//geom[@name='servo_base']"))
+    solid(root.find("./worldbody/geom[@name='floor']"))
+    bump = root.find("./worldbody/body[@name='bump']/geom")
+    if bump is not None:
+        solid(bump)
 
 
 def mount_electronics(body, parts, deck):
@@ -156,8 +187,14 @@ def add_arm(root, chassis, arm, pocket_gap):
          ORANGE, .010, xyaxes='0 -1 0 0 0 1')
     def link(parent, name, spec, pos):
         body = ET.SubElement(parent, 'body', name=name, pos=vector(pos))
-        ET.SubElement(body, 'joint', name=spec['joint'], type='hinge',
-                      axis=vector(spec['axis']), range=vector(spec['range']))
+        joint = ET.SubElement(body, 'joint', name=spec['joint'], type='hinge',
+                              axis=vector(spec['axis']), range=vector(spec['range']))
+        if name in ('link1', 'link2'):
+            # Adjacent bodies share an axle and cannot use their complete
+            # convex hulls for self-contact. Use the measured angular stops.
+            # Match MJCF keyframe precision at the fully folded elbow.
+            joint.attrib.update(range='%.6g %.6g' % tuple(spec['range']),
+                                solreflimit='0.004 1', solimplimit='0.999 0.9999 0.0001')
         return body
     base = link(chassis, 'arm_base', b, b['pos'])
     mesh(base, 'base_attach', 'base_attach', (0,0,.001), ORANGE, .004, xyaxes=XY)

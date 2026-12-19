@@ -4,6 +4,7 @@ from functools import lru_cache
 import numpy as np
 from pathlib import Path
 import xml.etree.ElementTree as ET
+from .wheels import add_wheel_visuals
 
 CAD = Path(__file__).resolve().parents[1] / 'model' / '4wd'
 
@@ -35,7 +36,12 @@ def add_platform(root, geo, motor):
     source = ET.parse(CAD / 'reference_pose.xml')
     assets = source.find('asset')
     root.insert(list(root).index(root.find('worldbody')), assets)
-    overrides = {'pivot_bracket.stl':'axle_saddle.stl','shock_bracket_end.stl':'axle_tower.stl'}
+    overrides = {
+        'pivot_bracket.stl': 'axle_saddle.stl',
+        'shock_bracket_end.stl': 'axle_tower.stl',
+        'lower_plate.stl': 'lower_plate_clearance.stl',
+        'suspension_arm.stl': 'suspension_arm_clearance.stl',
+    }
     for mesh in assets.findall('mesh'):
         file = mesh.attrib.pop('file')
         vertices, faces = mesh_data(overrides.get(file,file))
@@ -117,9 +123,17 @@ def add_platform(root, geo, motor):
                           pos=vector((px,py + side*.028,pz)),contype='0',conaffinity='0')
         wheel = ET.SubElement(arm, 'body', name=w['name'], pos=vector(relative(w['pos'], pivot)))
         ET.SubElement(wheel, 'joint', motor, name=w['joint'], type='hinge', axis='0 1 0')
+        radius, half_width = geo['shared']['wheel_d']/2, params['wheel_w']['v']/2
+        # A multi-geom body makes MuJoCo reorder principal axes, even for
+        # massless visuals. Preserve the original uniform cylinder's frame.
+        transverse = w['mass'] * (radius**2/4 + half_width**2/3)
+        axial = w['mass'] * radius**2/2
+        ET.SubElement(wheel, 'inertial', pos='0 0 0', euler='1.570796327 0 0',
+                      mass=str(w['mass']), diaginertia=vector((transverse, transverse, axial)))
         ET.SubElement(wheel, 'geom', name=w['name'] + '_geom', type='cylinder',
-                      size=vector((geo['shared']['wheel_d']/2, params['wheel_w']['v']/2)),
-                      euler='1.570796327 0 0', mass=str(w['mass']), rgba='0.08 0.08 0.08 1')
+                      size=vector((radius, half_width)), euler='1.570796327 0 0',
+                      mass=str(w['mass']), rgba='0 0 0 0')
+        add_wheel_visuals(assets, wheel, side, radius*2, half_width*2)
 
         # The local +Z axis runs from the upper eye to the lower eye.
         dy, dz = (bottom[1]-top[1])/length, (bottom[2]-top[2])/length

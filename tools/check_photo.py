@@ -40,7 +40,12 @@ def main():
             row=dict(wheel=k,swing_rad=round(float(q),6),overlaps=[])
             for name in ('arm_', 'shock_body_', 'spring_visual_', 'shock_rod_'):
                 part=solid(ts[name+suffix])
-                for other,t in fixed.items():
+                neighbours = fixed
+                if name == 'arm_':
+                    names = ['m'+k+end for end in ('','_can','_hall_board','_encoder','_shaft')]
+                    names.extend(p+suffix for p in ('pivot_pin_','shock_pin_lower_','shock_rod_'))
+                    neighbours = dict(fixed, **{n:solid(ts[n]) for n in names})
+                for other,t in neighbours.items():
                     common=part^t
                     if common.volume()>.001:
                         row['overlaps'].append(dict(part=name+suffix,other=other,
@@ -49,7 +54,10 @@ def main():
             rows.append(row)
     (ROOT/'out').mkdir(exist_ok=True)
     (ROOT/'out/photo_audit.json').write_text(json.dumps(rows,indent=2))
-    print(len(rows),'wheel positions checked')
+    count = sum(len(row['overlaps']) for row in rows)
+    print(len(rows),'wheel positions checked,',count,'intersections')
+    if count:
+        raise SystemExit('See out/photo_audit.json')
 
 
 if __name__=='__main__':

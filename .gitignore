@@ -26,6 +26,7 @@ out/mjcf/*
 !out/mjcf/4WD.glb
 !out/mjcf/overview.png
 !out/mjcf/front_unit.png
+!out/mjcf/wheel.png
 !out/mjcf/suspension.png
 
 # Архивы

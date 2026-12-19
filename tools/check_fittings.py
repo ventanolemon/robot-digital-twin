@@ -46,10 +46,13 @@ def main():
         br = MuJoCoBridge(contacts=True)
     meshes = dict(bodies(br.m, br.d))
     bounds = {k: m.bounds for k, m in meshes.items()}
+    # The tyre gives the width at the sidewalls, the tread gives the diameter.
+    wheel = np.array([box for name, box in bounds.items() if name.startswith('wheel_lf_')])
+    bounds['wheel_lf'] = np.stack((wheel[:, 0].min(axis=0), wheel[:, 1].max(axis=0)))
     for k in (
         'lower_plate',
         'upper_plate',
-        'wheel_lf_geom',
+        'wheel_lf',
         'shock_bracket_3',
         'camera_shoe',
         'sonar_mount',

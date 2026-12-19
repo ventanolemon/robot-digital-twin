@@ -151,6 +151,11 @@ class Collection:
         if br.oval:
             self.bench.table.closed = 79 if br.flex else 75
             self.bench.table.opened = 110 if br.flex else 96
+        else:
+            # After a turning approach, the round 20 mm tube can slip during
+            # lift at the stationary bench setting (72°). At 70° the loaded
+            # pads settle about 19.7 mm apart, slightly compressing the tube.
+            self.bench.table.closed = 70
         self.observe_pose = (*OBSERVE[:2], self.bench.table.opened)
         self.views = CameraViews(br)
         self.hand = None
@@ -231,7 +236,7 @@ class Collection:
         self.send()
 
     def protective_stop(self):
-        self.stop('Защитный стоп', 'Освободите путь. Для движения нужна новая команда.')
+        self.stop('Защитный стоп', 'Сдайте назад или поверните в свободную сторону. Для продолжения нужен новый пуск.')
 
     def switch_control(self, manual):
         """Change command ownership without homing the arm or editing MuJoCo state."""

@@ -25,7 +25,7 @@ EXTRA = ('out/mjcf/photo_review.png', 'out/photo_audit.json', 'out/grasp/results
          'out/mjcf/4WD.glb', 'out/mjcf/overview.png', 'out/mjcf/assembly.png',
          'out/mjcf/upper.png', 'out/mjcf/lower.png', 'out/mjcf/fittings.png',
          'out/mjcf/robot_4wd_bump.xml', 'out/mjcf/view_iso.png', 'out/mjcf/suspension.png',
-         'out/mjcf/front_unit.png', 'out/mjcf/cam_near.png', 'out/mjcf/cam_far.png', 'out/mjcf/view_side.png')
+         'out/mjcf/front_unit.png', 'out/mjcf/wheel.png', 'out/mjcf/cam_near.png', 'out/mjcf/cam_far.png', 'out/mjcf/view_side.png')
 SKIP_DIRS = {'.venv', '__pycache__', '.git', 'out', 'build'}
 SKIP_EXT = ('.pyc', '.pyo', '.zip')
 

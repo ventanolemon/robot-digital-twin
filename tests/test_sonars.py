@@ -8,11 +8,27 @@ try:
     import mujoco
     from run_viewer import Sim
     from twin.collection import build_scene, place_on_floor
+    from twin.logic import drive_allowed, cmd_frame
     from twin.sonars import NO_ECHO_MM, STOP_MM, WINDOWS, blocked, measure
 except ModuleNotFoundError as exc:
     if exc.name not in ('cv2', 'mujoco'):
         raise
     raise unittest.SkipTest(str(exc)) from exc
+
+
+class TestDriveDirections(unittest.TestCase):
+    def test_both_pivots_reverse_and_forward_arcs(self):
+        for center in (False, True):
+            for left in (False, True):
+                for right in (False, True):
+                    zones = (center, left, right)
+                    for vl, vr in ((0, 0), (-60, -60)):
+                        self.assertTrue(drive_allowed(zones, vl, vr))
+                    for vl, vr in ((40, 40), (20, 100), (100, 20), (50, -20)):
+                        self.assertEqual(drive_allowed(zones, vl, vr), not any(zones))
+                    for vl, vr in ((-40, 40), (-60, -20)):
+                        self.assertEqual(drive_allowed(zones, vl, vr), not left)
+                        self.assertEqual(drive_allowed(zones, vr, vl), not right)
 
 
 class TestRelease(unittest.TestCase):
@@ -211,7 +227,7 @@ class TestCourse(unittest.TestCase):
 
     def test_pid_stop_both_sides_and_no_restart(self):
         s = self.sim
-        for left, right in ((30, 30), (30, -30), (-30, 30)):
+        for left, right in ((30, 30), (30, 10), (10, 30)):
             with self.subTest(left=left, right=right):
                 s._apply(dict(cmd='course', preset='clear'))
                 b = s.br
@@ -222,10 +238,12 @@ class TestCourse(unittest.TestCase):
                 s._apply(dict(cmd='block', ahead=True))
                 self.assertTrue(b.tw.uno.front_blocked)
                 self.assert_drive_off()
+                # Reissue while the block is still in the beam. Inertia may
+                # carry the beam off the block during the following second.
+                s._apply(dict(cmd='drive', vl=left, vr=right))
                 for _ in range(round(1/b.mj_dt)):
                     s.step()
                     self.assert_drive_off()
-                s._apply(dict(cmd='drive', vl=left, vr=right))
                 s._apply(dict(cmd='block', index=0, remove=True))
                 self.assertFalse(b.tw.uno.front_blocked)
                 for _ in range(round(.2/b.mj_dt)):
@@ -281,7 +299,7 @@ class TestCourse(unittest.TestCase):
         self.assertTrue(braking)
         self.assertFalse(b.tw.uno.drive_locked)
 
-    def test_no_reverse_until_clear_and_new_command(self):
+    def test_reverse_while_center_is_blocked(self):
         s = self.sim
         s._apply(dict(cmd='course', preset='clear'))
         s._apply(dict(cmd='drive', vl=60, vr=60))
@@ -295,19 +313,94 @@ class TestCourse(unittest.TestCase):
         self.assertTrue(b.tw.uno.front_blocked)
         self.assertEqual(s.collection.wheels, (0, 0))
         self.assertEqual(b.tw.uno.setpoint, [0, 0])
+        start = b.d.qpos[0]
+        self.assertEqual(b.course.status()['allowed'],
+                         dict(forward=False, reverse=True, left=True, right=True))
         s._apply(dict(cmd='drive', vl=-60, vr=-60))
-        for _ in range(150):
+        reverse_while_close = False
+        for _ in range(250):
             s.step()
-            self.assert_drive_off()
-        s._apply(dict(cmd='block', index=0, remove=True))
-        for _ in range(100):
-            s.step()
-            self.assert_drive_off()
-        s._apply(dict(cmd='drive', vl=-60, vr=-60))
-        for _ in range(100):
-            s.step()
+            if b.tw.uno.front_blocked and b.tw.uno.setpoint == [-60, -60]:
+                reverse_while_close |= all(h.duty > 0 for h in b.tw.bridges)
+        self.assertTrue(reverse_while_close)
+        self.assertLess(b.d.qpos[0], start)
         self.assertEqual(b.tw.uno.setpoint, [-60, -60])
         self.assertFalse(s.command_error)
+
+    def test_center_allows_turn_then_side_stops_it(self):
+        s = self.sim
+        for direction in (-1, 1):
+            with self.subTest(direction=direction):
+                s._apply(dict(cmd='course', preset='clear'))
+                b = s.br
+                s._apply(dict(cmd='block', ahead=True))
+                left, right = -direction * 30, direction * 30
+                s._apply(dict(cmd='drive', vl=left, vr=right))
+                for _ in range(35):
+                    s.step()
+                self.assertTrue(b.tw.uno.front_blocked)
+                self.assertEqual(b.tw.uno.setpoint, [left, right])
+                self.assertTrue(all(h.duty > 0 for h in b.tw.bridges))
+                s._apply(dict(cmd='block', index=1, x=.27, y=direction * .10))
+                self.assert_drive_off()
+                self.assertFalse(b.course.status()['allowed']['left' if direction > 0 else 'right'])
+                s._apply(dict(cmd='drive', vl=left, vr=right))
+                for _ in range(20):
+                    s.step()
+                    self.assert_drive_off()
+                s._apply(dict(cmd='drive', vl=right, vr=left))
+                for _ in range(50):
+                    s.step()
+                self.assertTrue(b.tw.uno.front_blocked)
+                self.assertEqual(b.tw.uno.setpoint, [right, left])
+                self.assertTrue(all(h.duty > 0 for h in b.tw.bridges))
+
+    def test_echo_between_reverse_command_and_usb_delivery(self):
+        s = self.sim
+        s._apply(dict(cmd='course', preset='clear'))
+        b = s.br
+        s._apply(dict(cmd='drive', vl=30, vr=30))
+        for _ in range(100):
+            s.step()
+        self.assertEqual(b.tw.uno.setpoint, [30, 30])
+        s._apply(dict(cmd='drive', vl=-30, vr=-30))
+        s._apply(dict(cmd='block', ahead=True))
+        self.assert_drive_off()
+        for _ in range(80):
+            s.step()
+            if b.tw.uno.setpoint == [-30, -30]:
+                break
+            self.assert_drive_off()
+        self.assertEqual(b.tw.uno.setpoint, [-30, -30])
+
+    def test_double_side_and_pending_usb_frame(self):
+        s = self.sim
+        s._apply(dict(cmd='course', preset='clear'))
+        b = s.br
+        s._apply(dict(cmd='drive', vl=30, vr=30))
+        s.step()  # first frame may still be in the cable
+        for i, y in enumerate((.10, -.10)):
+            s._apply(dict(cmd='block', index=i, x=.27, y=y))
+        self.assertEqual(b.course.status()['allowed'],
+                         dict(forward=False, reverse=True, left=False, right=False))
+        for sign in (1, -1):
+            s._apply(dict(cmd='drive', vl=40 * sign, vr=-40 * sign))
+            self.assert_drive_off()
+        s._apply(dict(cmd='drive', vl=-30, vr=-30))
+        for _ in range(60):
+            s.step()
+            self.assertLessEqual(max(b.tw.uno.setpoint), 0)
+        self.assertEqual(b.tw.uno.setpoint, [-30, -30])
+        # A raw unsafe packet must not survive the Uno's own guard.
+        b.tw.uno.feed(cmd_frame(30, 30, [115, 95, 90, 120]))
+        # Process it separately from the next valid Pi packet at the same tick.
+        b.tw.uno.step(b.tw.t)
+        s.step()
+        self.assert_drive_off()
+        s._apply(dict(cmd='block', clear=True))
+        for _ in range(100):
+            s.step()
+            self.assert_drive_off()
 
     def test_layout_restore_and_validation(self):
         s = self.sim
@@ -452,6 +545,20 @@ class TestCourse(unittest.TestCase):
         self.assertEqual((nav.stage, nav.side), ('out', -1))
         self.assertFalse(nav.rear_exit)
         self.assertLess(*nav.options)
+
+    def test_rear_scan_uses_nearest_bearing_and_rejects_stale_samples(self):
+        for gap in (.05, .2):
+            with self.subTest(gap=gap):
+                self.sim._apply(dict(cmd='course',preset='fork'))
+                nav = self.sim.collection.detour
+                nav.step(0, (225, 215, 215), 0, 0, 0)
+                nav.step(1, (9990, 263, 336), 75.4, 0, 0)
+                nav.step(2, (444, 404, 9990), 132.2, 0, 0)
+                nav.step(3, (NO_ECHO_MM,)*3, 179.6, 0, 0)
+                nav.step(3+gap, (9990, 386, 9990), 182.6, 0, 0)
+                self.assertEqual(nav.reserve is not None, gap < .065)
+                self.assertFalse(nav.rear_exit)
+                self.assertEqual(nav.stage, 'look')
 
     def test_reserved_rear_is_rechecked(self):
         nav = self.sim.collection.detour

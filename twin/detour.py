@@ -38,6 +38,7 @@ class Detour:
         a = math.radians(WINDOWS['sonar_l'][2])
         self.sweep = max(self.rear, math.hypot(x-.0265*math.sin(a), y+.0265*math.cos(a)))
         self.reserve = None
+        self.before_rear = None
         self.exit_distance = 0.
         self.keep = 0.
         self.revised = False
@@ -173,6 +174,7 @@ class Detour:
         self.attempts += 1
         if self.wall and not self.rear_checked:
             self.rear_edge = 0.
+            self.before_rear = None
             self.obstructed = False
             self.enter('rear_scan', now)
             return IDLE
@@ -266,13 +268,23 @@ class Detour:
                 # Scan across the rear on the way to the other side. Only a
                 # stationary second check can authorise the actual exit.
                 if error*self.side > 0:
+                    self.before_rear = now, abs(error), tuple(packet)
                     turn = round(yaw_command(error + 90*self.side, rate))
                     return -turn, turn
                 self.rear_checked = True
+                # At 20 Hz the first sample past 180° may already be looking
+                # at an edge of the opening. Compare the two bearings straddling
+                # the centreline. Retain all mid-scan obstructions and require
+                # confirm_rear at rest before moving through this opening.
+                rear_packet = packet
+                if self.before_rear:
+                    stamp, offset, previous = self.before_rear
+                    if 0 < now - stamp <= .065 and offset < abs(error):
+                        rear_packet = previous
                 clearance = self.block + self.sweep + cfg.margin
                 self.exit_distance = self.rear_edge + clearance
                 if (not self.obstructed and self.rear_edge and
-                        all(d >= self.exit_distance*1000 + limit for d, limit in zip(packet, STOP_MM))):
+                        all(d >= self.exit_distance*1000 + limit for d, limit in zip(rear_packet, STOP_MM))):
                     self.reserve = RearOption(self.base, self.side, self.edge, self.exit_distance)
                 self.base += 360*self.side
                 self.side *= -1

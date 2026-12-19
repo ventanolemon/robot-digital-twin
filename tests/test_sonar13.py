@@ -38,7 +38,30 @@ class SonarTest(unittest.TestCase):
         self.assertEqual(stack.link.dist, 10)
         self.assertTrue(stack.link.status & protocol.ST_OBSTACLE)
         port.write(protocol.make_command(25, -25, protocol.HOME))
-        self.assertEqual((s.br.tw.pi.vl,s.br.tw.pi.vr),(0,-25))
+        self.assertEqual((s.br.tw.pi.vl, s.br.tw.pi.vr), (25, -25))
+        self.assertEqual(stack.status()['allowed'], dict(forward=False, reverse=True, left=True, right=True))
+        port.write(protocol.make_command(25, 25, protocol.HOME))
+        self.assertEqual((s.br.tw.pi.vl, s.br.tw.pi.vr), (0, 0))
+        port.sensors['sonar_c'] = -1.
+        for i in range(4):
+            port.ping(1.3+i*.04)
+        self.assertFalse(port.blocked)
+        port.write(protocol.make_command(25, 25, protocol.HOME))
+        self.assertEqual((s.br.tw.pi.vl, s.br.tw.pi.vr), (0, 0))
+        self.assertTrue(stack.status()['locked'])
+        port.sensors['sonar_c'] = 95.
+        for i in range(4):
+            port.ping(1.6+i*.04)
+        port.write(protocol.make_command(-25, -25, protocol.HOME))
+        self.assertEqual((s.br.tw.pi.vl, s.br.tw.pi.vr), (-25, -25))
+        port.sensors['sonar_l'] = 65.
+        for i in range(4):
+            port.ping(2+i*.04)
+        self.assertFalse(stack.status()['allowed']['left'])
+        port.write(protocol.make_command(-25, 25, protocol.HOME))
+        self.assertEqual((s.br.tw.pi.vl, s.br.tw.pi.vr), (0, 0))
+        port.write(protocol.make_command(25, -25, protocol.HOME))
+        self.assertEqual((s.br.tw.pi.vl, s.br.tw.pi.vr), (25, -25))
         self.assertEqual(stack.robot.auto.grasp.plan.__func__.__globals__['PRE_M'],.05)
         s._apply({'cmd':'stack13'})
         self.assertEqual(s.stack.robot.auto.grasp.plan.__func__.__globals__['PRE_M'],.25)

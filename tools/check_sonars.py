@@ -118,7 +118,7 @@ def trial(sim, preset):
             visible = initial[initial[:, 2] > 0]
             insert = False
         sim.step()
-        if br.tw.uno.drive_locked or br.tw.uno.front_blocked:
+        if br.tw.uno.drive_locked:
             if (any(h.duty for h in br.tw.bridges)
                     or any(o['u'] or o['duty'] for o in br.tw.uno.out)):
                 raise RuntimeError('Ненулевой ШИМ при заблокированном приводе')
@@ -205,9 +205,9 @@ def main():
     try:
         for preset in presets:
             print(preset, flush=True)
-            if trial(sim, preset):
-                ok += 1
-            print(sim.collection.phase, sim.collection.message, flush=True)
+            passed = trial(sim, preset)
+            ok += int(passed)
+            print(preset, 'OK' if passed else 'FAIL', sim.collection.phase, sim.collection.message, flush=True)
     finally:
         sim.collection.close()
     print(f'{ok}/{len(presets)}')

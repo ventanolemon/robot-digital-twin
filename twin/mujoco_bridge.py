@@ -19,7 +19,7 @@ SERVO_ACT = ('servo_base', 'servo_lower', 'servo_middle', 'servo_gripper')
 
 class MuJoCoBridge:
     def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False,
-                 geometry=None, grip_kp=400.0):
+                 geometry=None, grip_kp=400.0, stand=None):
         import mujoco
         self.mujoco = mujoco
         self.model = model if model is not None else load_model()
@@ -31,7 +31,7 @@ class MuJoCoBridge:
         self.rangefinders = sonars == '13_3'
         self.n_targets = len(targets)
         self.m = mujoco.MjModel.from_xml_string(build_mjcf(
-            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp))
+            self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp, stand=stand))
         self.d = mujoco.MjData(self.m)
         self.m.opt.timestep = mj_dt
         self.mj_dt = mj_dt
@@ -139,6 +139,10 @@ class MuJoCoBridge:
             d.qfrc_applied[w['dof']] = w['sigma'] * ke * tw.motors[w['motor']].i * gear
         target = [(s.pulse_ms - 0.5) / 2.0 * 180.0 for s in tw.servos]
         j = angles_to_joints(self.geo, target, tw.P('servo360.max_deg_s'))
+        # Ограничиваем цель до расчёта скорости, чтобы привод не бил в механический упор.
+        for key, link in (('q1', 'link1'), ('q2', 'link2')):
+            lo, hi = self.geo['arm'][link]['range']
+            j[key] = max(lo, min(hi, j[key]))
         # У серво 360° есть мёртвая зона вокруг «стопа» (≈ ±1,5°): без неё квантование ШИМ даёт ползучесть.
         yaw = 0.0 if abs(target[0] - self.geo['shared']['stop_deg']) < 1.5 else j['yaw_rate']
         d.ctrl[self.act['servo_base']] = math.radians(yaw)

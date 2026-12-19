@@ -1,0 +1,122 @@
+"""Стенды вождения. Оси и размеры заданы в метрах, X направлена вперёд."""
+import math
+from xml.etree import ElementTree as ET
+
+from .suspension import vector
+
+STANDS = ('empty', 'blocks', 'terrain')
+LANES = {'hill': 0., 'stairs': .60, 'rough': -.60, 'curbs': 1.20, 'slope': -1.20}
+DRIVE_HOME = [115., 35., 60., 55.]
+# Независимые от перемещаемых кубиков стенки. Координаты центра, длина и ширина.
+ROOM = (-1.20, 2.40, -1.55, 1.55)  # x_min, x_max, y_min, y_max
+WALLS = (
+    (.55, .49, .05, .48), (.79, .705, .43, .05),
+    (1.10, -.36, .055, .79), (1.38, -.73, .505, .05),
+    (1.69, .46, .05, .65), (-.55, -.55, .45, .05),
+)
+CUBES = ((.52, 0.), (.33, -.44), (.80, -.66), (1.39, .24), (1.96, -.26),
+         (.13, .83), (-.46, .36), (.60, 1.08), (1.23, 1.02), (1.94, -.94))
+
+
+def check_cube(x, y, h):
+    """Static walls and mocap cubes have no solver contacts with each other."""
+    left, right, bottom, top = ROOM
+    if not (left+h <= x <= right-h and bottom+h <= y <= top-h):
+        raise ValueError('Поставьте кубик внутри комнаты')
+    if any(abs(x-x0) < h+dx/2 and abs(y-y0) < h+dy/2 for x0,y0,dx,dy in WALLS):
+        raise ValueError('Кубик пересекает стенку')
+
+
+def add_room(root, stand):
+    """Стены и рельеф видны в тех же координатах и в камерах, и в MuJoCo."""
+    if stand not in STANDS:
+        raise ValueError('Неизвестный стенд')
+    room = root.find('worldbody')
+    def box(name, center, size, color, echo=False, paint=False, **attrs):
+        ET.SubElement(room, 'geom', name=name, type='box', pos=vector(center),
+                      size=vector(v / 2 for v in size), rgba=color + ' 1',
+                      group='1' if echo else '0', mass='0',
+                      contype='0' if paint else '7' if echo else '3',
+                      conaffinity='0' if paint else '9', **attrs)
+
+    def wall(name, spec, height, outside=False):
+        x, y, dx, dy = spec
+        box(name, (x, y, height/2), (dx, dy, height),
+            '.62 .69 .74' if outside else '.27 .39 .5', echo=True)
+        box(name+'_edge', (x, y, height+.0006), (dx, dy, .0012),
+            '.38 .5 .6' if outside else '.29 .70 .76', paint=True)
+
+    # Внутренний размер комнаты 3,6 × 3,1 м. Модель стартует в (0, 0).
+    left, right, bottom, top = ROOM
+    x, y = (left+right)/2, (bottom+top)/2
+    length, width = right-left+.08, top-bottom
+    for i, shape in enumerate([(left-.02,y,.04,width), (right+.02,y,.04,width),
+                               (x,top+.02,length,.04), (x,bottom-.02,length,.04)]):
+        wall(f'perimeter_{i}', shape, .22, True)
+    if stand == 'blocks':
+        for i, shape in enumerate(WALLS):
+            wall(f'partition_{i}', shape, .145)
+    if stand != 'terrain':
+        return
+
+    width = .445
+    teal, slate, blue, amber = '.15 .54 .54', '.31 .42 .52', '.28 .49 .69', '.92 .57 .18'
+
+    def track(lane, samples, color):
+        # Положение верхней грани рассчитывается по двум соседним отметкам профиля.
+        # Лучи HC-SR04 фильтруют проезжую поверхность, контакты шин работают на всех гранях.
+        y = LANES[lane]
+        for i, ((x0,h0),(x1,h1)) in enumerate(zip(samples, samples[1:])):
+            if x0 == x1 or (h0 == h1 == 0):
+                continue
+            a = math.atan2(h1-h0, x1-x0)
+            length = math.hypot(x1-x0, h1-h0)
+            depth = max(h0,h1) + .002
+            pos = ((x1+x0)/2 + math.sin(a)*depth/2, y, (h0+h1)/2 - math.cos(a)*depth/2)
+            box(f'{lane}_{i}', pos, (length,width,depth),
+                color if i % 2 == 0 else slate, euler=vector((0.,-a,0.)))
+
+    track('hill', [(.31,0),(.86,.075),(1.15,.075),(1.70,0)], teal)
+    track('slope', [(.31,0),(1.03,.115),(1.37,.115),(2.09,0)], blue)
+    for i, mm in enumerate([6,12,18,24,30,24,18,12,6]):
+        box(f'stairs_{i}', (.4+i*.17,LANES['stairs'],mm/2000),
+            (.17,width,mm/1000), blue if i%2 else slate)
+    for i, mm in enumerate([4,7,10,13,16]):
+        box(f'curbs_{i}', (.36+i*.35,LANES['curbs'],mm/2000), (.075,width,mm/1000), amber)
+    for i, mm in enumerate([5,8,5,10,6,8,4,9,5,7]):
+        side = 1 if i%2 else -1
+        box(f'rough_{i}', (.34+i*.16,LANES['rough']+.105*side,mm/2000),
+            (.075,.21,mm/1000), teal if side>0 else amber,
+            euler=vector((0.,0.,side*.20)))
+
+
+def approach_command(course, vl, vr):
+    """Замедлить поступательное движение до срабатывания жёсткого порога.
+
+    В модели при 40% после снятия ШИМ робот катится ещё около 115 мм.
+    За 375 мм до порога плавно снижаем верхнюю границу с 100 до 25%.
+    Пропорция бортов и свободный отход сохраняются.
+    """
+    if vl + vr <= 0:
+        return vl, vr
+    echo = course.br.tw.uno.sonar_mm
+    gap = min((d - limit for d, limit in zip(echo, course.limits) if d > 0), default=9990)
+    scale = min(1., (25 + max(0, gap) / 5) / max(abs(vl), abs(vr)))
+    return vl * scale, vr * scale
+
+
+def driving_scene(variant, stand, lane='hill'):
+    # Импорт стека загружает штатные NavConfig и Mission для порогов полигона.
+    from .stack13 import MuJoCoBridge
+    from .sonars import Course
+    if stand not in STANDS or lane not in LANES:
+        raise ValueError('Неизвестный стенд или полоса')
+    br = MuJoCoBridge(variant=variant, contacts=True, sonars=True, stand=stand)
+    if stand == 'terrain':
+        br.d.qpos[1] = LANES[lane]
+        br.mujoco.mj_forward(br.m, br.d)
+    br.course = Course(br, 'clear', position_check=check_cube if stand == 'blocks' else None)
+    if stand == 'blocks':
+        for i, (x, y) in enumerate(CUBES):
+            br.course.move(i, x, y)
+    return br

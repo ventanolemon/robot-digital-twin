@@ -83,7 +83,7 @@ def add_pop_tube(root, i, spec, params):
 
 
 def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=False, contacts=False, targets=(), bump=False,
-                grip_kp=400.0):
+                grip_kp=400.0, stand=None):
     """contacts=True: полый резервуар, сталкивающиеся губки и свободные цилиндры и кольца."""
     P = lambda n: model['params'][n]['v']
     sh, prm, arm = geo['shared'], geo['params'], geo['arm']
@@ -254,12 +254,16 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         add('    <tendonpos name="pot_gripper" tendon="grip"/>')
     add('  </sensor>')
     home = arm['poses']['home']['angles']
+    if stand:
+        from .stands import DRIVE_HOME
+        home = DRIVE_HOME
     from .geometry import angles_to_joints
     hj = angles_to_joints(geo, home)
     add('  <keyframe>')
     # Free chassis, arm, then four coordinates per corner (arm, wheel, eye, rod).
     lift = wheel_r - min(w['pos'][2] for w in geo['wheels'])
-    key_qpos = f([0, 0, lift, 1, 0, 0, 0, 0, hj['q1'], hj['q2'], 0, 0] + [0] * (4 * len(geo['wheels'])))
+    jaw = home[3] / 180 * g['angle_max']
+    key_qpos = f([0, 0, lift, 1, 0, 0, 0, 0, hj['q1'], hj['q2'], jaw, jaw] + [0] * (4 * len(geo['wheels'])))
     for pos in target_poses:
         key_qpos += f'  {pos} 1 0 0 0'
     add('    <key name="home" qpos="%s" ctrl="0 0 0 0  0 %.6g %.6g %.6g"/>' % (key_qpos, hj['q1'], hj['q2'], hj['opening']))
@@ -297,5 +301,8 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     if sonars and sonars != '13_3':
         from .sonars import install
         install(root, geo)
+    if stand:
+        from .stands import add_room
+        add_room(root, stand)
     ET.indent(root, space='  ')
     return ET.tostring(root, encoding='unicode') + '\n'

@@ -96,9 +96,12 @@ class TestMjcf(unittest.TestCase):
 
     def test_cad_suspension(self):
         m, d = self._model('v6')
-        self.assertEqual(m.nmesh, 37)
+        self.assertGreaterEqual(m.nmesh, 42)
+        meshes = {m.mesh(i).name for i in range(m.nmesh)}
+        self.assertTrue({'lower_plate', 'upper_plate', 'suspension_arm', 'spring_visual',
+                         'wheel_tyre', 'wheel_tread', 'wheel_rim', 'wheel_hub', 'wheel_hardware'} <= meshes)
         self.assertEqual(m.neq, 5)
-        self.assertEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 110)
+        self.assertGreaterEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 130)
         for tag in ('lf', 'lr', 'rf', 'rr'):
             self.assertEqual(m.body('wheel_' + tag).parentid[0], m.body('swing_' + tag).id)
             self.assertEqual(m.geom('m' + tag).bodyid[0], m.body('swing_' + tag).id)
@@ -155,7 +158,8 @@ class TestMjcf(unittest.TestCase):
         self.assertAlmostEqual(d.body('arm_base').xpos[0], .131, places=5)
         self.assertAlmostEqual(d.body('arm_base').xpos[1], 0, places=5)
         self.assertAlmostEqual(m.joint('base_yaw').range[1], math.pi, places=5)
-        self.assertAlmostEqual(m.joint('lower_joint').range[1], math.radians(140), places=5)
+        self.assertAlmostEqual(m.joint('lower_joint').range[1], math.radians(137), places=5)
+        self.assertAlmostEqual(m.joint('middle_joint').range[1], math.radians(160), places=5)
         self.assertAlmostEqual(d.geom('bin_shell').xpos[1], 0, places=4)
 
     def test_geared_jaws(self):

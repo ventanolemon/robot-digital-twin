@@ -8,5 +8,5 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" run_viewer.py --open
+".venv\Scripts\python.exe" run_viewer.py --stand empty --open
 if errorlevel 1 pause

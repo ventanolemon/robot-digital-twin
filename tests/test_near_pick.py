@@ -74,6 +74,20 @@ class TestController(unittest.TestCase):
         self.assertEqual(self.pick.error, 'no_progress_hover')
         self.assertIsNone(self.pick.tick(.7, self.pick.ref))
 
+    def test_loaded_jaws_take_partial_steps_without_widening_feedback_window(self):
+        p = self.pick
+        p.i = 2
+        p.ref = (160, 101, 81.5)
+        p.plan[p.i] = ('close', (160, 101, 79))
+        # A full step to 80 would be 4.4° ahead of the measured angle.
+        step = p.tick(.05, (160, 101, 84.4))
+        self.assertEqual(step, (160, 101, 80.4))
+        self.assertEqual(p.stage, 'close')
+        for i in range(2, 14):
+            step = p.tick(i*.05, (160, 101, 84.4))
+        self.assertIsNone(step)
+        self.assertEqual(p.error, 'no_progress_close')
+
     def test_no_descent_if_target_moved(self):
         for i in range(1,80):
             if self.pick.tick(i*.05, self.pick.ref, lambda: [Point(0,80)]) is None:

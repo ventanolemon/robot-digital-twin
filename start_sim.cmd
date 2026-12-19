@@ -8,5 +8,5 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-".venv\Scripts\python.exe" run_viewer.py --flex --port 8767 --open
+".venv\Scripts\python.exe" run_viewer.py --stand empty --port 8767 --open
 if errorlevel 1 pause

@@ -94,6 +94,16 @@ def main():
     camera.lookat[:] = [0.105, 0, 0.145]
     camera.azimuth, camera.elevation, camera.distance = 201, -10, 0.37
     render(m, d, camera, os.path.join(OUT, 'front_unit.png'), h=900, w=1000)
+    # Крупный план после штатных видов. Слабый блик показывает рисунок протектора.
+    m.vis.headlight.ambient[:] = .53
+    m.vis.headlight.diffuse[:] = .36
+    m.vis.headlight.specular[:] = .12
+    m.geom('floor').rgba[:] = [.49, .53, .58, 1]
+    m.site_rgba[:, 3] = 0
+    m.light_castshadow[:] = 0
+    camera.lookat[:] = d.body('wheel_lf').xpos
+    camera.azimuth, camera.elevation, camera.distance = 225, -24, .127
+    ok &= render(m, d, camera, os.path.join(OUT, 'wheel.png'), h=560, w=720)
     if not ok:
         fallback_plot(geo, os.path.join(OUT, 'fallback.png'))
     # Проверка камер с кольцом в стартовой позиции профиля 13_3.

@@ -16,7 +16,24 @@ scene = tr.Scene()
 for name, t in bodies(m, d):
     t.apply_scale(0.001)
     t.apply_transform(tr.transformations.rotation_matrix(-np.pi / 2, [1, 0, 0]))
-    t.visual.face_colors = np.round(255 * m.geom(name).rgba).astype(np.uint8)
+    rgba = m.geom(name).rgba
+    if name.startswith('wheel_'):
+        # glTF baseColorFactor is linear. The viewer interprets the MuJoCo
+        # colours as sRGB, so convert them before packing the PBR material.
+        rgb = rgba[:3]
+        linear = np.where(rgb <= .04045, rgb / 12.92, ((rgb + .055) / 1.055)**2.4)
+        metal = name.endswith(('_rim', '_hardware'))
+        material = tr.visual.material.PBRMaterial(
+            name='wheel_' + name.split('_')[-1], baseColorFactor=[*linear, rgba[3]],
+            roughnessFactor=.29 if metal else .85, metallicFactor=.5 if metal else 0,
+        )
+        # Keep hard edges at the grooves and smooth shading on the rolled lips.
+        t = tr.graph.smooth_shade(t, angle=np.pi / 4)
+        t.metadata.pop('original_components', None)
+        t.visual = tr.visual.TextureVisuals(material=material)
+        _ = t.vertex_normals  # trimesh includes normals in glTF when cached
+    else:
+        t.visual.face_colors = np.round(255 * rgba).astype(np.uint8)
     scene.add_geometry(t, node_name=name, geom_name=name)
 scene.export(str(out / '4WD.glb'))
 

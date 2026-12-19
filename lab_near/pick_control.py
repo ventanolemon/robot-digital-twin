@@ -200,4 +200,11 @@ class Pick:
             nxt = goal if step == 1 else tuple(a + step*d for a, d in zip(self.ref, delta))
             if max(abs(a - b) for a, b in zip(nxt, feedback)) <= 4:
                 self.ref = nxt
+            elif name == 'close' and goal[2] < self.ref[2]:
+                # A compressed rim can leave less than a full 1.5° step
+                # inside the 4° feedback window. Use the remaining travel
+                # without relaxing the stall, timeout or settling checks.
+                cmd = max(nxt[2], feedback[2] - 4.)
+                if cmd < self.ref[2]:
+                    self.ref = (*self.ref[:2], cmd)
         return self.ref

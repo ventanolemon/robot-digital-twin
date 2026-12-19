@@ -5,6 +5,7 @@ import xml.etree.ElementTree as ET
 import numpy as np
 
 from .assembly import BLUE, DARK, METAL, box, visual
+from .logic import drive_allowed
 from .suspension import vector
 
 # sonar_fit.stl: midpoint of each pair on the OUTSIDE of the front cover,
@@ -57,6 +58,9 @@ def install(root, geo):
         ET.SubElement(chassis, 'geom', name=name + '_guard', type='box', euler=yaw,
                       pos=vector(rear + .0075*n), size='.0075 .0265 .0104',
                       mass='0', contype='0', conaffinity='4', rgba='0 0 0 0')
+    # The gaps between transducers and the ends of the bumper are solid too.
+    # Bit 4 isolates the CAD hull from the floor and loose targets.
+    chassis.find("geom[@name='sonar_mount']").set('conaffinity', '4')
     # Explicit echo group: exclude the entire articulated rover, including
     # fingers and suspension. Keep the actual ring, even during pickup.
     world = root.find('worldbody')
@@ -70,7 +74,7 @@ def install(root, geo):
     for i in range(CAPACITY):
         body = ET.SubElement(world, 'body', name=f'block_{i}', mocap='true', pos=vector((0, 0, -2*h)))
         ET.SubElement(body, 'geom', name=f'block_{i}', type='box', size=vector((h, h, h)),
-                      mass='0', group=str(ECHO_GROUP), contype='4', conaffinity='1',
+                      mass='0', group=str(ECHO_GROUP), contype='6', conaffinity='9',
                       rgba='.96 .68 .12 1')
 
 
@@ -92,20 +96,64 @@ def measure(br):
         br.course.last_stop = br.tw.uno.sonar_mm
 
 
-def protect(tw, limits):
+def directions(zones):
+    return dict(forward=drive_allowed(zones, 1, 1), reverse=drive_allowed(zones, -1, -1),
+                left=drive_allowed(zones, -1, 1), right=drive_allowed(zones, 1, -1))
+
+
+def _halt(tw):
+    # Editor updates can happen even when the physics clock is paused.
+    tw.uno.stop_drive()
+    tw.pi.vl = tw.pi.vr = 0
+    for bridge in tw.bridges:
+        bridge.set(0., True)
+
+
+def set_zones(tw, zones):
     uno = tw.uno
-    uno.front_blocked = any(blocked(uno.sonar_mm, limits))
-    if uno.front_blocked and not uno.drive_locked:
-        # Editor updates can happen even when the physics clock is paused.
-        uno.stop_drive()
-        tw.pi.vl = tw.pi.vr = 0
-        for bridge in tw.bridges:
-            bridge.set(0., True)
+    uno.sonar_stop = tuple(zones)
+    if not uno.front_blocked or uno.drive_locked:
+        return
+    # Autonomy retains its hard stop. A manual escape remains valid only
+    # while it points away from every currently blocked side.
+    if uno.manual_drive is None or not drive_allowed(zones, *uno.manual_drive):
+        _halt(tw)
+    elif not drive_allowed(zones, *uno.setpoint) or not drive_allowed(zones, tw.pi.vl, tw.pi.vr):
+        # The operator has already turned away, but a previous command is
+        # still active at the Pi or Uno. Keep the escape and drop the old PWM.
+        escape = uno.manual_drive
+        _halt(tw)
+        request_drive(tw, *escape)
+
+
+def protect(tw, limits):
+    set_zones(tw, blocked(tw.uno.sonar_mm, limits))
+
+
+def request_drive(tw, vl=None, vr=None):
+    """One fresh operator input. No arguments means a new automatic mission."""
+    uno = tw.uno
+    manual = vl is not None
+    if manual and not (vl or vr):
+        uno.manual_drive = None
+        if uno.front_blocked:
+            _halt(tw)
+        return True  # A stop frame alone never releases the latch.
+    if uno.front_blocked and (not manual or not drive_allowed(uno.sonar_stop, vl, vr)):
+        _halt(tw)
+        return False
+    if uno.drive_locked:
+        # Ignore wheel fields queued before this input, not the arm fields.
+        uno.drive_after = tw.t + tw.link_down.delay
+        uno.drive_locked = False
+    uno.manual_drive = (vl, vr) if manual else None
+    return True
 
 
 class Course:
     """Kinematic cubes. Moving one never advances the clock or resets the rover."""
-    def __init__(self, br, scene):
+    def __init__(self, br, scene, position_check=None):
+        self.position_check = position_check
         self.br, self.scene = br, scene
         self.h = br.geo['shared']['wheel_d'] / 2
         from nav_ver_13 import NavConfig
@@ -167,15 +215,8 @@ class Course:
         if self.br.tw.uno.front_blocked:
             self.last_stop = self.br.tw.uno.sonar_mm
 
-    def request_drive(self):
-        tw = self.br.tw
-        if tw.uno.front_blocked:
-            return False
-        if tw.uno.drive_locked:
-            # Drop old wheel commands still travelling over the simulated USB link.
-            tw.uno.drive_after = tw.t + tw.link_down.delay
-            tw.uno.drive_locked = False
-        return True
+    def request_drive(self, vl=None, vr=None):
+        return request_drive(self.br.tw, vl, vr)
 
     def layout(self):
         return dict(blocks=[p[:2].tolist() if p[2] > 0 else None for p in self.br.d.mocap_pos],
@@ -215,6 +256,8 @@ class Course:
         if x is not None:
             if not all(math.isfinite(v) and abs(v) <= 3-h for v in (x, y)):
                 raise ValueError('Поставьте блок внутри площадки')
+            if self.position_check:
+                self.position_check(x, y, h)
             base = br.d.body('chassis')
             R = base.xmat.reshape(3, 3)
             local = (np.array([x, y, h])-base.xpos) @ R
@@ -261,6 +304,7 @@ class Course:
                     rear_exit=bool(self.detour and self.detour.rear_exit),
                     duty=[h.duty for h in br.tw.bridges],
                     locked=br.tw.uno.drive_locked, stop=blocked(mm, self.limits), none=NO_ECHO_MM, last=self.last_stop,
+                    allowed=directions(br.tw.uno.sonar_stop),
                     travel=self.travel, angles=(self.detour.angle, self.detour.in_angle)
                     if self.detour and self.detour.last else None,
                     contact=self.contact, edited=self.edited, **self.layout())

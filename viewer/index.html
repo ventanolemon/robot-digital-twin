@@ -71,9 +71,23 @@
   #step1 { background:#142e3b; color:white; font-weight:600; padding:8px 12px; border:none; }
   .panel { border-radius:15px; padding:16px; scrollbar-width:thin; }
   h2 { margin-top:16px; }
-  #modes, #presets { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
-  #modes button { padding:7px 4px; }
-  #modes { margin:12px 0; }
+  #presets { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+
+  #stands, #terrain-settings { margin:10px 0; }
+  #stands label, #terrain-settings label { display:block; color:var(--muted); font-weight:600; margin-bottom:5px; }
+  #stand, #lane { display:block; width:100%; padding:9px 8px; font-size:14px; }
+  #stand { border:1px solid var(--accent); font-weight:600; }
+  #drive-notice { padding:7px 9px; font-size:12px; border-radius:7px; background:#deefe9; color:#14604f; margin-bottom:10px; }
+  #drive-notice.warn, .pad button.restricted { color:#9c2e09; background:#ffe1cf; }
+  #drive-stop { padding:10px; align-self:stretch; }
+  #odometry { margin:6px 0 10px; background:#eaf1f6; }
+  body.stand #quick, body.stand #goal-title, body.stand #goal-title+table, body.stand #cams [data-cam="obj"] { display:none; }
+  body.stand #hint { display:none; }
+  body.stand #stagebar { bottom:16px; }
+  #contact-report { position:fixed; left:var(--l); right:var(--r); margin:auto; top:55px;
+    width:fit-content; max-width:90vw; padding:7px 12px; pointer-events:none;
+    color:#893512; background:#ffead5; border:1px solid #e5a568; border-radius:8px; font-weight:600; }
+  @media (max-width:600px) { body.stand #actions [data-cam="grip"] { display:none; } }
   #demo13 { margin:10px 0; padding:10px; border-radius:10px; background:#eff5f6; }
   #demo13 button, #profile-demo { width:100%; }
   #ring-state { font-weight:600; margin-top:8px; }
@@ -93,11 +107,11 @@
   #block-tools { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; }
   #block-tools button { font-size:11px; padding:6px 2px; }
   #block-contact { color:#9c2e09; font-weight:600; }
-  #channels { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:7px 0; }
-  #channels div { text-align:center; padding:5px 0; font-size:11px; border-radius:6px; background:white; }
-  #channels b { font-size:13px; display:block; font-variant-numeric:tabular-nums; }
-  #channels .echo { background:#d2eee7; color:#006555; }
-  #channels .blocked { background:#ffe1cf; color:#9c2e09; }
+  .channels { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:7px 0; }
+  .channels div { text-align:center; padding:5px 0; font-size:11px; border-radius:6px; background:white; }
+  .channels b { font-size:13px; display:block; font-variant-numeric:tabular-nums; }
+  .channels .echo { background:#d2eee7; color:#006555; }
+  .channels .blocked { background:#ffe1cf; color:#9c2e09; }
   #sonar-state { font-weight:600; font-size:12px; }
   body.course #lab-setup, body.course #strain { display:none; }
   .focus { border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding-bottom:14px; }
@@ -125,7 +139,7 @@
   #grip-reading { font-size:12px; margin:4px 0; font-weight:600; font-variant-numeric:tabular-nums; }
   body.hands #lab-note { min-height:0; }
   body.hands #lab-info { font-size:14px; margin:4px 0 0; }
-  body.hands #modes { margin:5px 0; }
+  body.hands #stands { margin:5px 0; }
   body.hands #left > .sub { display:none; }
   body.hands #left > h1 { margin:0; }
   body.hands #left { padding-top:8px; }
@@ -134,7 +148,6 @@
   body.hands #hand-panel .field { margin-bottom:2px; }
   @media(max-width:759px) {
     body.hands #left { width:240px; max-height:calc(100% - 58px); padding:8px; left:6px; }
-    body.hands #left #modes { display:none; }
     body.hands #left > h1 { display:none; }
     body.hands #owner { margin-right:24px; }
     body.hands #owner button { font-size:11px; }
@@ -218,17 +231,49 @@
   <div id="step1"></div>
   <button id="t-right">Телеметрия</button>
 </div>
+<div id="contact-report" role="status" hidden></div>
 <div id="hint">Мышь: левая кнопка — вращение, колесо — масштаб, правая кнопка или Shift — сдвиг. Клавиши: W A S D — езда, Q E — поворот основания, пробел — стоп.</div>
 
 <div class="panel" id="left">
   <button class="close" data-close="left" title="Свернуть панель">✕</button>
   <h1>Робот 4WD</h1>
   <p class="sub">Цифровой двойник · MuJoCo</p>
-  <div id="modes">
-    <button id="b-lab">Поиск и захват</button><button id="b-film">Повторы</button>
-    <button id="b-classic">Базовый 4WD</button><button id="b-13">Комплекс 13_3</button>
-    <button id="b-sonar13">13_3 · сонары</button><button id="b-sonars">Полигон · HC-SR04</button>
+  <div id="stands">
+    <label for="stand">Стенд</label>
+    <select id="stand">
+      <option value="empty">1 · Пустая комната</option>
+      <option value="blocks">2 · Кубики и стенки</option>
+      <option value="terrain">3 · Рельеф</option>
+      <optgroup label="Дополнительные опыты">
+        <option value="lab">Поиск и захват</option>
+        <option value="course">Автономный объезд</option>
+        <option value="classic">Базовый 4WD</option>
+        <option value="stack13">Комплекс 13_3</option>
+        <option value="stack13_sonar">13_3 · сонары</option>
+        <option value="replay">Повторы</option>
+      </optgroup>
+    </select>
   </div>
+  <section id="bench" hidden>
+    <div id="terrain-settings" hidden>
+      <label for="lane">Стартовая дорожка</label>
+      <select id="lane">
+        <option value="hill">Горка · 75 мм</option>
+        <option value="slope">Подъём · 115 мм</option>
+        <option value="stairs">Лесенка · шаг 6 мм</option>
+        <option value="rough">Неровности · 4–10 мм</option>
+        <option value="curbs">Поребрики · 4–16 мм</option>
+      </select>
+    </div>
+    <div class="row"><button id="stand-reset">На старт</button><button data-cam="map">Весь стенд</button></div>
+    <div class="note" id="cube-hint" hidden>Кубики можно перетаскивать. Удобнее всего это делать в виде «Весь стенд».</div>
+    <h2>Сонары</h2>
+    <div id="bench-sonars" class="channels">
+      <div>Левый<b id="echo1"></b></div><div>Центр<b id="echo0"></b></div><div>Правый<b id="echo2"></b></div>
+    </div>
+    <div id="drive-notice" role="status"></div>
+    <label class="field"><span>Предел мощности <b id="power-label">40%</b></span><input type="range" id="power" min="10" max="100" step="5" value="40"></label>
+  </section>
   <section id="sonars" hidden>
     <div class="row">
       <select id="course" aria-label="Учебная сцена">
@@ -247,7 +292,7 @@
       <button id="course-reset">Сброс</button>
     </div>
     <button id="demo-course" class="primary" style="width:100%" title="Вернуть ровер на старт, сохранить расстановку и начать поиск">Заезд с начала</button>
-    <div id="channels">
+    <div class="channels">
       <div>Левый<b id="range1"></b></div><div>Центр<b id="range0"></b></div><div>Правый<b id="range2"></b></div>
     </div>
     <div id="sonar-limits" class="note"></div>
@@ -353,9 +398,9 @@
       <option value="flex-firm">Гофра · жёсткая</option>
       <option value="oval">Красный овал · в контейнер</option>
       <option value="near" selected>С места · 6 см</option>
-      <option value="0">Прямо · 30 см</option>
-      <option value="1">Слева · 30 см, сдвиг 10 см</option>
-      <option value="2">Справа · 45 см, сдвиг 15 см</option>
+      <option value="0">Архив · Прямо · 30 см</option>
+      <option value="1">Архив · Слева · 30 см, сдвиг 10 см</option>
+      <option value="2">Архив · Справа · 45 см, сдвиг 15 см</option>
     </select></div>
     <div id="play-info"></div>
     <div id="movie"><button id="pause">Пауза</button><input id="seek" aria-label="Позиция повтора" type="range" min="0" step=".04" value="0"></div>
@@ -398,6 +443,26 @@
   </div>
 
   </div>
+  <div id="driving">
+  <h2>Езда</h2>
+  <div class="row" id="bump-row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
+  <div class="row"><div class="pad">
+    <span></span><button data-key="w">▲</button><span></span>
+    <button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
+  </div><button class="danger" id="drive-stop">Стоп</button></div>
+  <p class="note">Удерживайте стрелки или WASD. Пробел — стоп.</p>
+  </div>
+  <details id="wheel-travel"><summary style="margin-top:14px;cursor:pointer">Ход подвески 4WD</summary>
+  <table class="tel">
+    <tr><td>Колесо</td><td>Ступица / шток, мм</td></tr>
+    <tr><td>Переднее левое</td><td id="t-lf">—</td></tr>
+    <tr><td>Переднее правое</td><td id="t-rf">—</td></tr>
+    <tr><td>Заднее левое</td><td id="t-lr">—</td></tr>
+    <tr><td>Заднее правое</td><td id="t-rr">—</td></tr>
+  </table>
+  <p class="note">Отсчёт от сборочной позы. Плюс означает сжатие.</p>
+
+  </details>
   <h2>Компоновка</h2>
   <div class="row"><select id="layer" aria-label="Показать ярус">
     <option value="all">Вся сборка</option><option value="upper">Верхняя плита и платы</option>
@@ -424,26 +489,6 @@
 
   <p class="note">Нажмите «Сброс», чтобы применить параметры сцены.</p>
   </div>
-  <div id="driving">
-  <h2>Езда</h2>
-  <div class="row" id="bump-row"><button id="b-bump">Порог 6 мм слева</button><span class="note">Затем удерживайте W</span></div>
-  <div class="row"><div class="pad">
-    <span></span><button data-key="w">▲</button><span></span>
-    <button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button>
-  </div></div>
-  <p class="note">В ручном режиме удерживайте кнопку или клавишу WASD.</p>
-  </div>
-  <details><summary style="margin-top:14px;cursor:pointer">Ход подвески 4WD</summary>
-  <table class="tel">
-    <tr><td>Колесо</td><td>Ступица / шток, мм</td></tr>
-    <tr><td>Переднее левое</td><td id="t-lf">—</td></tr>
-    <tr><td>Переднее правое</td><td id="t-rf">—</td></tr>
-    <tr><td>Заднее левое</td><td id="t-lr">—</td></tr>
-    <tr><td>Заднее правое</td><td id="t-rr">—</td></tr>
-  </table>
-  <p class="note">Отсчёт от сборочной позы. Плюс означает сжатие.</p>
-
-  </details>
   <div id="arm-controls">
   <h2>Манипулятор</h2>
   <label class="field"><span>Поворот основания (115 — стоп) <b id="v-th1">115</b></span><input type="range" id="th1" min="85" max="145" step="1" value="115"></label>
@@ -482,6 +527,12 @@
     </div>
     <div id="feed-info"></div>
   </section></div>
+  <table id="odometry" class="tel" hidden>
+    <tr><td>Скорость</td><td id="v-drive"></td></tr>
+    <tr><td>Путь</td><td id="v-travel"></td></tr>
+    <tr><td>Тангаж</td><td id="v-pitch"></td></tr>
+    <tr><td>Крен</td><td id="v-roll"></td></tr>
+  </table>
   <div id="sensor"></div><div id="motion" class="note"></div>
   <table class="tel">
     <tr><td>Время</td><td id="t-time">—</td></tr>
@@ -496,7 +547,7 @@
   </table>
   <h2>Ток сервоприводов</h2>
   <div id="servos"></div>
-  <h2>Цель</h2>
+  <h2 id="goal-title">Цель</h2>
   <table class="tel">
     <tr><td>Положение</td><td id="t-obj">—</td></tr>
     <tr><td>Наклон цели</td><td id="t-tilt">—</td></tr>
@@ -504,6 +555,7 @@
     <tr><td>Плашмя</td><td id="t-flat">—</td></tr>
   </table>
   <div id="result"></div>
+  <p class="note"><a href="/snapshot" download="robot-state.json">Сохранить телеметрию JSON</a></p>
 </div>
 <dialog id="camera-zoom">
   <div class="row"><b id="zoom-name"></b><button id="zoom-close">Закрыть ×</button></div>
@@ -511,6 +563,7 @@
   <div id="zoom-legend"></div>
 </dialog>
 <div id="stagebar" hidden><div id="actions">
+  <button id="chase-view" data-cam="chase" hidden>Сзади</button><button id="wheel-view" data-cam="wheel" hidden>Колесо</button>
   <button data-cam="iso">Общий</button><button data-cam="top">Сверху</button><button data-cam="grip">Губки</button>
   <button data-cam="res" id="bin-view" hidden>Контейнер</button>
   <button id="quick" class="primary">Найти и поднять</button>
@@ -679,7 +732,10 @@ function makeGeom(gm, meshes) {
   else if (gm.type === 3) { geo = new THREE.CapsuleGeometry(s[0], 2 * s[1], 8, 24); geo.rotateX(Math.PI / 2); }
   if (!geo) return null;
   const color = new THREE.Color().setRGB(gm.rgba[0], gm.rgba[1], gm.rgba[2], THREE.SRGBColorSpace);
-  const mat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.65, metalness: 0.05, transparent: gm.rgba[3] < 0.99, opacity: gm.rgba[3] });
+  const metal = /^wheel_.*_(rim|hardware)$/.test(gm.name);
+  const rubber = /^wheel_.*_(tyre|tread|hub)$/.test(gm.name);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: metal ? .29 : rubber ? .85 : .65,
+    metalness: metal ? .5 : rubber ? 0 : .05, transparent: gm.rgba[3] < 0.99, opacity: gm.rgba[3] });
   const mesh = new THREE.Mesh(geo, mat);
   if (gm.spring) springs.push({ mesh, tag: gm.spring, center: gm.pos[2], length: 2 * s[2] });
   mesh.position.set(gm.pos[0], gm.pos[1], gm.pos[2]);
@@ -789,8 +845,10 @@ es.onmessage = (ev) => {
   const s = JSON.parse(ev.data);
   if (s.scene !== sceneId) {
     sceneId = s.scene;
-    if (s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
-      selectCamera(s.course ? 'top' : 'iso');
+    resetKeys();
+    if (s.stand || snapCur?.stand || s.collection || s.replay || snapCur?.collection || snapCur?.replay) {
+      selectCamera(s.course ? 'top' : s.stand && s.stand !== 'empty' ? 'chase' : 'iso');
+      $('wheel-travel').open = s.stand === 'terrain';
       blockSignature = '';
       $('edit-item').value = 'add';
       drag = null;
@@ -845,7 +903,7 @@ function renderFrame(now) {
       }
     }
   }
-  const course = snapCur?.course;
+  const course = snapCur?.course || snapCur?.drive;
   rays.forEach((line,i) => {
     line.visible = !!course && !onboard.has(cam.follow) && $('layer').value === 'all';
     if (!line.visible) return;
@@ -865,7 +923,7 @@ function renderFrame(now) {
     cameraMount.getWorldQuaternion(camera.quaternion);
   } else {
     const ce = Math.cos(cam.el), dist = cam.dist * fit;
-    const az = (cam.follow === 'tip' || cam.follow === 'res' || cam.follow === 'bumper') && snapCur ?
+    const az = (cam.follow === 'tip' || cam.follow === 'res' || ['bumper','chase','wheel'].includes(cam.follow)) && snapCur ?
       cam.az - snapCur.tel.psi * Math.PI / 180 : cam.az;
     camera.position.set(tgt.x + dist * ce * Math.cos(az), tgt.y + dist * Math.sin(cam.el), tgt.z + dist * ce * Math.sin(az));
     camera.lookAt(tgt);
@@ -912,6 +970,9 @@ window.addEventListener('resize', layout);
 
 /* ---------- камера ---------- */
 const PRESETS = {
+  map: { follow:'map', off:[.60,0,0], az:Math.PI/2, el:1.5707, dist:4.95 },
+  chase: { follow:'chase', off:[.145,0,.06], az:Math.PI+.45, el:.55, dist:1.10 },
+  wheel: { follow:'wheel', off:[.115,-.11,.045], az:.96, el:.32, dist:.25 },
   cam_near: { follow: 'cam_near', off: [0.25, 0, 0.02] },
   cam_far: { follow: 'cam_far', off: [0.65, 0, 0.05] },
   bumper: { follow: 'bumper', off: [.17,0,.045], az: 0, el: .35, dist: .74 },
@@ -932,7 +993,13 @@ function camTarget() {
   const b = s.bodies[0], t = s.tel;                       // bodies[0] — шасси
   const c = Math.cos(t.psi * Math.PI / 180), sn = Math.sin(t.psi * Math.PI / 180);
   let x, y, z;
-  if (cam.follow === 'pair') {
+  if (cam.follow === 'map') {
+    [x,y,z] = cam.off;
+    fit = Math.max(1,1.16/camera.aspect);
+  } else if (cam.follow === 'pair' && !t.obj) {
+    x = b[0]+.047*c; y = b[1]+.047*sn; z = b[2]+cam.off[2];
+    fit = Math.max(.89,.79/camera.aspect);
+  } else if (cam.follow === 'pair') {
     const dx = t.obj[0]-b[0], dy = t.obj[1]-b[1];
     const gap = Math.hypot(dx, dy);
     const off = Math.max(0, .5 - .045 / Math.max(.01, gap));
@@ -946,7 +1013,7 @@ function camTarget() {
     }
   }
   else if (cam.follow === 'tip') { x = t.tip[0]; y = t.tip[1]; z = t.tip[2]; }
-  else if (cam.follow === 'obj') { x = t.obj[0]; y = t.obj[1]; z = t.obj[2]; }
+  else if (cam.follow === 'obj' && t.obj) { x = t.obj[0]; y = t.obj[1]; z = t.obj[2]; }
   else if (cam.follow === 'res') { x = b[0] + c * resPos[0] - sn * resPos[1]; y = b[1] + sn * resPos[0] + c * resPos[1]; z = b[2] + resPos[2]; }
   else { x = b[0] + c * cam.off[0] - sn * cam.off[1]; y = b[1] + sn * cam.off[0] + c * cam.off[1]; z = b[2] + cam.off[2]; }
   return tgt.set(x + cam.pan[0], z + cam.pan[2], -(y + cam.pan[1]));
@@ -964,7 +1031,7 @@ const marker = new THREE.Mesh(new THREE.RingGeometry(.0275,.0475,48),
 marker.visible = false;
 root.add(marker);
 function floorPoint(e) {
-  if (!snapCur?.collection || onboard.has(cam.follow)) return null;
+  if ((!snapCur?.collection && snapCur?.stand !== 'blocks') || onboard.has(cam.follow)) return null;
   const rect = view.getBoundingClientRect();
   pointer.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1, y:1-2*(e.clientY-rect.top)/rect.height}, camera);
   const p = pointer.ray.intersectPlane(ground, new THREE.Vector3());
@@ -978,13 +1045,16 @@ view.addEventListener('pointerdown', (e) => {
   const p = !pan && floorPoint(e);
   const obj = snapCur?.tel.obj;
 
-  if (p && snapCur.course && $('edit-item').value !== 'ring') {
+  if (p && (snapCur.stand === 'blocks' || (snapCur.course && $('edit-item').value !== 'ring'))) {
     const groups = bodyGroups.filter(g => g.name.startsWith('block_') && g.visible);
     const hit = pointer.intersectObjects(groups,true)[0];
-    if (hit) $('edit-item').value = hit.object.name.split('_')[1];
+    const index = hit && +hit.object.name.split('_')[1];
+    if (hit && snapCur.course) $('edit-item').value = String(index);
     const editor = $('edit-item').value;
-    const block = editor === 'add' ? snapCur.course.blocks.indexOf(null) : +editor;
-    const anchor = hit && snapCur.course.blocks[block];
+    const blocks = (snapCur.course || snapCur.drive).blocks;
+    // On the driving stand, a drag on open ground only rotates the view.
+    const block = !snapCur.course ? (index ?? -1) : editor === 'add' ? blocks.indexOf(null) : +editor;
+    const anchor = hit && blocks[block];
     const offset = anchor ? [anchor[0]-p[0],anchor[1]-p[1]] : [0,0];
     drag = {x:e.clientX, y:e.clientY, pan, moving:!!hit, block, offset, distance:0};
     view.setPointerCapture(e.pointerId);
@@ -1021,7 +1091,7 @@ view.addEventListener('pointerup', e => {
       if (drag.block >= 0 && (!drag.moving || drag.distance >= 5)) {
         blockCmd({index:drag.block,x:p[0]+drag.offset[0],y:p[1]+drag.offset[1]});
       }
-    } else if (p) place(...p);
+    } else if (p && snapCur.collection) place(...p);
   }
   marker.visible = false;
   drag = null;
@@ -1117,8 +1187,6 @@ function updateExperiment(s) {
   $('driving').hidden = !!film;
   $('bump-row').hidden = active;
   $('stagebar').hidden = !active;
-  $('b-lab').classList.toggle('on', !!lab && !s.course);
-  $('b-film').classList.toggle('on', !!film);
   setText('hint', lab ? 'Щелчок по полу — поставить кольцо · Потяните фон для вращения · Пробел — стоп' :
     film ? 'Пробел — пауза · Колесо — масштаб · Мышь — вращение' : oldHint);
   updateHand(lab,s.tel);
@@ -1189,7 +1257,6 @@ let blockSignature = '';
 function updateCourse(s) {
   const c = s.course;
   document.body.classList.toggle('course', !!c);
-  $('b-sonars').classList.toggle('on', !!c);
   $('sonars').hidden = !c;
   if (!c) return;
   c.mm.forEach((v,i) => {
@@ -1219,9 +1286,9 @@ function updateCourse(s) {
   setText('sonar-limits',(c.collecting ? 'Сбор' : s.collection.active ? 'Поиск' : 'Ожидание / вручную')+
     ' · стоп при < '+c.limits[0]+' мм по центру, < '+c.limits[1]+' мм по бокам');
   setText('sonar-duty','ШИМ · левый '+f(c.duty[0]*100,1)+'%, правый '+f(c.duty[1]*100,1)+'%');
-  const lock = c.stop.some(Boolean) ? 'Оба борта заблокированы' : 'Для движения нужна новая команда';
+  const lock = directionNotice(c);
   setText('sonar-state', c.locked ? (s.collection.active ? s.collection.phase+' · ' : '')+lock :
-    waiting ? 'Нужна помощь · освободите путь' : s.collection.phase);
+    waiting ? 'Нет прохода · выберите свободное направление' : s.collection.phase);
   setText('block-contact', c.contact ? 'Было касание блока №'+c.contact : '');
   setText('last-stop',echo.length ? 'Объезд №'+c.count+' · '+echo.join(', ') :
     'Объезд · центр < '+c.avoid[0]+' мм, бока < '+c.avoid[1]+' мм');
@@ -1245,8 +1312,6 @@ function updateUI(s) {
   updateExperiment(s);
   updateCourse(s);
   $('panel13').hidden = !p;
-  $('b-13').classList.toggle('on', !!p && !p.test);
-  $('b-sonar13').classList.toggle('on', !!p?.test);
   $('demo13').hidden = !p?.test;
   if (p?.test) {
     $('target-params').hidden = true;
@@ -1259,7 +1324,6 @@ function updateUI(s) {
     setText('profile-active', 'В сцене ' + active[p.profile] + ' · ' + p.stage +
             (p.correction ? ' · плечо −5°' : '') + ' · Ц / Л / П, см — ' + cm);
   }
-  $('b-classic').classList.toggle('on', !p && !focused);
   $('b-scenario').hidden = !!p;
   setText('cmd-error', s.command_error || '');
   if (p) {
@@ -1300,8 +1364,8 @@ function updateUI(s) {
     setText('sv' + i, f(v, 2) + ' А', v > 0.6 ? 'bad' : '');
     $('sb' + i).style.width = Math.min(100, v / 0.7 * 100) + '%';
   });
-  setText('t-obj', 'x ' + f(t.obj[0], 2) + ', y ' + f(t.obj[1], 2) + ', z ' + f(t.obj[2], 2) + ' м');
-  setText('t-tilt', f(t.obj_tilt, 0) + '°');
+  setText('t-obj', t.obj ? 'x ' + f(t.obj[0], 2) + ', y ' + f(t.obj[1], 2) + ', z ' + f(t.obj[2], 2) + ' м' : '—');
+  setText('t-tilt', t.obj ? f(t.obj_tilt, 0) + '°' : '—');
   setText('t-inside', t.inside === null ? '—' : (t.inside ? 'да' : 'нет'), t.inside === null ? '' : (t.inside ? 'good' : 'bad'));
   setText('t-flat', t.flat === null ? '—' : (t.flat ? 'да' : 'нет'), t.flat === null ? '' : (t.flat ? 'good' : 'bad'));
   const idx = s.mode === 'scenario' ? STEP_ORDER.indexOf(s.step) : -1;
@@ -1321,7 +1385,7 @@ function updateUI(s) {
     const el = $(id);
     el.disabled = !!p && s.mode === 'auto';
     if (i > 0) {
-      const bounds = p ? p.limits[i] : [0, 180];
+      const bounds = p ? p.limits[i] : [i===2 ? 20 : 0, i===1 ? 177 : 180];
       el.min = bounds[0]; el.max = bounds[1]; el.step = p ? 0.5 : 1;
     }
     const value = p ? s.manual.th[i] : Math.round(s.manual.th[i]);
@@ -1330,6 +1394,7 @@ function updateUI(s) {
   });
   if (document.activeElement !== $('speed')) $('speed').value = s.speed_set;
   setText('v-speed', f(s.speed_set, 2) + '×');
+  updateStand(s);
 }
 
 /* ---------- команды ---------- */
@@ -1377,7 +1442,6 @@ $('shape').onchange = $('stiffness').onchange = () => {
 $('play-oval').onclick = () => { keys.clear(); send({cmd:'replay',name:snapCur.collection.flex ? 'flex-'+snapCur.collection.stiffness : 'oval'}); };
 $('to-bin').onclick = () => { selectCamera('res'); playback({position:snapCur.replay.drop,paused:false}); };
 function blockCmd(data) { send({cmd:'block', scene:snapCur.scene, ...data}); }
-$('b-sonars').onclick = () => { keys.clear(); if (!snapCur?.course) send({cmd:'course'}); };
 $('demo-course').onclick = () => {
   keys.clear();
   const c = snapCur.course;
@@ -1425,12 +1489,11 @@ $('add-block').onclick = () => { $('edit-item').value = 'add'; selectCamera('top
 $('clear-blocks').onclick = () => blockCmd({clear:true});
 $('remove-block').onclick = () => blockCmd({index:+$('edit-item').value,remove:true});
 $('ahead').onclick = () => { $('edit-item').value = '0'; blockCmd({ahead:true}); };
-$('b-lab').onclick = () => { keys.clear(); send({cmd:'lab'}); };
 $('collect').onclick = () => { keys.clear(); send({cmd:'collect'}); };
 $('halt').onclick = () => { keys.clear(); send({cmd:'stop'}); };
 $('lab-reset').onclick = () => { keys.clear(); send({cmd:'reset'}); };
 $('last-pick').onclick = () => { keys.clear(); send({cmd:'replay',name:'last'}); };
-$('b-film').onclick = $('film-name').onchange = () => {
+$('film-name').onchange = () => {
   keys.clear();
   const fromLab = snapCur?.collection;
   send({cmd:'replay', name:fromLab?.flex ? 'flex-'+fromLab.stiffness : $('film-name').value});
@@ -1455,10 +1518,7 @@ document.querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
   place(base[0]+Math.cos(psi)*x-Math.sin(psi)*y, base[1]+Math.sin(psi)*x+Math.cos(psi)*y);
   selectCamera('iso');
 });
-$('b-13').onclick = () => { if (!profile13 || profile13.test) send({cmd:'stack13', ...params()}); };
-$('b-sonar13').onclick = () => { keys.clear(); if (!profile13?.test) send({cmd:'stack13_sonar'}); };
 $('run-demo13').onclick = () => { keys.clear(); send({cmd:'demo13', profile:$('profile-demo').value, scene:snapCur.scene}); };
-$('b-classic').onclick = () => { send({cmd:'classic', ...params()}); };
 $('b-start13').onclick = () => { keys.clear(); send({cmd:'start'}); };
 $('b-stop13').onclick = () => { keys.clear(); send({cmd:'stop'}); };
 $('b-scenario').onclick = () => send(Object.assign({ cmd: 'scenario' }, params()));
@@ -1478,15 +1538,105 @@ document.querySelectorAll('#play-oval,#collect,#last-pick,#to-pick,#to-bin,[data
   })
 );
 const keys = new Set();
-function drive() {
-  const fwd = (keys.has('w') ? 1 : 0) - (keys.has('s') ? 1 : 0);
-  const turn = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-  send({ cmd: 'drive', vl: 60 * fwd + 40 * turn, vr: 60 * fwd - 40 * turn });
+const directions = {w:'forward', s:'reverse', a:'left', d:'right'};
+const driveButtons = document.querySelectorAll('.pad button[data-key]');
+function resetKeys() {
+  keys.clear();
+  driveButtons.forEach(b => b.classList.toggle('on', false));
 }
-document.querySelectorAll('.pad button').forEach((b) => {
+function directionNotice(guard) {
+  if (!guard?.allowed || guard.allowed.forward)
+    return guard?.locked ? 'Путь свободен. Задайте движение заново.' : 'Путь свободен';
+  const a = guard.allowed;
+  return 'Впереди препятствие. Можно назад' + (a.left ? ', влево' : '') + (a.right ? ', вправо' : '') + '.';
+}
+function updateStand(s) {
+  const active = !!s.stand;
+  document.body.classList.toggle('stand', active);
+  if (!snapPrev || snapPrev.scene !== s.scene) {
+    $('stand').value = s.stand || (s.course ? 'course' : s.collection ? 'lab' : s.replay ? 'replay' :
+      s.stack13?.test ? 'stack13_sonar' : s.stack13 ? 'stack13' : 'classic');
+    if (s.lane) $('lane').value = s.lane;
+  }
+  for (const id of ['bench','odometry','chase-view','wheel-view']) $(id).hidden = !active;
+  $('terrain-settings').hidden = s.stand !== 'terrain';
+  $('cube-hint').hidden = s.stand !== 'blocks';
+  const contact = s.tel.contacts?.[0];
+  $('contact-report').hidden = !contact;
+  if (contact) {
+    const [part, surface] = contact;
+    const where = surface.startsWith('block_') ? 'кубик №' + (Number(surface.slice(6))+1) :
+      surface.startsWith('reservoir_') ? 'контейнер' : surface === 'floor' ? 'пол' :
+      /^(perimeter_|partition_)/.test(surface) ? 'стена' :
+      /^(slope|rough|hill|stairs|curbs)_/.test(surface) ? 'рельеф' : 'платформа';
+    const what = part.startsWith('wheel_') ? 'Колесо' : part.startsWith('sonar_') ? 'Бампер' :
+      part.startsWith('jaw_') ? 'Захват' : /^(link|servo_)/.test(part) ? 'Рука' : 'Шасси';
+    setText('contact-report', what + ' · контакт · ' + where);
+  }
+  const guard = s.drive || s.course || s.stack13;
+  // A rejected key must not start motion when a later turn clears the sensor.
+  for (const k of keys) if (guard?.allowed?.[directions[k]] === false) keys.delete(k);
+  driveButtons.forEach(b => {
+    b.classList.toggle('restricted', guard?.allowed?.[directions[b.dataset.key]] === false);
+    b.classList.toggle('on', keys.has(b.dataset.key));
+  });
+  if (!active) return;
+  $('stagebar').hidden = false;
+  $('legacy').hidden = $('target-params').hidden = $('bump-row').hidden = true;
+  stepsEl.style.display = 'none';
+  $('step1').style.display = 'block';
+  setText('step1', {empty:'Пустая комната',blocks:'Кубики и стенки',terrain:'Рельеф'}[s.stand]);
+  setText('hint', 'WASD — движение · Пробел — стоп · Мышь — вращение и масштаб');
+  const t = s.tel;
+  setText('v-drive', f(t.velocity,2)+' м/с');
+  setText('v-travel', f(guard.travel,2)+' м');
+  setText('v-pitch', f(t.pitch,1)+'°');
+  setText('v-roll', f(t.roll,1)+'°');
+  guard.mm.forEach((v,i) => {
+    const el = $('echo'+i);
+    el.textContent = v === guard.none ? '—' : v+' мм';
+    el.parentElement.className = guard.stop[i] ? 'blocked' : v !== guard.none ? 'echo' : '';
+  });
+  setText('drive-notice',directionNotice(guard), guard.allowed.forward ? '' : 'warn');
+}
+function drive() {
+  const guard = snapCur?.drive || snapCur?.course || snapCur?.stack13;
+  for (const k of keys) if (guard?.allowed?.[directions[k]] === false) keys.delete(k);
+  const power = snapCur?.stand ? +$('power').value : 60;
+  const fwd = power * (Number(keys.has('w')) - Number(keys.has('s')));
+  const turn = Math.min(40,power) * (Number(keys.has('d')) - Number(keys.has('a')));
+  send({cmd:'drive', scene:snapCur?.scene, vl:fwd+turn, vr:fwd-turn});
+}
+function stopDrive() {
+  resetKeys();
+  if (snapCur?.stand || profile13 || snapCur?.collection) send({cmd:'stop', scene:snapCur?.scene});
+  else { drive(); const a = cur(); a[0] = 115; setArm(a); }
+}
+$('drive-stop').onclick = stopDrive;
+$('power').oninput = e => {
+  setText('power-label', e.target.value + '%');
+  if (keys.size) drive();
+};
+$('stand').onchange = e => {
+  const mode = e.target.value;
+  e.target.blur();
+  resetKeys();
+  if (['empty','blocks','terrain'].includes(mode)) send({cmd:'stand',stand:mode,lane:$('lane').value});
+  else if (mode === 'lab') send({cmd:'lab',flex:true});
+  else if (mode === 'replay') $('film-name').onchange();
+  else if (mode === 'stack13' || mode === 'classic') send({cmd:mode,...params()});
+  else send({cmd:mode});
+};
+$('lane').onchange = e => {
+  e.target.blur();
+  resetKeys();
+  send({cmd:'stand',stand:'terrain',lane:e.target.value});
+};
+$('stand-reset').onclick = () => { resetKeys(); send({cmd:'reset', scene:snapCur.scene}); };
+driveButtons.forEach(b => {
   const k = b.dataset.key;
-  const up = () => { if (keys.delete(k)) { b.classList.remove('on'); drive(); } };
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); keys.add(k); b.classList.add('on'); drive(); });
+  const up = () => { if (keys.delete(k)) drive(); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(k); drive(); });
   b.addEventListener('pointerup', up);
   b.addEventListener('pointerleave', up);
   b.addEventListener('pointercancel', up);
@@ -1498,7 +1648,7 @@ function setArm(th) {
   send({ cmd: 'arm', angles: th });
 }
 ['th1', 'th2', 'th3', 'th4'].forEach((id) => $(id).addEventListener('input', () => send({ cmd: 'arm', angles: cur() })));
-$('b-home').onclick = () => setArm(profile13 ? profile13.home : [115, 10, 20, 0]);
+$('b-home').onclick = () => setArm(profile13 ? profile13.home : snapCur?.stand ? [115,35,60,55] : [115,10,20,0]);
 $('b-open').onclick = () => { const a = cur(); a[3] = profile13 ? profile13.grip[0] : 180; setArm(a); };
 $('b-close').onclick = () => { const a = cur(); a[3] = profile13 ? profile13.grip[1] : 0; setArm(a); };
 document.querySelectorAll('[data-base]').forEach((b) => {
@@ -1524,12 +1674,12 @@ window.addEventListener('keydown', (e) => {
     handCommand({axis:0,value:+handInputs[0].value+(e.code==='KeyQ'?5:-5)});
     return;
   }
-  const handDrive = snapCur?.collection?.hand && ['KeyW','KeyA','KeyS','KeyD'].includes(e.code);
+  const handDrive = (snapCur?.collection?.hand || snapCur?.stand) && ['KeyW','KeyA','KeyS','KeyD','Space'].includes(e.code);
   if (!handDrive && e.target && (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT')) return;
   const k = KEYMAP[e.code];
-  if (k) { if (!keys.has(k)) { keys.add(k); drive(); } e.preventDefault(); return; }
+  if (k) { if (!e.repeat && !keys.has(k)) { keys.add(k); drive(); } e.preventDefault(); return; }
   if (e.code === 'KeyQ' || e.code === 'KeyE') { const a = cur(); a[0] = e.code === 'KeyQ' ? 140 : 90; setArm(a); e.preventDefault(); }
-  else if (e.code === 'Space') { keys.clear(); if (profile13) send({cmd:'stop'}); else { drive(); const a = cur(); a[0] = 115; setArm(a); } e.preventDefault(); }
+  else if (e.code === 'Space') { stopDrive(); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.code];

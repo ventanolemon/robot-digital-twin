@@ -8,6 +8,13 @@ import math
 import struct
 
 
+def drive_allowed(zones, vl, vr):
+    """Зоны Ц/Л/П. Знак суммы задаёт ход, знак vR−vL — поворот носа."""
+    _, left, right = zones
+    return not ((any(zones) and vl + vr > 0)
+                or (left and vr > vl) or (right and vl > vr))
+
+
 def crc8(data, poly=0x07, init=0x00):
     """CRC-8; при poly=0x07 и init=0 — CRC-8/ATM (он же SMBus)."""
     crc = init
@@ -210,9 +217,10 @@ class Uno:
         self.enc_invert, self.invert_r = enc_invert, invert_r
         self.rx = bytearray()
         self.sonar_mm = (0, 0, 0)
-        self.front_blocked = False
+        self.sonar_stop = (False, False, False)
+        self.manual_drive = None
         self.drive_locked = False
-        self.drive_after = 0.0
+        self.drive_after = None
         self.setpoint = [0.0, 0.0]
         self.servo_cmd = [90, 90, 90, 90]
         self.flags = 0
@@ -270,8 +278,13 @@ class Uno:
                 self.crc_errors += 1
                 del self.rx[:1]
 
+    @property
+    def front_blocked(self):
+        return any(self.sonar_stop)
+
     def stop_drive(self):
         self.drive_locked = True
+        self.manual_drive = None
         for i in (0, 1):
             self.setpoint[i] = self.integ[i] = self.err_prev[i] = 0.0
             self.out[i].update(u=0.0, duty=0.0, fwd=True)
@@ -282,10 +295,17 @@ class Uno:
         self._parse()
         # Both bridges stay off even between PID ticks. Wheel feedback,
         # arm control, watchdog and telemetry still run while stopped.
-        if self.front_blocked or self.drive_locked:
+        if self.drive_locked:
             self.stop_drive()
-        elif t < self.drive_after:
+        elif self.drive_after is not None and t < self.drive_after:
             self.setpoint = [0., 0.]
+        elif self.front_blocked and not drive_allowed(self.sonar_stop, *self.setpoint):
+            # Check the actual USB frame too, including commands sent before a new echo.
+            self.stop_drive()
+        elif self.drive_after is not None and any(self.setpoint):
+            # Keep both outputs off until a fresh movement frame arrives.
+            # Otherwise feedback on the zero setpoint could turn the motors on.
+            self.drive_after = None
         dt = self.P('pid.dt')
         if t + 1e-12 < self.next_ctrl:
             return
@@ -303,7 +323,7 @@ class Uno:
             self.integ = [0.0, 0.0]
             self.err_prev = [0.0, 0.0]
             self.out = [dict(u=0.0, duty=0.0, fwd=True), dict(u=0.0, duty=0.0, fwd=True)]
-        elif not self.drive_locked and t >= self.drive_after:
+        elif not self.drive_locked and self.drive_after is None:
             self._pid(dt)
         self._servos()
         self._telemetry()

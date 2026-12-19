@@ -145,9 +145,11 @@ def main():
                  'range': [-math.pi, math.pi], 'servo': 'SG90 360', 'stall_nm': params['stall_sg90']['v'],
                  'range_note': '±180° для центрального резервуара'},
         'shoulder_h': params['shoulder_h']['v'],
-        'link1': {'len': params['link1']['v'], 'joint': 'lower_joint', 'axis': [0, 1, 0], 'range': [math.radians(-40), math.radians(140)], 'zero_deg': 40.0,
+        # Mesh interference starts above 177° at base_attach and below 20°
+        # at the elbow (first_arm_gap5 against the gripper servo).
+        'link1': {'len': params['link1']['v'], 'joint': 'lower_joint', 'axis': [0, 1, 0], 'range': [math.radians(-40), math.radians(137)], 'zero_deg': 40.0,
                   'servo': 'MG90S', 'stall_nm': params['stall_mg90s']['v'], 'servo_mass': 0.013, 'link_mass': 0.012},
-        'link2': {'len': params['link2']['v'], 'joint': 'middle_joint', 'axis': [0, 1, 0], 'range': [0.0, math.pi],
+        'link2': {'len': params['link2']['v'], 'joint': 'middle_joint', 'axis': [0, 1, 0], 'range': [0.0, math.radians(160)],
                   'servo': 'MG90S', 'stall_nm': params['stall_mg90s']['v'], 'servo_mass': 0.013, 'link_mass': 0.012},
         'gripper': {'offset_x': -0.01105, 'pivot_y': radius, 'angle_max': angle, 'jaw_len': params['jaw_len']['v'], 'open_max': params['jaw_open_max']['v'], 'servo': 'MG90S',
                     'stall_nm': params['stall_sg90']['v'], 'lever_m': params['gripper_lever']['v'],

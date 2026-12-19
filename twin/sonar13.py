@@ -7,6 +7,8 @@ import numpy as np
 
 from .stack13 import Stack13, UnoPort, app, i16, protocol
 from .sonar13_vision import SonarVision
+from .logic import drive_allowed
+from .sonars import blocked, directions, request_drive, set_zones
 
 CALIB = Path(__file__).resolve().parents[1] / 'model' / '13_3_сонары_вкл'
 PROFILES = ('sonar', 'original', 'tight', 'contact', 'loaded')
@@ -42,15 +44,34 @@ class SonarPort(UnoPort):
         self.ranges = [protocol.NO_ECHO] * 3
         self.slot = 0
         self.blocked = False
+        self.denied_zones = None
 
     def _interlock(self):
-        if self.blocked:
-            pi = self.tw.pi
-            pi.vl, pi.vr = min(pi.vl, 0), min(pi.vr, 0)
+        side = self.stops[protocol.PAR_STOP_S]
+        zones = blocked(self.ranges, (self.stops[protocol.PAR_STOP_C], side, side))
+        previous = self.tw.uno.manual_drive
+        set_zones(self.tw, zones)
+        self.blocked = any(zones)
+        if previous and self.tw.uno.drive_locked:
+            self.denied_zones = zones
+
+    def request_drive(self, vl, vr):
+        accepted = request_drive(self.tw, vl, vr)
+        self.denied_zones = None if accepted else self.tw.uno.sonar_stop
+        return accepted
 
     def write(self, data):
         count = super().write(data)
-        self._interlock()
+        if data[0] == protocol.CMD_START:
+            # The Pi repeats even unchanged commands every 50 ms. A repeat
+            # can't release the interlock after a disappearing echo.
+            pi = self.tw.pi
+            if self.denied_zones and not drive_allowed(self.denied_zones, pi.vl, pi.vr):
+                pi.vl = pi.vr = 0
+            else:
+                self.request_drive(pi.vl, pi.vr)
+        elif data[1] in self.stops:
+            self._interlock()
         return count
 
     def ping(self, now):
@@ -60,13 +81,15 @@ class SonarPort(UnoPort):
         self.slot += 1
         mm = self.sensors.get(('sonar_c', 'sonar_l', 'sonar_r')[i], -1)
         self.ranges[i] = max(1, round(mm / 10)) if 0 < mm < 4000 else protocol.NO_ECHO
-        self.blocked = (self.ranges[0] < self.stops[protocol.PAR_STOP_C] or
-                        min(self.ranges[1:]) < self.stops[protocol.PAR_STOP_S])
         self._interlock()
 
     def _sonars(self, status, bad):
         if self.blocked:
             status |= protocol.ST_OBSTACLE
+        if self.tw.uno.sonar_stop[1]:
+            status |= protocol.ST_OBST_L
+        if self.tw.uno.sonar_stop[2]:
+            status |= protocol.ST_OBST_R
         return self.ranges, status, bad | 0x60
 
     def _adc(self):
@@ -167,12 +190,15 @@ class SonarStack(Stack13):
 
     def step(self, manual):
         self.port.ping(self.br.t)
+        if self.manual and self.br.tw.uno.drive_locked:
+            manual.update(vl=0, vr=0)
         super().step(manual)
 
     def status(self):
         result = super().status()
         r, link = self.robot, self.link
-        result.update(contact=self.contact, compensate=self.compensate, correction=getattr(r, 'correction', 0),
+        result.update(allowed=directions(self.br.tw.uno.sonar_stop), locked=self.br.tw.uno.drive_locked,
+                      contact=self.contact, compensate=self.compensate, correction=getattr(r, 'correction', 0),
                       pre_mm=round(self.pre_m * 1000), bilateral=getattr(link, 'bilateral', False),
                       stage=r.auto.state, collected=self.mission.collected(),
                       distances=[link.dist, link.dist_l, link.dist_r], measured=r.feedback.pose()[0])

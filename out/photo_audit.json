@@ -2,358 +2,82 @@
   {
     "wheel": "lf",
     "swing_rad": -0.15,
-    "overlaps": [
-      {
-        "part": "shock_body_3_left",
-        "other": "lower_plate",
-        "mm3": 1.53,
-        "bounds_mm": [
-          102.602,
-          22.529,
-          72.113,
-          107.332,
-          24.0,
-          73.0
-        ]
-      },
-      {
-        "part": "spring_visual_3_left",
-        "other": "lower_plate",
-        "mm3": 23.914,
-        "bounds_mm": [
-          99.442,
-          18.127,
-          71.0,
-          110.558,
-          24.0,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rf",
     "swing_rad": -0.15,
-    "overlaps": [
-      {
-        "part": "shock_body_3_right",
-        "other": "lower_plate",
-        "mm3": 1.53,
-        "bounds_mm": [
-          102.602,
-          -24.0,
-          72.113,
-          107.332,
-          -22.529,
-          73.0
-        ]
-      },
-      {
-        "part": "spring_visual_3_right",
-        "other": "lower_plate",
-        "mm3": 23.914,
-        "bounds_mm": [
-          99.442,
-          -24.0,
-          71.0,
-          110.558,
-          -18.127,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lr",
     "swing_rad": -0.15,
-    "overlaps": [
-      {
-        "part": "shock_body_1_left",
-        "other": "lower_plate",
-        "mm3": 1.53,
-        "bounds_mm": [
-          -107.398,
-          22.529,
-          72.113,
-          -102.668,
-          24.0,
-          73.0
-        ]
-      },
-      {
-        "part": "spring_visual_1_left",
-        "other": "lower_plate",
-        "mm3": 23.914,
-        "bounds_mm": [
-          -110.558,
-          18.127,
-          71.0,
-          -99.442,
-          24.0,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rr",
     "swing_rad": -0.15,
-    "overlaps": [
-      {
-        "part": "shock_body_1_right",
-        "other": "lower_plate",
-        "mm3": 1.53,
-        "bounds_mm": [
-          -107.398,
-          -24.0,
-          72.113,
-          -102.668,
-          -22.529,
-          73.0
-        ]
-      },
-      {
-        "part": "spring_visual_1_right",
-        "other": "lower_plate",
-        "mm3": 23.914,
-        "bounds_mm": [
-          -110.558,
-          -24.0,
-          71.0,
-          -99.442,
-          -18.127,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lf",
     "swing_rad": -0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_3_left",
-        "other": "lower_plate",
-        "mm3": 14.256,
-        "bounds_mm": [
-          100.07,
-          20.603,
-          71.03,
-          109.93,
-          24.0,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rf",
     "swing_rad": -0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_3_right",
-        "other": "lower_plate",
-        "mm3": 14.256,
-        "bounds_mm": [
-          100.07,
-          -24.0,
-          71.03,
-          109.93,
-          -20.603,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lr",
     "swing_rad": -0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_1_left",
-        "other": "lower_plate",
-        "mm3": 14.256,
-        "bounds_mm": [
-          -109.93,
-          20.603,
-          71.03,
-          -100.07,
-          24.0,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rr",
     "swing_rad": -0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_1_right",
-        "other": "lower_plate",
-        "mm3": 14.256,
-        "bounds_mm": [
-          -109.93,
-          -24.0,
-          71.03,
-          -100.07,
-          -20.603,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lf",
     "swing_rad": 0.0,
-    "overlaps": [
-      {
-        "part": "spring_visual_3_left",
-        "other": "lower_plate",
-        "mm3": 4.016,
-        "bounds_mm": [
-          101.162,
-          22.385,
-          71.707,
-          108.838,
-          24.0,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rf",
     "swing_rad": 0.0,
-    "overlaps": [
-      {
-        "part": "spring_visual_3_right",
-        "other": "lower_plate",
-        "mm3": 4.016,
-        "bounds_mm": [
-          101.162,
-          -24.0,
-          71.707,
-          108.838,
-          -22.385,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lr",
     "swing_rad": 0.0,
-    "overlaps": [
-      {
-        "part": "spring_visual_1_left",
-        "other": "lower_plate",
-        "mm3": 4.016,
-        "bounds_mm": [
-          -108.838,
-          22.385,
-          71.707,
-          -101.162,
-          24.0,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rr",
     "swing_rad": 0.0,
-    "overlaps": [
-      {
-        "part": "spring_visual_1_right",
-        "other": "lower_plate",
-        "mm3": 4.016,
-        "bounds_mm": [
-          -108.838,
-          -24.0,
-          71.707,
-          -101.162,
-          -22.385,
-          73.0
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lf",
     "swing_rad": 0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_3_left",
-        "other": "lower_plate",
-        "mm3": 0.031,
-        "bounds_mm": [
-          103.181,
-          23.911,
-          72.695,
-          106.819,
-          24.0,
-          72.952
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rf",
     "swing_rad": 0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_3_right",
-        "other": "lower_plate",
-        "mm3": 0.031,
-        "bounds_mm": [
-          103.181,
-          -24.0,
-          72.695,
-          106.819,
-          -23.911,
-          72.952
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lr",
     "swing_rad": 0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_1_left",
-        "other": "lower_plate",
-        "mm3": 0.031,
-        "bounds_mm": [
-          -106.819,
-          23.911,
-          72.695,
-          -103.181,
-          24.0,
-          72.952
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "rr",
     "swing_rad": 0.075,
-    "overlaps": [
-      {
-        "part": "spring_visual_1_right",
-        "other": "lower_plate",
-        "mm3": 0.031,
-        "bounds_mm": [
-          -106.819,
-          -24.0,
-          72.695,
-          -103.181,
-          -23.911,
-          72.952
-        ]
-      }
-    ]
+    "overlaps": []
   },
   {
     "wheel": "lf",

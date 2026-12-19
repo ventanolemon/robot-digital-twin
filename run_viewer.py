@@ -23,20 +23,37 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
+from twin.assembly import ARM_CONTACT
 from twin.geometry import load_geometry          # noqa: E402
 from twin.grasp import GraspScenario, target_length  # noqa: E402
 from twin.mujoco_bridge import MuJoCoBridge      # noqa: E402
 from twin.twin import load_model                 # noqa: E402
+from twin.stands import STANDS, LANES, DRIVE_HOME, approach_command, driving_scene
+from twin.diagnostic_views import diagnostics
 
 VIEWER = os.path.join(ROOT, 'viewer')
 HOME = [115.0, 10.0, 20.0, 0.0]
 LIMITS = {'stop': (0.05, 0.15), 'length': (0.03, 0.09)}
 
 
+def contact_pairs(br):
+    """Only loaded arm and obstacle contacts, excluding ordinary rolling on the floor."""
+    pairs = set()
+    for c in br.d.contact:
+        if c.efc_address < 0 or br.d.efc_force[c.efc_address] <= 0:
+            continue
+        a, b = map(int, c.geom)
+        for part, other in ((a,b), (b,a)):
+            if br.m.geom_contype[part] & ARM_CONTACT or br.m.geom_contype[other] & 4:
+                pairs.add((br.m.geom(part).name, br.m.geom(other).name))
+                break
+    return sorted(pairs)
+
+
 class Sim:
     """Поток симуляции: команды приходят из очереди, состояние публикуется в snapshot."""
 
-    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False):
+    def __init__(self, variant='v6', stack13=False, lab=False, oval=False, flex=False, sonars=False, stand=None, lane='hill'):
         self.model = load_model()
         self.geo = load_geometry()
         self.front = self.geo['params']['front_edge_x']['v']
@@ -59,11 +76,11 @@ class Sim:
         self.monitor = None
         self.command_error = ''
         self._build(False, stack13=stack13, lab=lab or oval or flex or sonars, oval=oval,
-                    flex=flex or sonars, course='front' if sonars else None)
+                    flex=flex or sonars, course='front' if sonars else None, stand=stand, lane=lane)
 
     # ---- сцена
     def _build(self, scenario, bump=False, stack13=False, lab=False, replay=None, oval=False,
-               flex=False, stiffness='medium', course=None, layout=None):
+               flex=False, stiffness='medium', course=None, layout=None, stand=None, lane='hill'):
         p = self.params
         length = target_length(self.geo, p['kind'], p['axis'], p['length'])
         x_obj = self.front + p['stop'] + length / 2.0
@@ -71,7 +88,9 @@ class Sim:
         targets = [{'pos': (.37 if stack13 else x_obj + .40, 0.), 'length': length,
                     'kind': p['kind'], 'axis': p['axis'], 'color': p['color']}]
         stack = collection = player = None
-        if lab or replay is not None:
+        if stand is not None:
+            br = driving_scene(p['variant'], stand, lane)
+        elif lab or replay is not None:
             from twin.collection import Collection, Replay, build_scene
             if replay is not None:
                 from twin.corrugation import EXPERIMENTS
@@ -122,6 +141,7 @@ class Sim:
             self.parked.close()
             self.parked = None
         with self.lock:
+            self.stand, self.lane = stand, lane
             self.stack = stack
             self.demo_pending = False
             self.collection, self.replay = collection, player
@@ -129,7 +149,7 @@ class Sim:
             self.br, self.sc = br, sc
             self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
-            self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else HOME)}
+            self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else DRIVE_HOME if stand else HOME)}
             if collection:
                 self.manual['th'] = [115., *collection.pose]
                 self.mode = 'auto' if collection.active else 'manual'
@@ -137,6 +157,8 @@ class Sim:
                 self.mode = 'replay'
             self.result = None
             self.body_ids = list(range(1, br.m.nbody))
+            if stand:
+                self.body_ids.append(0)  # неподвижные элементы комнаты, шасси остаётся первым
             self.scene_id += 1
             self.t_wall, self.k_wall = time.perf_counter(), br.k
         self._publish()
@@ -162,13 +184,20 @@ class Sim:
         name = cmd.get('cmd')
         if 'scene' in cmd and cmd['scene'] != self.scene_id:
             return
-        if name == 'course':
+        if name == 'stand':
+            stand, lane = cmd.get('stand'), cmd.get('lane', 'hill')
+            if stand not in STANDS or not isinstance(lane, str) or lane not in LANES:
+                raise ValueError('Неизвестный стенд или полоса')
+            self._build(False, stand=stand, lane=lane)
+        elif name == 'reset' and self.stand:
+            self._build(False, stand=self.stand, lane=self.lane)
+        elif name == 'course':
             layout = cmd.get('layout')
             preset = 'custom' if layout is not None else cmd.get('preset', 'front')
             self._build(False, lab=True, flex=True, course=preset, layout=layout)
             if cmd.get('demo'):
                 self._apply(dict(cmd='collect'))
-        elif name == 'block' and self.collection and self.br.course:
+        elif name == 'block' and ((self.collection and self.br.course) or self.stand == 'blocks'):
             self.command_error = ''
             course = self.br.course
             if cmd.get('clear'):
@@ -180,12 +209,13 @@ class Sim:
             else:
                 course.move(int(cmd['index']), float(cmd['x']), float(cmd['y']))
             course.edited = True
-            self.collection.next_frame = self.br.t
-            if self.collection.frozen:
-                self.collection.observe()
+            if self.collection:
+                self.collection.next_frame = self.br.t
+                if self.collection.frozen:
+                    self.collection.observe()
         elif name == 'lab':
             if not self.collection or self.br.course:
-                self._build(False, lab=True)
+                self._build(False, lab=True, flex=bool(cmd.get('flex')))
         elif name == 'replay':
             self._build(False, replay=str(cmd.get('name', 'near')))
         elif name == 'playback' and self.replay:
@@ -277,14 +307,18 @@ class Sim:
                 self.mode = 'manual'
                 self.manual = {'vl': 0.0, 'vr': 0.0, 'th': [115.0] + [float(s.angle) for s in self.br.tw.servos[1:]]}
         elif name == 'drive' and self.sc is None:
-            if self.collection and self.br.course and (cmd.get('vl') or cmd.get('vr')):
-                if not self.br.course.request_drive():
-                    self.manual.update(vl=0, vr=0)
-                    return
-                if self.collection.phase == 'Защитный стоп':
-                    self.collection.phase, self.collection.message = 'Ручное управление', ''
-            self.manual['vl'] = max(-100.0, min(100.0, float(cmd.get('vl', 0.0))))
-            self.manual['vr'] = max(-100.0, min(100.0, float(cmd.get('vr', 0.0))))
+            values = [float(cmd.get(key, 0)) for key in ('vl', 'vr')]
+            if not all(map(math.isfinite, values)):
+                self.manual.update(vl=0, vr=0)
+                raise ValueError('Недопустимая команда движения')
+            vl, vr = (max(-100., min(100., v)) for v in values)
+            guard = self.stack.port if self.stack and self.stack.test else getattr(self.br, 'course', None)
+            if guard and not guard.request_drive(vl, vr):
+                self.manual.update(vl=0, vr=0)
+                return
+            if self.collection and (vl or vr) and self.collection.phase == 'Защитный стоп':
+                self.collection.phase, self.collection.message = 'Ручное управление', ''
+            self.manual.update(vl=vl, vr=vr)
             if self.collection and self.collection.frozen and (self.manual['vl'] or self.manual['vr']):
                 if self.collection.hand:
                     self.collection.frozen = False
@@ -292,10 +326,18 @@ class Sim:
                     self.collection.stop('Ручное управление')
                     self.collection.pick = None
                     self.collection.inside = None
+        elif name == 'stop' and self.stand:
+            self.br.course.request_drive(0, 0)
+            self.manual.update(vl=0, vr=0)
+            self.manual['th'][0] = 115.
         elif name == 'arm' and self.sc is None:
             th = cmd.get('angles')
             if isinstance(th, (list, tuple)) and len(th) == 4:
-                self.manual["th"] = [max(0.0, min(180.0, float(v))) for v in th]
+                angles = list(map(float, th))
+                if not all(map(math.isfinite, angles)):
+                    raise ValueError('Недопустимый угол привода')
+                limits = ((0, 180), (0, 177), (20, 180), (0, 180)) if not self.stack else [(0, 180)] * 4
+                self.manual['th'] = [max(lo, min(hi, a)) for a, (lo, hi) in zip(angles, limits)]
         elif name == 'speed':
             self.speed = max(0.1, min(4.0, float(cmd.get('value', 1.0))))
         elif name == 'shutdown':
@@ -305,6 +347,8 @@ class Sim:
 
     def step(self):
         br = self.br
+        if (self.stand or (self.stack and self.stack.test)) and br.tw.uno.drive_locked:
+            self.manual.update(vl=0, vr=0)
         if self.replay:
             self.replay.update(br.mj_dt)
             return
@@ -334,9 +378,11 @@ class Sim:
         else:
             pi = br.tw.pi
             pi.vl, pi.vr = self.manual['vl'], self.manual['vr']
+            if self.stand:
+                pi.vl, pi.vr = approach_command(br.course, pi.vl, pi.vr)
             pi.angles = list(self.manual['th'])
         br.step()
-        if self.collection and br.course:
+        if self.stand or (self.collection and br.course):
             br.course.record_step()
 
     def _drain(self):
@@ -404,7 +450,7 @@ class Sim:
         try:
             if self.monitor is None:
                 from twin.camera_views import CameraViews
-                red = self.params['kind'] != 'pop_tube' or self.params['color'] == 'red'
+                red = not self.stand and (self.params['kind'] != 'pop_tube' or self.params['color'] == 'red')
                 self.monitor = CameraViews(self.br,legacy_red=red)
             if self.monitor.last_t is None or self.br.t-self.monitor.last_t >= .2:
                 self.monitor.capture(self.br,on_floor=False)
@@ -427,12 +473,15 @@ class Sim:
         meas = (br.k - self.k_wall) * br.mj_dt / span if span > 1e-6 else 0.0
         line = tw.lines[0]
         peak = tw.peak.get('v_' + line, (0.0, 0.0))
-        if self.collection or self.replay or self.params['kind'] == 'pop_tube':
+        if self.stand:
+            tilt = None
+        elif self.collection or self.replay or self.params['kind'] == 'pop_tube':
             tilt = math.degrees(math.acos(min(1., abs(d.body('target_0').xmat[8]))))
         else:
             tilt = math.degrees(math.asin(min(1., abs(d.geom('target_0_geom').xmat[8]))))
         tel = {
             'suspension': br.suspension_state(), 'bump': self.bump,
+            'contacts': contact_pairs(br) if not self.replay else [],
             'x': round(float(d.qpos[0]), 3), 'y': round(float(d.qpos[1]), 3), 'psi': round(math.degrees(tw.psi), 1),
             'yaw': round(math.degrees(float(d.qpos[br.qpos['base_yaw']])), 1),
             'q1': round(math.degrees(float(d.qpos[br.qpos['lower_joint']])), 1),
@@ -445,9 +494,16 @@ class Sim:
             'i_servo': [round(s.current, 2) for s in tw.servos],
             'pi_off': bool(tw.pi.offline), 'brownout': bool(tw.pi_brownout), 'brownout_ever': bool(tw.pi_brownout_ever),
             'squeeze': round(abs(float(d.actuator_force[br.act['servo_gripper']])), 2),
-            'obj': [round(v, 3) for v in br.body_pos('target_0')], 'obj_tilt': round(tilt, 1),
+            'obj': None if self.stand else [round(v, 3) for v in br.body_pos('target_0')],
+            'obj_tilt': None if self.stand else round(tilt, 1),
             'inside': None, 'flat': None, 'max_squeeze': None,
         }
+        if self.stand:
+            rot = d.body('chassis').xmat.reshape(3, 3)
+            tel.update(height_mm=round(float(d.qpos[2])*1000, 1),
+                       pitch=round(math.degrees(math.asin(max(-1., min(1., rot[2, 0])))), 1),
+                       roll=round(math.degrees(math.atan2(rot[2, 1], rot[2, 2])), 1),
+                       velocity=round(float(d.qvel[:3] @ rot[:, 0]), 3))
         if self.stack and self.stack.test:
             # Независимая проверка физического результата. В Pi эти данные не передаются.
             floor, target = br.m.geom('floor').id, br.m.body('target_0').id
@@ -469,6 +525,8 @@ class Sim:
         elif self.replay and self.replay.paused and self.replay.position >= self.replay.duration and br.oval:
             tel['inside'] = self.replay.delivered
         snap = {
+            'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
+            'drive': br.course.status() if self.stand else None,
             'course': br.course.status() if self.collection and br.course else None,
             'camera_frame': self.views.frame if self.views else 0,
             'has_recording': self.last_pick is not None,
@@ -506,10 +564,10 @@ class Sim:
                     'faces': m.mesh_face[f:f + m.mesh_facenum[i]].ravel().tolist(),
                 })
             bodies = []
-            for b in range(1, m.nbody):
+            for b in self.body_ids:
                 geoms = []
                 for g in range(m.ngeom):
-                    if int(m.geom_bodyid[g]) != b or float(m.geom_rgba[g][3]) <= 0.0:
+                    if int(m.geom_bodyid[g]) != b or float(m.geom_rgba[g][3]) <= 0.0 or m.geom(g).name == 'floor':
                         continue
                     geoms.append({
                         'name': m.geom(g).name,
@@ -522,7 +580,7 @@ class Sim:
                         'quat': [round(float(v), 5) for v in m.geom_quat[g]],
                         'rgba': [round(float(v), 3) for v in m.geom_rgba[g]],
                     })
-                bodies.append({'name': mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b), 'geoms': geoms})
+                bodies.append({'name': mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b) if b else 'room', 'geoms': geoms})
             reservoir = next(p['pos'] for p in self.geo['parts'] if p['name'] == 'reservoir')
             rays = [dict(pos=m.site(n).pos.tolist(), quat=m.site(n).quat.tolist())
                     for n in self.br.sonar_adr]
@@ -536,6 +594,12 @@ class Handler(BaseHTTPRequestHandler):
     sim = None
     index = b""
     three = b""
+
+    def handle(self):
+        try:
+            super().handle()
+        except ConnectionError:
+            pass  # браузер закрыл поток или сменил сцену при передаче кадра
 
     def log_message(self, fmt, *args):
         pass
@@ -556,6 +620,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, self.three, 'text/javascript; charset=utf-8')
         elif path == '/model':
             self._send(200, json.dumps(self.sim.describe()).encode('utf-8'), 'application/json; charset=utf-8')
+        elif path == '/diagnostics':
+            payload = diagnostics(self.sim)
+            if payload is None:
+                self._send(503, b'{"error":"camera frames unavailable"}', 'application/json')
+            else:
+                self._send(200, json.dumps(payload).encode(), 'application/json')
         elif path in ('/near.jpg', '/far.jpg', '/near-raw.jpg','/far-raw.jpg','/near-overlay.jpg', '/far-overlay.jpg',
                       '/near-mask.jpg', '/far-mask.jpg'):
             stack, views = self.sim.stack, self.sim.views
@@ -567,6 +637,9 @@ class Handler(BaseHTTPRequestHandler):
             with self.sim.lock:
                 snap = self.sim.snapshot
             self._send(200, json.dumps(snap, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8')
+        elif path == '/session':
+            self._send(200, json.dumps(dict(stand=self.sim.stand, port=self.server.server_port,
+                                           app='robot-twin')).encode(), 'application/json')
         elif path == '/health':
             self._send(200, b'{"ok": true, "app": "robot-twin"}', 'application/json')
         elif path == '/state':
@@ -613,10 +686,13 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def main():
+def main(default_port=8765, default_stand=None):
     ap = argparse.ArgumentParser(description='Интерактивный симулятор цифрового двойника')
-    ap.add_argument('--port', type=int, default=8765)
+    ap.add_argument('--port', type=int, default=default_port)
     modes = ap.add_mutually_exclusive_group()
+    modes.add_argument('--stand', choices=STANDS, help='пустая комната, препятствия или рельеф')
+    modes.add_argument('--profile', choices=('robot', 'lab'), help=argparse.SUPPRESS)
+    ap.add_argument('--lane', choices=LANES, default='hill', help='начальная полоса рельефа')
     modes.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
     modes.add_argument('--stack13-sonar', action='store_true', help='13_3 с виртуальными сонарами и ADS')
     modes.add_argument('--lab', action='store_true', help='свободная постановка цели и поиск по камерам')
@@ -641,7 +717,11 @@ def main():
         Handler.index = fh.read()
     with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
         Handler.three = fh.read()
-    sim = Sim(args.variant, stack13='sonar' if args.stack13_sonar else args.stack13, lab=args.lab, oval=args.oval, flex=args.flex, sonars=args.sonars)
+    stand = args.stand
+    if not any((args.lab, args.oval, args.flex, args.sonars, args.stack13, args.stack13_sonar, args.profile)):
+        stand = stand or default_stand
+    sim = Sim(args.variant, stack13='sonar' if args.stack13_sonar else args.stack13, lab=args.lab,
+              oval=args.oval, flex=args.flex or args.profile == 'lab', sonars=args.sonars, stand=stand, lane=args.lane)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)

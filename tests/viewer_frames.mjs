@@ -11,7 +11,7 @@ const source = html.split('<script type="module">')[1].split('</script>')[0].rep
 const element = {
   classList: {toggle(){}, contains(){return false;}}, style: {setProperty(){}},
   appendChild(){}, querySelectorAll(){return [];}, addEventListener(){}, setAttribute(){},
-  clientWidth: 800, clientHeight: 700
+  parentElement: {}, clientWidth: 800, clientHeight: 700
 };
 const elements = new Map();
 function getElementById(id) {
@@ -62,7 +62,7 @@ if (snapshot.stack13?.test) {
 for (const [layer, shown, hidden] of [
   ['upper', 'tray_pi', 'tray_uno'], ['lower', 'tray_uno', 'target_0_geom'],
   ['fit', 'axle_bolt_1_1_1', 'pi_pcb'], ['fit', 'camera_shoe', 'pi_pcb'],
-  ['fit', 'servo_pivot_elbow', 'pi_pcb'], ['fit', 'sonar_mount', 'pi_pcb'], ['all', 'target_0_geom', null]
+  ['fit', 'servo_pivot_elbow', 'pi_pcb'], ['fit', 'sonar_mount', 'pi_pcb'], ['all', snapshot.stand ? 'perimeter_0' : 'target_0_geom', null]
 ]) {
   const visible = vm.runInContext(`
     $('layer').value = '${layer}';
@@ -75,6 +75,30 @@ for (const [layer, shown, hidden] of [
 }
 
 // The compact status bar stays visible when the controls drawer is closed.
+if (snapshot.stand) {
+  assert.equal(getElementById('stand').value, snapshot.stand);
+  assert.equal(getElementById('bench').hidden, false);
+  assert.equal(getElementById('terrain-settings').hidden, snapshot.stand !== 'terrain');
+  for (const camera of ['map','chase','wheel']) {
+    ctx.selectCamera(camera);
+    next(performance.now());
+  }
+  const commands = [];
+  ctx.fetch = async (url, options) => commands.push(JSON.parse(options.body));
+  getElementById('power').value = 40;
+  vm.runInContext(`
+    keys.add('w'); drive();
+    snapCur.drive.allowed.forward = false;
+    updateStand(snapCur);
+    keys.add('a'); drive();
+    keys.delete('a');
+    keys.add('s'); drive();
+    snapCur.drive.allowed.forward = true;
+    keys.delete('s'); drive();
+  `, ctx);
+  assert.deepEqual(commands.map(c => [c.vl,c.vr]), [[40,40],[-40,40],[-40,-40],[0,0]]);
+  process.exit(0);
+}
 const lab = {ticks:[0,0], gyro:0, oval:true, gripping:true, frozen:true, phase:'Ручное управление'};
 lab.hand = {target:[0,125,80,79], pauseAfter:true, moving:false};
 ctx.updateUI({...snapshot, collection:lab});

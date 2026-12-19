@@ -88,10 +88,15 @@ class TestViewerSim(unittest.TestCase):
         sim = self.sim
         sim._apply({'cmd': 'bump'})
         desc = sim.describe()
-        self.assertEqual(len(desc['meshes']), 38)
+        self.assertGreaterEqual(len(desc['meshes']), 43)
         self.assertIn('bump', [b['name'] for b in desc['bodies']])
         geoms = [g for b in desc['bodies'] for g in b['geoms'] if g['type'] == 7]
-        self.assertEqual(len(geoms), 111)
+        self.assertGreaterEqual(len(geoms), 131)
+        for tag in ('lf', 'lr', 'rf', 'rr'):
+            name = 'wheel_' + tag
+            wheel = next(b for b in desc['bodies'] if b['name'] == name)
+            expected = {name + '_' + part for part in ('tyre', 'tread', 'rim', 'hub', 'hardware')}
+            self.assertEqual({g['name'] for g in wheel['geoms']}, expected)
         self.assertEqual({g['spring'] for g in geoms if g['spring']}, {'lf', 'lr', 'rf', 'rr'})
         for mesh in desc['meshes']:
             self.assertGreaterEqual(min(mesh['faces']), 0)
