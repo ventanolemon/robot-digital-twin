@@ -113,7 +113,9 @@ def steer(obs, side, gyro, oval=False, flex=False, refine=False):
     angle = math.degrees(math.atan2(obs.left - offset, obs.forward))
     error = obs.forward - (FLEX_TARGET if flex else 0.199 if oval else 0.204)
     if obs.camera == 'near' and abs(error) < (OVAL_TOLERANCE if oval else 0.006) and abs(obs.left - offset) < 0.002:
-        if refine and not obs.clipped and error > 0:
+        # У круглого кольца 6 мм запаса на торможение. Доводим оставшиеся
+        # миллиметры до нулевой команды, пока обод целиком в ближнем кадре.
+        if (refine or not oval) and not obs.clipped and error > 0:
             v = round(approach_speed(error))
             return v, v
         return 0, 0

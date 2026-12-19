@@ -8,9 +8,9 @@
 --bench проверяет гипотезу о запуске захвата без подъезда на месте.
 --pose-only изолирует механику и воспроизводит фазу захвата без наведения.
 Аргументы миссии в мм: вперёд от переднего края, влево от оси руки до центра.
-Каждую миссию запускайте отдельным процессом (симулятор заменяет часы модулей).
 """
 import argparse
+from contextlib import closing
 import csv
 import hashlib
 import json
@@ -100,7 +100,7 @@ def bench(d, left, pose_only):
     print("simulation only", "pose_only", pose_only, "vision", SHA, "mm", d, left,
           "spot", g.calib.spot, "pose", g.calib.pose, "close", g.calib.grip_closed)
     hand = dict(vl=0., vr=0., th=[115., 90., 90., g.calib.grip_open])
-    try:
+    with closing(st), st.clock_context():
         seen, running, last, last_frame = 0, False, None, None
         until = 6.
         while br.t < until:
@@ -161,8 +161,6 @@ def bench(d, left, pose_only):
                         contacts.update(name for name in names if not name.startswith("target_"))
                 print(round(br.t, 2), "height mm", round(br.body_pos("target_0")[2]*1000, 1),
                       "contact", sorted(contacts), "wheel", br.tw.pi.vl, br.tw.pi.vr)
-    finally:
-        st.close()
 
 
 def sweep(angle, folder):

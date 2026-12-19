@@ -88,10 +88,10 @@ class TestViewerSim(unittest.TestCase):
         sim = self.sim
         sim._apply({'cmd': 'bump'})
         desc = sim.describe()
-        self.assertEqual(len(desc['meshes']), 33)
+        self.assertEqual(len(desc['meshes']), 38)
         self.assertIn('bump', [b['name'] for b in desc['bodies']])
         geoms = [g for b in desc['bodies'] for g in b['geoms'] if g['type'] == 7]
-        self.assertEqual(len(geoms), 86)
+        self.assertEqual(len(geoms), 111)
         self.assertEqual({g['spring'] for g in geoms if g['spring']}, {'lf', 'lr', 'rf', 'rr'})
         for mesh in desc['meshes']:
             self.assertGreaterEqual(min(mesh['faces']), 0)

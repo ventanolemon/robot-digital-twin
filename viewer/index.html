@@ -74,7 +74,10 @@
   #modes, #presets { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
   #modes button { padding:7px 4px; }
   #modes { margin:12px 0; }
-  #b-sonars { grid-column:1/-1; }
+  #demo13 { margin:10px 0; padding:10px; border-radius:10px; background:#eff5f6; }
+  #demo13 button, #profile-demo { width:100%; }
+  #ring-state { font-weight:600; margin-top:8px; }
+  #ring-state.dropped { color:#a32e18; }
   #sonars { background:#eff5f6; border-radius:10px; padding:10px; }
   #sonars .row { gap:4px; margin:5px 0; }
   #sonars button, #sonars select { font-size:12px; padding:5px 6px; min-width:0; }
@@ -224,7 +227,7 @@
   <div id="modes">
     <button id="b-lab">Поиск и захват</button><button id="b-film">Повторы</button>
     <button id="b-classic">Базовый 4WD</button><button id="b-13">Комплекс 13_3</button>
-    <button id="b-sonars">Полигон · 3 HC-SR04</button>
+    <button id="b-sonar13">13_3 · сонары</button><button id="b-sonars">Полигон · HC-SR04</button>
   </div>
   <section id="sonars" hidden>
     <div class="row">
@@ -365,6 +368,19 @@
   <div id="panel13" hidden>
     <div class="sub">72 мм · 469 имп/об · MuJoCo</div>
     <div class="row"><button class="primary" id="b-start13">Пуск</button><button class="danger" id="b-stop13">Стоп</button></div>
+    <div id="demo13" hidden>
+      <label for="profile-demo">Вариант следующего запуска</label>
+      <div class="row"><select id="profile-demo" style="min-width:0;max-width:100%">
+        <option value="loaded">50 мм · контакт и −5°</option>
+        <option value="contact">50 мм · контакт</option>
+        <option value="sonar">50 мм · сжатие 121°</option>
+        <option value="tight">50 мм · сжатие 118°</option>
+        <option value="original">250 мм · исходный подход</option>
+      </select></div>
+      <button id="run-demo13" class="primary">Запустить с начала</button>
+      <div id="ring-state" class="note"></div>
+      <div id="profile-active" class="note"></div>
+    </div>
     <div id="msg13" role="status"></div>
     <div id="block13" class="note"></div>
     <details open>
@@ -448,7 +464,7 @@
   <h2>Скорость симуляции</h2>
   <label class="field"><span>Множитель <b id="v-speed">1,00×</b></span><input type="range" id="speed" min="0.25" max="4" step="0.05" value="1"></label>
 
-  <h2>Сервер</h2>
+  <h2 id="server-title">Сервер</h2>
   <div class="row"><button class="danger" id="b-stop">Остановить симулятор</button></div>
 </div>
 
@@ -678,7 +694,7 @@ function showLayer() {
     if (!obj.isMesh) continue;
     const n = obj.name;
     const top = /^(upper_plate|tray_pi|tray_pca|pi_|pca_|clip_(screw_)?(pi|pca)|mpu6050|rx_8bitdo|lm2596)/.test(n);
-    const mount = /^(tray_|clip_|battery_saddle|sonar_|support_|front_bridge|rear_bridge|bin_post_|standoff_|cam_mount|pivot_bracket)/.test(n);
+    const mount = /^(tray_|clip_|battery_saddle|sonar_|axle_bolt_|camera_shoe|shock_bracket_|servo_pivot_|bin_post_|standoff_|cam_mount|pivot_bracket)/.test(n);
     const above = /^(yaw_plate|arm_base|link|jaw_|base_attach|servo_|bin_|reservoir_)/.test(n);
     obj.visible = layer==='fit' ? mount : layer==='upper' ? top :
       layer==='lower' ? !top && !above && !n.startsWith('target_') : true;
@@ -1229,7 +1245,20 @@ function updateUI(s) {
   updateExperiment(s);
   updateCourse(s);
   $('panel13').hidden = !p;
-  $('b-13').classList.toggle('on', !!p);
+  $('b-13').classList.toggle('on', !!p && !p.test);
+  $('b-sonar13').classList.toggle('on', !!p?.test);
+  $('demo13').hidden = !p?.test;
+  if (p?.test) {
+    $('target-params').hidden = true;
+    const active = {original:'250 мм', sonar:'50 мм · 121°', tight:'50 мм · 118°',
+                    contact:'50 мм · контакт', loaded:'50 мм · контакт и −5°'};
+    const state = t.on_floor ? 'Кольцо на полу' : p.bilateral ? 'Контакт с обеими губками' : 'Кольцо над полом';
+    $('ring-state').classList.toggle('dropped', t.on_floor && p.collected > 0);
+    setText('ring-state', state + ' · центр ' + f(t.height_mm, 1) + ' мм · счётчик 13_3 — ' + p.collected);
+    const cm = p.distances.map(v => v === 999 ? '—' : v).join(' / ');
+    setText('profile-active', 'В сцене ' + active[p.profile] + ' · ' + p.stage +
+            (p.correction ? ' · плечо −5°' : '') + ' · Ц / Л / П, см — ' + cm);
+  }
   $('b-classic').classList.toggle('on', !p && !focused);
   $('b-scenario').hidden = !!p;
   setText('cmd-error', s.command_error || '');
@@ -1426,7 +1455,9 @@ document.querySelectorAll('[data-place]').forEach(b => b.onclick = () => {
   place(base[0]+Math.cos(psi)*x-Math.sin(psi)*y, base[1]+Math.sin(psi)*x+Math.cos(psi)*y);
   selectCamera('iso');
 });
-$('b-13').onclick = () => { if (!profile13) send({cmd:'stack13', ...params()}); };
+$('b-13').onclick = () => { if (!profile13 || profile13.test) send({cmd:'stack13', ...params()}); };
+$('b-sonar13').onclick = () => { keys.clear(); if (!profile13?.test) send({cmd:'stack13_sonar'}); };
+$('run-demo13').onclick = () => { keys.clear(); send({cmd:'demo13', profile:$('profile-demo').value, scene:snapCur.scene}); };
 $('b-classic').onclick = () => { send({cmd:'classic', ...params()}); };
 $('b-start13').onclick = () => { keys.clear(); send({cmd:'start'}); };
 $('b-stop13').onclick = () => { keys.clear(); send({cmd:'stop'}); };

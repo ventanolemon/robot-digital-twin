@@ -412,8 +412,8 @@ class Collection:
                         self.stop(self.phase, self.detour.reason + ' Освободите путь и запустите поиск снова.')
                     elif self.detour.stage is None:
                         self.gate = Lock(self.bench.table)
-                        refine = self.detour.rear_exit or self.detour.keep > 0 or self.detour.revised
-                        self.nav = Navigator(b.oval, b.flex, refine=refine)
+                        # Даже после короткого объезда перепроверяем дальность по ближней камере.
+                        self.nav = Navigator(b.oval, b.flex, refine=True)
                         self.next_frame = b.t
                     self.send()
                     return

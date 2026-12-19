@@ -54,10 +54,15 @@ for (const view of ['iso','cam_near','cam_far','iso']) {
   assert.equal(typeof next, 'function');
 }
 assert.equal(renders, 4);
+if (snapshot.stack13?.test) {
+  assert.equal(getElementById('demo13').hidden, false);
+  if (snapshot.tel.on_floor) assert.match(getElementById('ring-state').textContent, /Кольцо на полу/);
+}
 // Layer switches must affect geometry only, leaving onboard cameras available.
 for (const [layer, shown, hidden] of [
   ['upper', 'tray_pi', 'tray_uno'], ['lower', 'tray_uno', 'target_0_geom'],
-  ['fit', 'sonar_mount', 'pi_pcb'], ['all', 'target_0_geom', null]
+  ['fit', 'axle_bolt_1_1_1', 'pi_pcb'], ['fit', 'camera_shoe', 'pi_pcb'],
+  ['fit', 'servo_pivot_elbow', 'pi_pcb'], ['fit', 'sonar_mount', 'pi_pcb'], ['all', 'target_0_geom', null]
 ]) {
   const visible = vm.runInContext(`
     $('layer').value = '${layer}';

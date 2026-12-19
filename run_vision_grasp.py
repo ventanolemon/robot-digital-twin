@@ -64,7 +64,8 @@ def run_spot(spot, limit_s, verbose=False, tol=None, tol_x=None, trace_from=10.0
             rx, ry, psi = float(br.d.qpos[0]), float(br.d.qpos[1]), br.tw.psi
             dx, dy = tube[0] - rx, tube[1] - ry
             fwd, left = dx * math.cos(psi) + dy * math.sin(psi), -dx * math.sin(psi) + dy * math.cos(psi)
-            obs = [(round(o.x, 3), round(o.z, 3), round(o.phi)) for o in auto.perception().tubes]
+            with stack.clock_context():
+                obs = [(round(o.x, 3), round(o.z, 3), round(o.phi)) for o in auto.perception().tubes]
             tip = [float(v) for v in br.d.sensordata[br.sens['tip']:br.sens['tip'] + 3]]
             tf = (tip[0] - rx) * math.cos(psi) + (tip[1] - ry) * math.sin(psi)
             tl = -(tip[0] - rx) * math.sin(psi) + (tip[1] - ry) * math.cos(psi)

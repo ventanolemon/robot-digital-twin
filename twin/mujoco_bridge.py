@@ -28,6 +28,7 @@ class MuJoCoBridge:
         self.tw = Twin(self.model, variant, dt=dt)
         self.tw.external_mech = True
         self.contacts = contacts
+        self.rangefinders = sonars == '13_3'
         self.n_targets = len(targets)
         self.m = mujoco.MjModel.from_xml_string(build_mjcf(
             self.geo, self.model, variant, sonars, contacts=contacts, targets=targets, bump=bump, grip_kp=grip_kp))
@@ -118,7 +119,11 @@ class MuJoCoBridge:
         tw.mpu.gz_dps = math.degrees(d.sensordata[g + 2])
         a = self.sens['accel']
         tw.mpu.accel_mg = tuple(d.sensordata[a + i] / 9.81 * 1000.0 for i in range(3))
-        if self.sonar_adr:
+        if self.rangefinders:
+            # Луч может видеть руку. Период опроса и пороги задаёт виртуальный Uno 13_3.
+            for name, adr in self.sonar_adr.items():
+                self.sonar_mm[name] = d.sensordata[adr] * 1000.0
+        elif self.sonar_adr:
             from .sonars import measure
             measure(self)
         tw.x, tw.y = float(d.qpos[0]), float(d.qpos[1])

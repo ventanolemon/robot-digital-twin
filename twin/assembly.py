@@ -29,10 +29,11 @@ def add_accessories(root, geo):
     cams = {c['name']: c for c in geo.get('cameras', ())}
     pitch = -cams.get('cam_near', {}).get('pitch_deg', -45.0)
     holder = f'Fixed_{int(pitch)}' if pitch in (66, 68, 70) else 'Fixed_45'
-    for name in ('custom_base', 'base_attach', 'first_arm', 'second_arm', 'arm_gear',
-                 'arm_servo_gear', 'custom_bin', holder, 'standoff_25', 'bridge_camera', 'rear_bridge',
+    for name in ('custom_base', 'base_attach', 'first_arm_gap5', 'second_arm', 'arm_gear',
+                 'arm_servo_gear', 'custom_bin', holder, 'standoff_25', 'camera_shoe', 'servo_pivot_bolt',
                  'tray_uno','tray_pi','tray_pca','pcb_clamp','battery_saddle','sonar_fit','micro_servo',
-                 'shock_support','shock_front','sonar_bolt'):
+                 'axle_bolt','camera_bolt','sonar_bolt','jga25_370b','jga25_shaft',
+                 'jga25_can','jga25_hall','jga25_magnet'):
         v, f = mesh_data(name + '.stl')
         ET.SubElement(assets, 'mesh', name=name, vertex=v, face=f, scale='0.001 0.001 0.001')
     parts = {p['name']: p for p in geo['parts']}
@@ -51,15 +52,16 @@ def add_accessories(root, geo):
     for geom in chassis.findall('geom'):
         if geom.get('name', '').startswith('reservoir_'):
             geom.set('rgba', '0 0 0 0')
-    # Two saddle supports on each lower plate station.
+    # Four fasteners per axle. The front pair also holds the independent camera shoe.
     deck = geo['params']['tier1_z']['v'] + geo['params']['plate_th']['v']/2
-    for station, x in enumerate((-.105, .105)):
-        for j, dy in enumerate((-.020, .020)):
-            mesh(chassis, f'support_{station}_{j}', 'shock_front' if x>0 else 'shock_support',
-                 (x, dy, deck), DARK)
-        bridge = 'front_bridge' if x > 0 else 'rear_bridge'
-        mesh(chassis, bridge, 'bridge_camera' if x>0 else bridge,
-             (x, 0, deck+geo['params']['support_h']['v']), METAL)
+    for station in (1,3):
+        x = float(chassis.find(f"geom[@name='pivot_bracket_{station}']").get('pos').split()[0])
+        for i in (-1,1):
+            for j in (-1,1):
+                asset = 'camera_bolt' if station==3 and i==1 else 'axle_bolt'
+                mesh(chassis,f'axle_bolt_{station}_{i}_{j}',asset,(x+.0095*i,.020*j,deck),METAL)
+        if station==3:
+            mesh(chassis,'camera_shoe','camera_shoe',(x,0,deck),DARK)
     mount_electronics(chassis,parts,deck)
     mesh(chassis, 'cam_mount', holder, (.117,0,.106), DARK, parts['cam_mount']['mass'])
 
@@ -95,7 +97,7 @@ def add_accessories(root, geo):
         inertia.set('rgba', '0 0 0 0')
         box(chassis, 'cam_far_body', p['pos'], (.012, *p['size'][1:]), vector(p['rgba']))
     lens('cam_far', .0058 if tilted else .001, .008, '0.12 0.20 0.29 1')
-    add_arm(root, chassis, geo['arm'])
+    add_arm(root, chassis, geo['arm'],geo['params']['pocket_gap']['v'])
 
 
 def mount_electronics(body, parts, deck):
@@ -146,7 +148,7 @@ def mount_electronics(body, parts, deck):
             box(body,'pca_chip',(x+.003,0,z+.0031),(.006,.011,.003),DARK)
 
 
-def add_arm(root, chassis, arm):
+def add_arm(root, chassis, arm, pocket_gap):
     b, l1, l2, g = (arm[k] for k in ('base','link1','link2','gripper'))
     x, y, z = b['pos']
     # Centre of the horn bore in the modified part: (128, 77.468) in the XZ plane.
@@ -160,13 +162,16 @@ def add_arm(root, chassis, arm):
     base = link(chassis, 'arm_base', b, b['pos'])
     mesh(base, 'base_attach', 'base_attach', (0,0,.001), ORANGE, .004, xyaxes=XY)
     mesh(base,'servo_base','micro_servo',(0,0,.0295),BLUE,.005,xyaxes='1 0 0 0 -1 0')
-    mesh(base,'servo_lower','micro_servo',(0,-.01575,arm['shoulder_h']),DARK,l1['servo_mass'],xyaxes='1 0 0 0 0 -1')
+    servo_back = -.01575 + pocket_gap
+    mesh(base,'servo_lower','micro_servo',(0,servo_back,arm['shoulder_h']),DARK,l1['servo_mass'],xyaxes='1 0 0 0 0 -1')
     first = link(base, 'link1', l1, (0,0,arm['shoulder_h']))
-    mesh(first, 'link1_geom', 'first_arm', (0,0,-.03995), ORANGE,l1['link_mass'],xyaxes=XY)
+    mesh(first, 'link1_geom', 'first_arm_gap5', (0,0,-.03995), ORANGE,l1['link_mass'],xyaxes=XY)
+    for end,z in [('shoulder',0),('elbow',l1['len'])]:
+        mesh(first,'servo_pivot_'+end,'servo_pivot_bolt',(0,0,z),METAL,xyaxes='1 0 0 0 0 -1')
     second = link(first, 'link2', l2, (0,0,l1['len']))
     mesh(second, 'link2_geom', 'second_arm', (.153931,0,0), ORANGE,
          l2['link_mass']+g['palm_mass'],xyaxes=FORE)
-    mesh(second,'servo_middle','micro_servo',(0,-.01575,0),DARK,l2['servo_mass'],xyaxes='0 0 -1 -1 0 0')
+    mesh(second,'servo_middle','micro_servo',(0,servo_back,0),DARK,l2['servo_mass'],xyaxes='0 0 -1 -1 0 0')
     mesh(second,'servo_gripper','micro_servo',(.015,g['pivot_y'],l2['len']),DARK,g['servo_mass'],xyaxes='0 0 1 0 1 0')
     wrist = ET.SubElement(second,'body',name='gripper',pos=vector((g['offset_x'],0,l2['len'])))
     ET.SubElement(wrist,'site',name='grip_tip',pos=vector((0,0,g['jaw_len'])),size='0.001')

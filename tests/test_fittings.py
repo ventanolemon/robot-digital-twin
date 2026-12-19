@@ -40,6 +40,9 @@ class Fittings(unittest.TestCase):
     def test_print_dimensions(self):
         for name, size in [
             ('micro_servo', (22.8, 12.2, 28.5)),
+            ('axle_tower', (26, 47, 15.5)),
+            ('axle_saddle', (32, 47, 27)),
+            ('camera_shoe', (22, 46.8, 31)),
             ('shock_support', (30, 10, 20)),
             ('shock_front', (30, 10, 20)),
             ('pop_tube', (97, 84, 27)),
@@ -49,6 +52,38 @@ class Fittings(unittest.TestCase):
             np.testing.assert_allclose(hi - lo, size, atol=0.002)
         for h in (25, 60):
             self.assertAlmostEqual(bounds('standoff_' + str(h))[1][2], h)
+
+    @unittest.skipUnless(mj, 'нужен пакет mujoco')
+    def test_photo_revision(self):
+        b=MuJoCoBridge(contacts=True)
+        m,d=b.m,b.d
+        def vertices(name,frame):
+            g=m.geom(name)
+            k=g.dataid[0]
+            start=m.mesh_vertadr[k]
+            v=m.mesh_vert[start:start+m.mesh_vertnum[k]]
+            world=v@d.geom(name).xmat.reshape(3,3).T+d.geom(name).xpos
+            return 1000*(world-d.body(frame).xpos)@d.body(frame).xmat.reshape(3,3)
+        for servo,pocket,frame in [('servo_lower','base_attach','arm_base'),
+                                   ('servo_middle','link2_geom','link2')]:
+            wall=vertices(pocket,frame)[:,1]
+            floor=wall[np.isclose(wall,-15.75,atol=.001)]
+            self.assertGreater(len(floor),3)
+            self.assertAlmostEqual(vertices(servo,frame)[:,1].min()-floor.mean(),5,places=3)
+        for station,x in [(1,-105),(3,105)]:
+            tower=vertices(f'shock_bracket_{station}','chassis')
+            saddle=vertices(f'pivot_bracket_{station}','chassis')
+            self.assertAlmostEqual(tower[:,2].min(),73,places=3)
+            self.assertAlmostEqual(saddle[:,2].max(),71,places=3)
+            for i in (-1,1):
+                for j in (-1,1):
+                    bolt=vertices(f'axle_bolt_{station}_{i}_{j}','chassis')
+                    pos=(bolt.max(0)+bolt.min(0))[:2]/2
+                    np.testing.assert_allclose(pos,[x+i*9.5,j*20],atol=.001)
+                    for verts in [tower,saddle,vertices('lower_plate','chassis')]:
+                        distances=np.linalg.norm(verts[:,:2]-pos,axis=1)
+                        self.assertGreaterEqual(sum(abs(distances-(1.5 if verts is not tower and verts is not saddle else 1.65))<.08),8)
+        self.assertAlmostEqual(vertices('camera_shoe','chassis')[:,2].max(),106,places=3)
 
     @unittest.skipUnless(mj, 'нужен пакет mujoco')
     def test_mounting_pattern(self):

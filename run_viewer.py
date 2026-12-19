@@ -89,10 +89,20 @@ class Sim:
                 if layout is not None:
                     br.course.load(layout)
                 collection = Collection(br)
-        elif stack13:
+        elif stack13 or isinstance(stack13, str):
             from twin.stack13 import Stack13, build_bridge
-            br = build_bridge(p['variant'], targets, bump)
-            stack = Stack13(br)
+            if isinstance(stack13, str):
+                from twin.sonar13 import CALIB, PROFILES, SonarStack
+                if stack13 not in PROFILES:
+                    raise ValueError('Неизвестный профиль 13_3')
+                spec = json.loads((CALIB / 'scene.json').read_text(encoding='utf-8'))
+                spec['kind'] = 'pop_tube'
+                br = build_bridge('v6', [spec], bump, sonars='13_3')
+                stack = SonarStack(br, stack13)
+                p.update(variant='v6', kind=spec['kind'], axis=spec['axis'], color=spec['color'])
+            else:
+                br = build_bridge(p['variant'], targets, bump)
+                stack = Stack13(br)
         else:
             br = MuJoCoBridge(self.model, p['variant'], contacts=True, bump=bump, targets=targets)
         sc = GraspScenario(br, stop=p['stop'], length=length) if scenario else None
@@ -113,6 +123,7 @@ class Sim:
             self.parked = None
         with self.lock:
             self.stack = stack
+            self.demo_pending = False
             self.collection, self.replay = collection, player
             self.command_error = ''
             self.br, self.sc = br, sc
@@ -189,9 +200,17 @@ class Sim:
             self._build(False, lab=True, oval=oval, flex=flex, stiffness=stiffness,
                         course=self.br.course.scene if self.br.course else None,
                         layout=self.br.course.initial if self.br.course else None)
+        elif name in ('demo13', 'stack13_sonar'):
+            profile = cmd.get('profile', 'sonar') if name == 'demo13' else 'sonar'
+            if not isinstance(profile, str):
+                raise ValueError('Неизвестный профиль 13_3')
+            self._build(False, stack13=profile)
+            self.demo_pending = name == 'demo13'
         elif name in ('scenario', 'reset', 'bump', 'stack13', 'classic'):
             self._set_params(cmd)
-            use13 = name == 'stack13' or (self.stack is not None and name in ('reset', 'bump'))
+            use13 = name == 'stack13'
+            if self.stack and name in ('reset', 'bump'):
+                use13 = self.stack.profile if self.stack.test else True
             self._build(name == 'scenario', name == 'bump', stack13=use13)
         elif self.replay and name not in ('shutdown', 'speed'):
             return
@@ -246,6 +265,7 @@ class Sim:
         elif self.collection and (name == 'arm' or (self.collection.active and name == 'drive')):
             return
         elif self.stack and name in ('start', 'stop', 'manual'):
+            self.demo_pending = False
             self.stack.command(name)
             self.mode = 'manual' if self.stack.manual else 'auto'
             self.manual.update(vl=0, vr=0, th=list(self.stack.robot.arm_target))
@@ -304,6 +324,8 @@ class Sim:
                     self.last_pick = self.collection.recording
                 return
         elif self.stack is not None:
+            if self.demo_pending and br.t >= .4:
+                self._apply({'cmd': 'start'})
             self.stack.step(self.manual)
         elif self.sc is not None:
             self.sc(br, br.t)
@@ -426,6 +448,15 @@ class Sim:
             'obj': [round(v, 3) for v in br.body_pos('target_0')], 'obj_tilt': round(tilt, 1),
             'inside': None, 'flat': None, 'max_squeeze': None,
         }
+        if self.stack and self.stack.test:
+            # Независимая проверка физического результата. В Pi эти данные не передаются.
+            floor, target = br.m.geom('floor').id, br.m.body('target_0').id
+            tel['on_floor'] = any(
+                floor in c.geom and target in br.m.geom_bodyid[c.geom]
+                and c.efc_address >= 0 and d.efc_force[c.efc_address] > 0
+                for c in d.contact
+            )
+            tel['height_mm'] = round(br.body_pos('target_0')[2] * 1000, 2)
         if getattr(br, 'flex', False):
             from twin.corrugation import dimensions
             shape = dimensions(br)
@@ -587,6 +618,7 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument('--stack13', action='store_true', help='запуск штатного комплекса 13_3')
+    modes.add_argument('--stack13-sonar', action='store_true', help='13_3 с виртуальными сонарами и ADS')
     modes.add_argument('--lab', action='store_true', help='свободная постановка цели и поиск по камерам')
     modes.add_argument('--oval', action='store_true', help='красный овал с укладкой в контейнер')
     modes.add_argument('--sonars', action='store_true', help='учебная сцена с тремя HC-SR04')
@@ -609,7 +641,7 @@ def main():
         Handler.index = fh.read()
     with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
         Handler.three = fh.read()
-    sim = Sim(args.variant, stack13=args.stack13, lab=args.lab, oval=args.oval, flex=args.flex, sonars=args.sonars)
+    sim = Sim(args.variant, stack13='sonar' if args.stack13_sonar else args.stack13, lab=args.lab, oval=args.oval, flex=args.flex, sonars=args.sonars)
     Handler.sim = sim
     try:
         server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)

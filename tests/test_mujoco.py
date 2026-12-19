@@ -96,9 +96,9 @@ class TestMjcf(unittest.TestCase):
 
     def test_cad_suspension(self):
         m, d = self._model('v6')
-        self.assertEqual(m.nmesh, 32)
+        self.assertEqual(m.nmesh, 37)
         self.assertEqual(m.neq, 5)
-        self.assertEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 85)
+        self.assertEqual(sum(m.geom_type == mujoco.mjtGeom.mjGEOM_MESH), 110)
         for tag in ('lf', 'lr', 'rf', 'rr'):
             self.assertEqual(m.body('wheel_' + tag).parentid[0], m.body('swing_' + tag).id)
             self.assertEqual(m.geom('m' + tag).bodyid[0], m.body('swing_' + tag).id)
@@ -141,10 +141,12 @@ class TestMjcf(unittest.TestCase):
             self.assertLess(d.site('top_'+tag).xpos[2], d.geom('upper_plate').xpos[2] - .03)
         for i in range(1,5):
             self.assertAlmostEqual(d.geom('bin_post_%d' % i).xpos[2], .1475, places=5)
-        for i in range(2):
-            for j in range(2):
-                post = d.geom(f'support_{i}_{j}')
-                self.assertGreater(abs(post.xpos[0]-d.geom('battery').xpos[0]), .015+m.geom('battery').size[0])
+        names = {m.geom(i).name for i in range(m.ngeom)}
+        self.assertFalse(any(n.startswith(('support_','front_bridge','rear_bridge')) for n in names))
+        self.assertEqual(len([n for n in names if n.startswith('axle_bolt_')]),8)
+        for tag in ('lf','rf','lr','rr'):
+            self.assertAlmostEqual(d.site('top_'+tag).xpos[2],.085)
+            self.assertAlmostEqual(d.body('swing_'+tag).xpos[2],.048)
         for camera in ('cam_near', 'cam_far'):
             z = d.camera(camera).xpos[2]
             self.assertGreater(z,.073)

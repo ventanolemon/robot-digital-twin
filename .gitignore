@@ -21,6 +21,8 @@ out/vision_grasp/*
 !out/vision_grasp/results.json
 !out/mjcf/
 out/mjcf/*
+!out/photo_audit.json
+!out/mjcf/photo_review.png
 !out/mjcf/4WD.glb
 !out/mjcf/overview.png
 !out/mjcf/front_unit.png

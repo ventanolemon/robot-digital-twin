@@ -10,7 +10,7 @@ using Kompas6API3D5COM;
 using Kompas6Constants3D;
 using KompasAPI7;
 
-class BuildCAD {
+partial class BuildCAD {
     static KompasObject app;
     static ksDocument3D doc;
     static ksPart part;
@@ -31,7 +31,9 @@ class BuildCAD {
             Console.WriteLine("Connected");
             folder = args[0];
             Directory.CreateDirectory(folder);
-            if(args.Length<3) Revision(); Meshes(args[1]);
+            if(args.Length<3) Revision();
+            else if(args[2]=="photo") PhotoSet();
+            Meshes(args[1]);
         } catch(Exception e) { Console.WriteLine(e); Environment.ExitCode=1; }
     }
 

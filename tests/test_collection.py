@@ -36,6 +36,13 @@ class TestNavigator(unittest.TestCase):
         self.assertEqual(nav.side, 1)
         self.assertEqual(nav.sweep, 0)
 
+    def test_round_ring_finishes_approach_before_lock(self):
+        nav = Navigator()
+        self.assertEqual(nav.update(Observation(.209, .038, 'near'), 0, 0, 0), (1, 1))
+        self.assertEqual(nav.update(Observation(.205, .038, 'near'), 0, 0, 0), (0, 0))
+        self.assertEqual(nav.phase, 'Остановка')
+        self.assertEqual(nav.update(Observation(.209, .038, 'near', True), 0, 0, 0), (0, 0))
+
     def test_grasp_requires_stable_chassis(self):
         nav = Navigator()
         obs = Observation(0.204, 0.038, 'near')

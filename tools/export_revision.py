@@ -99,7 +99,7 @@ render(
     '04    Опоры и крепления',
     'Четыре скользящих прижима на каждой плате. Спереди виден паз под плиту.',
     [0.512, 0.077, 0.46, 0.333],
-    r'^(?!tray_|clip_|battery_saddle|sonar_|support_|front_bridge|rear_bridge|bin_post_|standoff_|cam_mount|pivot_bracket)',
+    r'^(?!tray_|clip_|battery_saddle|sonar_|axle_bolt_|camera_shoe|shock_bracket_|servo_pivot_|bin_post_|standoff_|cam_mount|pivot_bracket)',
     [0.027, 0, 0.060],
     0.427,
     -32,

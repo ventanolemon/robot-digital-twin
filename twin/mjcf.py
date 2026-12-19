@@ -2,7 +2,7 @@
 """Генерация MJCF (MuJoCo XML) из геометрической модели.
 
 Вариант v6 — без обратной связи манипулятора; ont — с датчиками положения (потенциометрами).
-Сонары по умолчанию не устанавливаются (решение владельца от 07.12.2026).
+sonars=True включает полигон, '13_3' воспроизводит опыт Test с лучами MuJoCo.
 """
 import math
 import xml.etree.ElementTree as ET
@@ -158,6 +158,11 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     b, l1, l2, g = arm['base'], arm['link1'], arm['link2'], arm['gripper']
     mpu = next(p for p in geo['parts'] if p['name'] == 'mpu6050')
     add('      <site name="imu" pos="%s" size="0.004"/>' % f(mpu['pos']))
+    if sonars == '13_3':
+        for s in geo['sonars']:
+            yaw = math.radians(s['yaw_deg'])
+            add('      <site name="%s" pos="%s" zaxis="%.6g %.6g 0" size="0.004"/>' %
+                (s['name'], f(s['pos']), math.cos(yaw), math.sin(yaw)))
     for cam in geo['cameras']:
         q = camera_quat(0.0, cam['pitch_deg'])
         add('      <camera name="%s" pos="%s" quat="%s" fovy="%.6g"/>' % (cam['name'], f(cam['pos']), vector(q), cam['fovy_deg']))
@@ -223,7 +228,9 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         # Жёсткость серво захвата, Н/м: по умолчанию 400 — на ней считались тесты двойника. Профиль симуляции 13_3
         # ставит 4000: при 1500 за допустимые 4° набирается 1,7 Н, а кольцу 20 г нужно от 2,5 Н; при 8000 губки
         # раскачиваются. Момент упора — по паспорту MG90S.
-        add('    <position name="servo_gripper" tendon="grip" kp="%.6g" kv="4" forcerange="-%.6g %.6g" ctrlrange="0 %.6g"/>' % (grip_kp, fmax, fmax, g['open_max']))
+        # Сохраняем демпфирование, с которым проверялся захват Ø27 мм в Test.
+        grip_kv = 2 if sonars == '13_3' else 4
+        add('    <position name="servo_gripper" tendon="grip" kp="%.6g" kv="%g" forcerange="-%.6g %.6g" ctrlrange="0 %.6g"/>' % (grip_kp, grip_kv, fmax, fmax, g['open_max']))
     else:
         add('    <position name="servo_gripper" tendon="grip" kp="30" kv="0.3" forcerange="-1.5 1.5" ctrlrange="0 %.6g"/>' % g['open_max'])
     add('  </actuator>')
@@ -236,7 +243,10 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
     add('    <framepos name="tip" objtype="site" objname="grip_tip"/>')
     if sonars:
         for s in geo['sonars']:
-            add('    <user name="%s" objtype="site" objname="%s" dim="1" needstage="pos"/>' % (s['name'], s['name']))
+            if sonars == '13_3':
+                add('    <rangefinder name="%s" site="%s"/>' % (s['name'], s['name']))
+            else:
+                add('    <user name="%s" objtype="site" objname="%s" dim="1" needstage="pos"/>' % (s['name'], s['name']))
     if variant == 'ont':
         add('    <jointpos name="pot_base" joint="%s"/>' % b['joint'])
         add('    <jointpos name="pot_lower" joint="%s"/>' % l1['joint'])
@@ -284,7 +294,7 @@ def build_mjcf(geo, model, variant='v6', sonars=None, timestep=0.002, marks=Fals
         density = resv['mass'] / sum(8 * math.prod(map(float, g.get('size').split())) for g in bin_parts)
         for g in bin_parts:
             g.set('density', str(density))
-    if sonars:
+    if sonars and sonars != '13_3':
         from .sonars import install
         install(root, geo)
     ET.indent(root, space='  ')

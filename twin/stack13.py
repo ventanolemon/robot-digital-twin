@@ -2,6 +2,10 @@
 import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
+from functools import wraps
+from types import FunctionType, MethodType
 import math
 from pathlib import Path
 import struct
@@ -40,37 +44,54 @@ def build_bridge(variant, targets, bump=False, cameras=None, parts=None, grip_kp
             geo['cameras'] = cameras
         for name, pos in (parts or {}).items():
             next(part for part in geo['parts'] if part['name'] == name)['pos'] = pos
-    return MuJoCoBridge(model, variant, contacts=True, sonars=sonars, targets=targets,
-                        bump=bump, geometry=geo, grip_kp=grip_kp)
+    if sonars == '13_3':
+        # Штатная проводка испытательной сцены Test, отдельно от полигона HC-SR04.
+        for sensor, side in zip(geo['sonars'], (0, 1, -1)):
+            sensor.update(pos=[.178 if side else .164, .081 * side, .044], yaw_deg=8 * side)
+    bridge = MuJoCoBridge(model, variant, contacts=True, sonars=sonars, targets=targets,
+                          bump=bump, geometry=geo, grip_kp=grip_kp)
+    if sonars == '13_3':
+        bridge.tw.battery.soc = .95
+    return bridge
 
 
-class _SimTime:
-    """Часы симуляции для модулей комплекса: monotonic() идёт по времени двойника."""
+_clock = ContextVar('pi13_clock', default=time.monotonic)
 
-    def __init__(self, br):
-        self._br, self._real = br, time
 
+class _PiTime:
+    """Программы Pi видят время текущего стека только в пределах его вызова."""
     def monotonic(self):
-        return self._br.t
+        return _clock.get()()
 
     def __getattr__(self, name):
-        return getattr(self._real, name)
+        return getattr(time, name)
 
 
-def use_sim_clock(br):
-    """Таймеры комплекса 13_3 (time.monotonic) перевести на время симуляции.
-
-    Так прогон не зависит от скорости расчёта: «шаг — стоп — посмотрел» и импульсы поворота
-    длятся столько же секунд модельного времени, сколько на реальном роботе.
-    """
-    clock = _SimTime(br)
+def install_clock():
     for name, module in list(sys.modules.items()):
-        # Модуль мог остаться с часами прошлого заезда (серия заездов в одном процессе): их тоже меняем,
-        # иначе таймеры комплекса смотрят на остановившееся время чужого моста.
-        current = getattr(module, 'time', None)
-        if name.endswith('_ver_13') and (current is time or isinstance(current, _SimTime)):
-            module.time = clock
-    return clock
+        if name.endswith('_ver_13') and getattr(module, 'time', None) is time:
+            module.time = _PiTime()
+
+
+def timed(fn):
+    @wraps(fn)
+    def call(self, *args, **kwargs):
+        with self.clock_context():
+            return fn(self, *args, **kwargs)
+    return call
+
+
+def _configure_grasp(grasp, pre_m, tol, tol_x):
+    # Своя копия параметров у двух методов этой миссии. Исходники Pi и соседние
+    # экземпляры контроллера сохраняют штатные PRE_M и TOL_X/Z.
+    for method, params in [('plan', {'PRE_M': pre_m}),
+                           ('_fine', {'TOL_X': tol_x if tol_x is not None else tol, 'TOL_Z': tol})]:
+        overrides = {k: v for k, v in params.items() if v is not None}
+        if overrides:
+            original = getattr(grasp, method).__func__
+            scope = dict(original.__globals__, **overrides)
+            fn = FunctionType(original.__code__, scope, method, original.__defaults__, original.__closure__)
+            setattr(grasp, method, MethodType(fn, grasp))
 
 
 def i16(v):
@@ -124,6 +145,9 @@ class UnoPort:
         self.rx.extend(body)
         self.rx.append(protocol.crc8(body))
 
+    def _sonars(self, status, bad):
+        return (protocol.NO_SENSOR,) * 3, status, bad
+
     def measure(self):
         tw, u = self.tw, self.tw.uno
         # Uno двойника уже учитывает инверсию правых энкодеров. ПЛ, ПП, ЗЛ, ЗП.
@@ -138,13 +162,17 @@ class UnoPort:
         if bad:
             status |= protocol.ST_STALL
         gyro = i16(tw.mpu.gz_dps * protocol.GYRO_LSB_PER_DPS)
-        self.packet('BHHHhhhhhbbBBB', protocol.TLM_START_V5, *([protocol.NO_SENSOR] * 3),
+        dist, status, bad = self._sonars(status, bad)
+        self.packet('BHHHhhhhhbbBBB', protocol.TLM_START_V5, *dist,
                     gyro, *sides, *speeds, *pwm, status, 3, 0)
-        # Отсутствие сонаров передаётся нулевыми битами 5 и 6. Нет подмены ADS позой MuJoCo.
         self.packet('B8hB', protocol.WHL_START, *map(counter, counts), *tps, bad)
         adc = min(1023., max(0., tw.c.v(tw.n_vbus) / self.battery.ratio))
         self.packet('BHBB', protocol.BAT_START, round(16 * adc),
                     self.stops[protocol.PAR_STOP_C], self.stops[protocol.PAR_STOP_S])
+        self._adc()
+
+    def _adc(self):
+        tw = self.tw
         if tw.adc is not None:
             # Показания ADS1115 — из модели потенциометров двойника (вариант ont), а не из углов MuJoCo.
             ch = ADS_CH.get(self.ads_mux)
@@ -283,6 +311,13 @@ class Camera:
 
 
 class Stack13:
+    test = False
+    profile = 'strict'
+
+    clock_offset = 0.
+    robot_type = app.Robot
+    vision_type = staticmethod(create_vision)
+
     def __init__(self, br, folder=None, config=None, pre_m=None, far_folder=None, far_config=None,
                  sim_clock=False, frame_period=0.2, tol=None, tol_x=None, sync_frames=False):
         """far_config — конфигурация детектора дальней камеры (None — дальней камеры нет);
@@ -293,20 +328,29 @@ class Stack13:
         self.frame_period = frame_period
         self.sync_frames = sync_frames
         folder = folder or app.CALIB_DIR
-        if pre_m is not None or tol is not None or tol_x is not None:
-            import grasp_ver_13
-            if pre_m is not None:                   # точка начала доводки, м: под дальность камеры
-                grasp_ver_13.PRE_M = pre_m
-            if tol is not None:                     # допуск доводки по x и z, м (в комплексе 0,015)
-                grasp_ver_13.TOL_X = grasp_ver_13.TOL_Z = tol
-            if tol_x is not None:                   # допуск по боковому смещению, м
-                grasp_ver_13.TOL_X = tol_x
+        self.clock = (lambda: br.t + self.clock_offset) if sim_clock else time.monotonic
+        if sim_clock:
+            install_clock()
+        self._setup(folder, config, pre_m, far_folder, far_config, sim_clock, tol, tol_x)
+
+    @contextmanager
+    def clock_context(self):
+        """Сменить часы также для прямого вызова функций Pi вне команд и тиков."""
+        token = _clock.set(self.clock)
+        try:
+            yield
+        finally:
+            _clock.reset(token)
+
+    @timed
+    def _setup(self, folder, config, pre_m, far_folder, far_config, sim_clock, tol, tol_x):
+        br = self.br
         cfg = json.loads((Path(folder) / 'auto.json').read_text(encoding='utf-8'))
         if cfg['vision'] != 'vision_color_floor_ver_13' or cfg['grasp'] != 'taught':
             raise ValueError('Для профиля 13_3 ожидаются vision_color_floor_ver_13 и taught')
-        self.vision = create_vision(folder, config=config)
+        self.vision = self.vision_type(folder, config=config)
         self.vision_far = create_vision(far_folder or folder, config=far_config) if far_config else None
-        self.cam = Camera(self.vision, self.vision_far, clock=(lambda: br.t) if sim_clock else None)
+        self.cam = Camera(self.vision, self.vision_far, clock=self.clock)
         self.vision.cam = self.cam
         if self.vision_far is not None:
             self.vision_far.cam = _Source(self.cam, 'far')
@@ -316,24 +360,29 @@ class Stack13:
         self.mission = mission
         mission.clock = lambda: br.t
         if sim_clock:
-            use_sim_clock(br)
+            install_clock()  # авто и захват загружаются в build_auto
             if auto.nav is not None:
-                auto.nav.clock = lambda: br.t
+                auto.nav.clock = self.clock
         battery = app.Battery(folder)
-        self.robot = app.Robot(self.vision, auto, warnings, vmax_m_s=br.tw.P('v_max'),
-                               mission=mission, battery=battery, track_m=auto.odom.track,
-                               feedback=app.ArmFeedback(folder, clock=(lambda: br.t) if sim_clock else time.monotonic))
-        self.port = UnoPort(br.tw, battery)
-        self.link = protocol.Link(self.port)
+        _configure_grasp(auto.grasp, pre_m, tol, tol_x)
+        self.robot = self.robot_type(self.vision, auto, warnings, vmax_m_s=br.tw.P('v_max'),
+                                     mission=mission, battery=battery, track_m=auto.odom.track,
+                                     feedback=app.ArmFeedback(folder, clock=self.clock))
+        self.port, self.link = self._make_link(battery)
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='PiCamera')
         self.frame_job = None
         self.next_tick = self.next_frame = 0.
         self.error = ''
 
+    def _make_link(self, battery):
+        port = UnoPort(self.br.tw, battery)
+        return port, protocol.Link(port)
+
     @property
     def manual(self):
         return self.robot.mode == 'РУЧНОЙ'
 
+    @timed
     def command(self, name):
         r = self.robot
         r.vl = r.vr = 0
@@ -350,6 +399,7 @@ class Stack13:
                 self.mission.msg = response
         self.br.tw.pi.vl = self.br.tw.pi.vr = 0
 
+    @timed
     def step(self, manual):
         br, r = self.br, self.robot
         if self.error or br.tw.pi.offline:
@@ -381,7 +431,7 @@ class Stack13:
                 self.frame_job = None
             if self.frame_job is None and br.t + 1e-8 >= self.next_frame:
                 self.next_frame = br.t + self.frame_period
-                self.frame_job = self.pool.submit(self.cam.capture, br.m, br.d.qpos.copy(), self.vision)
+                self.frame_job = self.pool.submit(copy_context().run, self.cam.capture, br.m, br.d.qpos.copy(), self.vision)
         try:
             if self.manual:
                 r.vl, r.vr = manual['vl'], manual['vr']
@@ -397,6 +447,7 @@ class Stack13:
             br.tw.pi.vl = br.tw.pi.vr = 0
             br.tw.pi.angles[0] = r.rot_stop
 
+    @timed
     def status(self):
         r, link, m = self.robot, self.link, self.mission
         perc = r.auto.perception()
@@ -412,7 +463,7 @@ class Stack13:
         camera_error = self.cam.error or self.vision.error or (self.vision_far.error if self.vision_far else '')
         if camera_error:
             blockers.append('Камера: ' + camera_error)
-        return dict(mode=r.mode, state='Ручное управление' if self.manual else m.sub,
+        return dict(profile=self.profile, test=self.test, mode=r.mode, state='Ручное управление' if self.manual else m.sub,
                     message='' if self.manual else m.msg, pending=bool(m.pending_start and not self.manual),
                     error=self.error, blockers=blockers, warnings=r.warnings + self.vision.warnings,
                     frames=link.frames, ticks=link.wheel_cnt.copy(), tps=link.wheel_tps.copy(),
