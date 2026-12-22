@@ -178,7 +178,8 @@ class Sim:
             self.parked = None
         with self.lock:
             self.stand, self.lane = stand, lane
-            self.explorer = Gather() if stand else None
+            editing = edit_objects is not None or edit_obstacles is not None
+            self.explorer = Gather(br.area, self.explorer.localizer if editing else None) if stand else None
             self.pickup = None
             if stand:
                 self.driving_tyres, self.surface = br.tyres, br.surface
@@ -190,7 +191,7 @@ class Sim:
             self.bump = bump
             self.mode = 'scenario' if scenario else 'manual'
             self.manual = {'vl': 0.0, 'vr': 0.0, 'th': list(stack.robot.arm if stack else DRIVE_HOME if stand else HOME)}
-            if edit_objects is not None or edit_obstacles is not None:
+            if editing:
                 self.manual['th'] = old_arm
             if collection:
                 self.manual['th'] = [115., *collection.pose]
@@ -292,7 +293,8 @@ class Sim:
                 course.move(int(cmd['index']), float(cmd['x']), float(cmd['y']))
             course.edited = True
             if self.explorer:
-                self.explorer = Gather()  # edited obstacles invalidate observations
+                # Edited obstacles invalidate observations, not the position.
+                self.explorer = Gather(self.br.area, self.explorer.localizer)
                 self.explorer.memory.frame = self.br.t
             if self.collection:
                 self.collection.next_frame = self.br.t
@@ -490,6 +492,8 @@ class Sim:
         except Exception as exc:
             self.command_error = f'Ошибка навигации. {exc}'
             cmd = nav.stop('Сбой навигации')
+        if br.braking:
+            br.braking.payload = nav.payload_range(br.t)
         if cmd is not None:
             if not br.course.request_drive(*cmd):
                 cmd = nav.stop('Сработала защита')
@@ -531,6 +535,8 @@ class Sim:
             pi = br.tw.pi
             pi.vl, pi.vr = self.manual['vl'], self.manual['vr']
             if self.stand:
+                if br.fence:
+                    pi.vl, pi.vr = br.fence.limit(self.explorer.pose, br.motion.up[0], br.motion.mu, pi.vl, pi.vr)
                 pi.vl, pi.vr = approach_command(br.course, pi.vl, pi.vr)
             pi.angles = list(self.manual['th'])
         if self.stand:
@@ -694,7 +700,7 @@ class Sim:
             tel['inside'] = self.replay.delivered
         snap = {
             'tyres': br.tyres, 'surface': self.surface, 'stand': self.stand, 'lane': self.lane if self.stand == 'terrain' else None,
-            'drive': br.course.status() if self.stand else None,
+            'drive': dict(br.course.status(), fence=br.fence.reason if br.fence else None) if self.stand else None,
             'objects': stand_objects.snapshot(br) if self.stand else [],
             'obstacles': stand_obstacles.snapshot(br) if self.stand else [],
             'cargo': load_snapshot(br) if self.stand else [],

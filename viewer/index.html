@@ -571,6 +571,7 @@
               title="Серые клетки ещё не изучены. Белые свободны. Ось X направлена вправо, Y вверх."></canvas>
       <div id="nav-info"><span>Сетка 1 м</span><span id="nav-coverage"></span></div>
       <div id="nav-key" class="nav-key">
+        <span style="--swatch:#a63d17">Граница</span>
         <span style="--swatch:#254859">Преграда</span>
         <span style="--swatch:#006f67">Путь</span>
         <span style="--swatch:#235bb4">Робот</span>
@@ -2133,6 +2134,8 @@ function resetKeys() {
   driveButtons.forEach(b => b.classList.toggle('on', false));
 }
 function directionNotice(guard) {
+  if (guard?.fence === 'rear') return 'Сзади граница площадки.' + (guard.allowed?.forward ? ' Можно вперёд.' : '');
+  if (guard?.fence === 'tilt') return 'Робот накренился. Можно только съехать обратно.';
   if (!guard?.allowed || guard.allowed.forward)
     return guard?.locked ? 'Путь свободен. Задайте движение заново.' : 'Путь свободен';
   const a = guard.allowed;
@@ -2146,8 +2149,8 @@ const sonarLabel = {C:'Ц', L:'Л', R:'П'};
 function updateBraking(guard) {
   const b = guard.braking;
   const slowing = b?.phase === 'slow', braking = b?.phase === 'brake';
-  const notice = guard.allowed.forward && (slowing || braking) ? brakePhases[b.phase] : directionNotice(guard);
-  setText('drive-notice',notice, !guard.allowed.forward || braking ? 'warn' : slowing ? 'slow' : '');
+  const notice = guard.allowed.forward && !guard.fence && (slowing || braking) ? brakePhases[b.phase] : directionNotice(guard);
+  setText('drive-notice',notice, !guard.allowed.forward || guard.fence || braking ? 'warn' : slowing ? 'slow' : '');
   if (!b) return;
   setText('brake-phase',brakePhases[b.phase],braking || b.phase === 'hold' ? 'warn' : '');
   setText('brake-mu',Number.isFinite(b.mu) ? f(b.mu,2) : '—');
@@ -2223,7 +2226,18 @@ function drawTargetMemory(ctx, memory, X, Y, w, h, robot) {
 
 // Use only the controller's occupancy grid, pose, observations and plan.
 function drawNavigationMap(nav, memory = []) {
-  const {width, height, resolution, grid, origin:[x0,y0], pose:[x,y,yaw]} = nav;
+  const {resolution, grid, pose:[x,y,yaw]} = nav;
+  // Show the work area with a narrow margin, not the whole odometry grid.
+  let first = 0, below = 0, width = nav.width, height = nav.height;
+  if (nav.area) {
+    const [l,r,b,t] = nav.area, edge = .16;
+    const at = (v,o,n) => Math.max(0,Math.min(n,Math.floor((v-o)/resolution+1e-6)));
+    first = at(l-edge,nav.origin[0],nav.width);
+    below = at(b-edge,nav.origin[1],nav.height);
+    width = at(r+edge,nav.origin[0],nav.width)-first+1;
+    height = at(t+edge,nav.origin[1],nav.height)-below+1;
+  }
+  const x0 = nav.origin[0]+first*resolution, y0 = nav.origin[1]+below*resolution;
   const canvas = $('nav-map'), ctx = canvas.getContext('2d');
   const cell = Math.max(1,Math.floor(448/Math.max(width,height)));
   const w = width*cell, h = height*cell, px = cell/resolution;
@@ -2232,7 +2246,7 @@ function drawNavigationMap(nav, memory = []) {
   ctx.fillStyle = '#cedbe2';
   ctx.fillRect(0,0,w,h);
   for (let row=0; row<height; row++) for (let col=0; col<width; col++) {
-    const p = grid[row*width+col];
+    const p = grid[(row+below)*nav.width+col+first] ?? -1;
     if (p < 0) continue;
     ctx.fillStyle = p >= 65 ? '#254859' : p <= 35 ? '#fff' : '#92aab5';
     ctx.fillRect(col*cell,h-(row+1)*cell,cell,cell);
@@ -2243,6 +2257,12 @@ function drawNavigationMap(nav, memory = []) {
   ctx.strokeStyle = '#44607755';
   ctx.lineWidth = 1;
   ctx.stroke();
+  if (nav.area) {
+    const [l,r,b,t] = nav.area;
+    ctx.strokeStyle = '#a63d17';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(X(l),Y(t),(r-l)*px,(t-b)*px);
+  }
   if (nav.path?.length) {
     ctx.beginPath();
     ctx.moveTo(X(x),Y(y));

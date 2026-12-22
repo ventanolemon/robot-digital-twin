@@ -145,6 +145,10 @@ def driving_scene(variant, stand, lane='hill', tyres='tread', surface='dry', ada
         br.mujoco.mj_forward(br.m, br.d)
     from .stand_obstacles import cube_base
     br.stand, br.partitions, br.stand_specs = stand, partitions, objects
+    # Размеры площадки и место старта задаёт оператор. Карта начинается в точке старта.
+    from .workspace import Fence, WorkArea
+    br.area = WorkArea.around(ROOM, (0., LANES[lane] if stand == 'terrain' else 0.))
+    br.fence = Fence(br.area, br.tw.P('v_max')) if adaptive else None
     configure(br, stand, objects)
     br.course = Course(br, 'clear', position_check=lambda x, y, h: cube_base(br, x, y, h))
     if blocks is None:

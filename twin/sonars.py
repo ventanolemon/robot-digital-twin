@@ -117,7 +117,7 @@ def measure(br):
     if guard:
         limits = guard.limits(br, br.tw.uno.sonar_mm)
         set_zones(br.tw, [0 < dist < NO_ECHO_MM and dist <= limit
-                          for dist, limit in zip(br.tw.uno.sonar_mm, limits)])
+                          for dist, limit in zip(guard.checked, limits)])
         guard.record(br)
         if getattr(br, 'course', None):
             br.course.limits = limits

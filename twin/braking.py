@@ -1,6 +1,8 @@
 """Прогноз остановки на ручных стендах. Внутри расчёта единицы СИ."""
 import math
 
+NO_ECHO = 9990  # мм, как sonars.NO_ECHO_MM
+
 
 # Запас от акустического окна до препятствия и гистерезис при отходе, мм.
 CLEARANCE_MM = (150, 125, 125)
@@ -55,6 +57,8 @@ class BrakeGuard:
         self.previous_xy = None
         self.quiet = 0.
         self.driving = False
+        # Ближний и дальний край кольца, к которому робот подъезжает по камерам, мм.
+        self.payload = None
 
     def command(self, vl, vr):
         self.slow = False
@@ -121,6 +125,14 @@ class BrakeGuard:
         br.tw.hill_hold = self.hold_pwm
         # Продольная скорость центра и двух внешних краёв бампера.
         speeds = (v, v - .112 * yaw, v + .112 * yaw)
+        # На рельефе нижний край луча видит кольцо, лежащее на полу. Подъезд
+        # разрешён только к эху, которое лежит в пределах кольца по камере.
+        # Робот останавливается перед центром кольца, поэтому предмет сразу
+        # за ним недостижим. Любое другое эхо по-прежнему вызывает торможение.
+        if self.payload is not None:
+            low, high = self.payload
+            mm = [NO_ECHO if low <= dist <= high else dist for dist in mm]
+        self.checked = tuple(mm)
         paths = [1000 * stopping_path(vi, self.mu, self.delay, self.grade) for vi in speeds]
         thresholds = [base + math.ceil(path) for base, path in zip(CLEARANCE_MM, paths)]
         self.room = max(0, min(dist - base for dist, base in zip(mm, CLEARANCE_MM))) / 1000

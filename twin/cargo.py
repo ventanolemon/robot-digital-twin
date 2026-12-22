@@ -62,6 +62,20 @@ def contained(br, index):
     return ids is not None and _inside(br, ids)
 
 
+def centre(br, index):
+    """Middle of the loop in chassis axes."""
+    return capsule_bounds(br, _sections(br, index))[0].mean(axis=0)
+
+
+def highest(br, index):
+    """Highest section in chassis axes and its height above the rim, m."""
+    ids = _sections(br, index)
+    centers, extent, _, high = capsule_bounds(br, ids)
+    k = int(np.argmax(centers[:, 2] + extent[:, 2]))
+    return (float(centers[k, 0]), float(centers[k, 1]),
+            float(centers[k, 2] + extent[k, 2] - high[2]))
+
+
 def _settled(br, ids, bottom, twist):
     mj, m, d = br.mujoco, br.m, br.d
     velocities = np.empty((len(ids), 6))

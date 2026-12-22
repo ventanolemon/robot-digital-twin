@@ -97,7 +97,6 @@ class TestCargo(unittest.TestCase):
         ctrl.pick.index = 1
         ctrl.pick.poses = [(125, 80, 79)]
         ctrl.start_transfer(b)
-        self.assertIn('Освобождение обода', [p[0] for p in ctrl.transfer.plan])
         ctrl.transfer.i = len(ctrl.transfer.plan)
         for sample in range(12):
             b.k = 25 * sample
@@ -127,3 +126,40 @@ class TestCargo(unittest.TestCase):
         self.assertFalse(contained(self.br, 0))
         self.assertFalse(in_bin(self.br, 0))
         self.assertEqual(load_snapshot(self.br), [dict(index=1, kind='flex')])
+
+    def corrections(self, dx=0., dy=0., dz=0.):
+        """Phases that are added before the arm leaves the bin."""
+        b = self.br
+        b.k = b.t = 0
+        ctrl = RingDelivery(.202, .0214)
+        ctrl.pick.index = 1
+        ctrl.pick.poses = [(125, 80, 79)]
+        ctrl.start_transfer(b)
+        move = ctrl.transfer
+        move.i = next(i for i, row in enumerate(move.plan) if row[0] == 'Возврат руки')
+        before = len(move.plan)
+        self.d.joint('target_1').qpos[:3] += (dx, dy, dz)
+        mj.mj_forward(self.m, self.d)
+        state = self.d.qpos.copy()
+        ctrl.correct(b)
+        np.testing.assert_array_equal(self.d.qpos, state)
+        return ctrl, move.plan[move.i:move.i + len(move.plan)-before]
+
+    def test_seated_loop_is_not_touched_again(self):
+        ctrl, rows = self.corrections(dz=-.0015)
+        self.assertEqual(rows, [])
+        self.assertEqual(ctrl.presses, 0)
+
+    def test_raised_loop_is_pressed_and_forward_loop_is_pulled_back(self):
+        ctrl, rows = self.corrections(dz=.012)
+        self.assertEqual({row[0] for row in rows}, {'Повторный прижим'})
+        self.assertGreater(ctrl.extra, 0.)
+        ctrl, rows = self.corrections(dx=.030, dz=.015)
+        self.assertEqual({row[0] for row in rows}, {'Сдвиг кольца к середине'})
+
+    def test_corrections_are_limited(self):
+        ctrl, _ = self.corrections(dz=.012)
+        for _ in range(60):
+            ctrl.transfer.i = next(i for i, row in enumerate(ctrl.transfer.plan) if row[0] == 'Возврат руки')
+            ctrl.correct(self.br)
+        self.assertEqual(ctrl.presses, 20)

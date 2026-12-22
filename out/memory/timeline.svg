@@ -20,52 +20,50 @@
 <text x="856.0" y="59" font-size="14" text-anchor="middle">58.0 с</text>
 <text x="24" y="94" font-size="16" font-weight="bold">№ 1</text>
 <path d="M107.3 89 H108.0" stroke="#2460bd" stroke-width="10"/>
-<path d="M108.0 89 H131.9" stroke="#2460bd" stroke-width="10"/>
-<path d="M131.9 89 H136.4" stroke="#2460bd" stroke-width="10"/>
-<path d="M136.4 89 H136.4" stroke="#6744b1" stroke-width="10"/>
-<path d="M136.4 89 H179.1" stroke="#6744b1" stroke-width="10"/>
-<path d="M179.1 89 H190.5" stroke="#6744b1" stroke-width="10"/>
-<path d="M190.5 89 H191.4" stroke="#6744b1" stroke-width="10"/>
-<path d="M191.4 89 H212.1" stroke="#6744b1" stroke-width="10"/>
-<path d="M212.1 89 H254.1" stroke="#6744b1" stroke-width="10"/>
-<path d="M254.1 89 H259.9" stroke="#6744b1" stroke-width="10"/>
-<path d="M259.9 89 H272.2" stroke="#6744b1" stroke-width="10"/>
-<path d="M272.2 89 H272.3" stroke="#6744b1" stroke-width="10"/>
-<path d="M272.3 89 H288.4" stroke="#6744b1" stroke-width="10"/>
-<path d="M288.4 89 H331.0" stroke="#6744b1" stroke-width="10"/>
-<path d="M331.0 89 H347.8" stroke="#6744b1" stroke-width="10"/>
-<path d="M347.8 89 H354.9" stroke="#6744b1" stroke-width="10"/>
-<path d="M354.9 89 H856.0" stroke="#08734c" stroke-width="10"/>
-<circle cx="272.3" cy="89" r="7" fill="#08734c"/>
-<text x="887" y="94" font-size="15">12.86 с</text>
+<path d="M108.0 89 H133.2" stroke="#2460bd" stroke-width="10"/>
+<path d="M133.2 89 H138.3" stroke="#2460bd" stroke-width="10"/>
+<path d="M138.3 89 H138.4" stroke="#6744b1" stroke-width="10"/>
+<path d="M138.4 89 H181.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M181.0 89 H192.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M192.1 89 H193.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M193.3 89 H214.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M214.0 89 H256.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M256.0 89 H261.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M261.2 89 H272.7" stroke="#6744b1" stroke-width="10"/>
+<path d="M272.7 89 H273.5" stroke="#6744b1" stroke-width="10"/>
+<path d="M273.5 89 H289.6" stroke="#6744b1" stroke-width="10"/>
+<path d="M289.6 89 H332.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M332.3 89 H349.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M349.1 89 H356.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M356.2 89 H856.0" stroke="#08734c" stroke-width="10"/>
+<circle cx="272.7" cy="89" r="7" fill="#08734c"/>
+<text x="887" y="94" font-size="15">12.89 с</text>
 <text x="24" y="132" font-size="16" font-weight="bold">№ 2</text>
-<path d="M380.8 127 H417.0" stroke="#9eafbd" stroke-width="10"/>
-<path d="M417.0 127 H417.7" stroke="#2460bd" stroke-width="10"/>
-<path d="M417.7 127 H440.3" stroke="#2460bd" stroke-width="10"/>
-<path d="M440.3 127 H440.9" stroke="#2460bd" stroke-width="10"/>
-<path d="M440.9 127 H488.8" stroke="#2460bd" stroke-width="10"/>
-<path d="M488.8 127 H493.3" stroke="#2460bd" stroke-width="10"/>
-<path d="M493.3 127 H493.3" stroke="#6744b1" stroke-width="10"/>
-<path d="M493.3 127 H536.2" stroke="#6744b1" stroke-width="10"/>
-<path d="M536.2 127 H547.7" stroke="#6744b1" stroke-width="10"/>
-<path d="M547.7 127 H548.3" stroke="#6744b1" stroke-width="10"/>
-<path d="M548.3 127 H569.0" stroke="#6744b1" stroke-width="10"/>
-<path d="M569.0 127 H611.0" stroke="#6744b1" stroke-width="10"/>
-<path d="M611.0 127 H616.8" stroke="#6744b1" stroke-width="10"/>
-<path d="M616.8 127 H629.1" stroke="#6744b1" stroke-width="10"/>
-<path d="M629.1 127 H636.2" stroke="#6744b1" stroke-width="10"/>
-<path d="M636.2 127 H636.5" stroke="#6744b1" stroke-width="10"/>
-<path d="M636.5 127 H647.2" stroke="#6744b1" stroke-width="10"/>
-<path d="M647.2 127 H665.3" stroke="#6744b1" stroke-width="10"/>
-<path d="M665.3 127 H671.8" stroke="#6744b1" stroke-width="10"/>
-<path d="M671.8 127 H678.2" stroke="#6744b1" stroke-width="10"/>
-<path d="M678.2 127 H694.4" stroke="#6744b1" stroke-width="10"/>
-<path d="M694.4 127 H737.1" stroke="#6744b1" stroke-width="10"/>
-<path d="M737.1 127 H753.9" stroke="#6744b1" stroke-width="10"/>
-<path d="M753.9 127 H760.9" stroke="#6744b1" stroke-width="10"/>
-<path d="M760.9 127 H856.0" stroke="#08734c" stroke-width="10"/>
-<circle cx="636.5" cy="127" r="7" fill="#08734c"/>
-<text x="887" y="132" font-size="15">41.02 с</text>
+<path d="M382.1 127 H418.3" stroke="#9eafbd" stroke-width="10"/>
+<path d="M418.3 127 H419.0" stroke="#2460bd" stroke-width="10"/>
+<path d="M419.0 127 H441.6" stroke="#2460bd" stroke-width="10"/>
+<path d="M441.6 127 H442.2" stroke="#2460bd" stroke-width="10"/>
+<path d="M442.2 127 H481.0" stroke="#2460bd" stroke-width="10"/>
+<path d="M481.0 127 H482.3" stroke="#2460bd" stroke-width="10"/>
+<path d="M482.3 127 H490.1" stroke="#2460bd" stroke-width="10"/>
+<path d="M490.1 127 H494.6" stroke="#2460bd" stroke-width="10"/>
+<path d="M494.6 127 H494.6" stroke="#6744b1" stroke-width="10"/>
+<path d="M494.6 127 H537.5" stroke="#6744b1" stroke-width="10"/>
+<path d="M537.5 127 H548.6" stroke="#6744b1" stroke-width="10"/>
+<path d="M548.6 127 H549.6" stroke="#6744b1" stroke-width="10"/>
+<path d="M549.6 127 H570.2" stroke="#6744b1" stroke-width="10"/>
+<path d="M570.2 127 H612.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M612.3 127 H618.1" stroke="#6744b1" stroke-width="10"/>
+<path d="M618.1 127 H630.4" stroke="#6744b1" stroke-width="10"/>
+<path d="M630.4 127 H646.5" stroke="#6744b1" stroke-width="10"/>
+<path d="M646.5 127 H667.9" stroke="#6744b1" stroke-width="10"/>
+<path d="M667.9 127 H760.3" stroke="#6744b1" stroke-width="10"/>
+<path d="M760.3 127 H803.0" stroke="#6744b1" stroke-width="10"/>
+<path d="M803.0 127 H819.8" stroke="#6744b1" stroke-width="10"/>
+<path d="M819.8 127 H826.8" stroke="#6744b1" stroke-width="10"/>
+<path d="M826.8 127 H856.0" stroke="#08734c" stroke-width="10"/>
+<circle cx="667.9" cy="127" r="7" fill="#08734c"/>
+<text x="887" y="132" font-size="15">43.46 с</text>
 <circle cx="32" cy="200" r="6" fill="#9eafbd"/>
 <text x="47" y="205" font-size="15">В памяти</text>
 <circle cx="226" cy="200" r="6" fill="#bc6319"/>

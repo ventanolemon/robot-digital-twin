@@ -18,7 +18,7 @@ class MotionEstimate:
         self.x = self.y = self.yaw = 0.
         self.up = (0., 0., 1.)
         self.mu, self.confidence = PRIOR, 0.
-        self.slip = self.grade = self.rest = 0.
+        self.slip = self.grade = self.rest = self.rolling = 0.
         self.wheel_slip = [0.] * 4
         self.history = deque()
         self.traction = self.mean_v = self.spin = 0.
@@ -64,19 +64,26 @@ class MotionEstimate:
         impulse = (G*ax - radial) * dt - (lever - self.lever)
         self.lever = lever
         before = self.velocity
-        self.velocity += impulse - G * self.up[0] * dt
+        # In rotating body axes a sideways slide v_y changes the forward speed
+        # by w_z * v_y. The skid-steer centre slides at -pivot * w_z.
+        self.velocity += impulse - (G * self.up[0] + self.pivot * wz * wz) * dt
         self.velocity = min(1.6, max(-1.6, self.velocity))
         delta = .5 * (self.velocity + before) * dt
         self.mean_v += delta
         self.traction += impulse
         self.spin += abs(wz) * dt
-        angle = self.yaw + .5 * wz * dt
+        # On a slope the body Z axis is not vertical. Project the rates onto the
+        # true vertical for the heading and the path onto the floor plan.
+        level = math.sqrt(max(.05, 1 - self.up[0]**2))
+        turn = (wy*self.up[1] + wz*self.up[2]) / level**2 * dt
+        delta *= level
+        angle = self.yaw + .5 * turn
         # The estimated centre of rotation of this skid-steer chassis is
         # ahead of its origin. Keep this calibration out of braking.
         sideways = -self.pivot * wz * dt
         self.x += delta * math.cos(angle) - sideways * math.sin(angle)
         self.y += delta * math.sin(angle) + sideways * math.cos(angle)
-        self.yaw = math.remainder(self.yaw + wz * dt, math.tau)
+        self.yaw = math.remainder(self.yaw + turn, math.tau)
         if t - self.start >= .020 - 1e-9:
             self._fuse(t, counts)
 
@@ -103,7 +110,14 @@ class MotionEstimate:
             self.wheel_slip[i] += weight * (abs(speed - longitudinal) - self.wheel_slip[i])
         # Correct slow inertial drift only while rolling. A locked wheel
         # must not force the estimated chassis speed to zero.
-        if abs(residual) < .075:
+        # Sliding tyres always carry friction. With almost no longitudinal
+        # force the wheels must be rolling, so a persistent mismatch is an
+        # error of the inertial speed. Without this the gate never reopens.
+        # A single spinning wheel is no evidence, compare the axles of each side.
+        paired = max(abs(speeds[0]-speeds[2]), abs(speeds[1]-speeds[3])) < .075
+        coasting = paired and abs(effort + self.grade) < .05 and abs(effort) < .10
+        self.rolling = self.rolling + dt if coasting else 0.
+        if abs(residual) < .075 or self.rolling > .10:
             self.velocity += .24 * residual
         if abs(wheel) < .012 and abs(effort + self.grade) < .06 and turning < .07:
             self.rest += dt

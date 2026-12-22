@@ -6,8 +6,8 @@
       0.0214
     ],
     "target_m": [
-      0.3420570794571616,
-      0.02100819711913507
+      0.34205707990912404,
+      0.021007970341350584
     ],
     "decision_s": 0.202,
     "error_mm": 2.1,
@@ -28,13 +28,13 @@
       0.72
     ],
     "target_m": [
-      0.12452861328712558,
-      0.7824873251156694
+      0.11461487493934186,
+      0.7633775803420398
     ],
     "decision_s": 2.752,
-    "error_mm": 62.7,
-    "coverage_m2": 3.38,
-    "pose_error_mm": 18.8,
+    "error_mm": 43.7,
+    "coverage_m2": 3.32,
+    "pose_error_mm": 6.6,
     "travel_m": 0.367,
     "contact": false,
     "phases": [
@@ -51,13 +51,13 @@
       0.68
     ],
     "target_m": [
-      -0.43205639204459545,
-      0.7459430131272402
+      -0.42656886442113984,
+      0.7147464277473975
     ],
     "decision_s": 3.652,
-    "error_mm": 73.3,
-    "coverage_m2": 4.33,
-    "pose_error_mm": 34.4,
+    "error_mm": 43.7,
+    "coverage_m2": 4.24,
+    "pose_error_mm": 1.8,
     "travel_m": 0.526,
     "contact": false,
     "phases": [
@@ -74,14 +74,14 @@
       0
     ],
     "target_m": [
-      1.247941762173295,
-      0.001157757627490099
+      1.2299214227611757,
+      0.0011474561423425202
     ],
     "decision_s": 3.302,
-    "error_mm": 48.0,
-    "coverage_m2": 1.16,
-    "pose_error_mm": 23.6,
-    "travel_m": 0.651,
+    "error_mm": 29.9,
+    "coverage_m2": 1.11,
+    "pose_error_mm": 1.5,
+    "travel_m": 0.646,
     "contact": false,
     "phases": [
       "Осмотр",
@@ -94,16 +94,14 @@
     "case": "empty",
     "ring_m": null,
     "target_m": null,
-    "decision_s": 8.274,
+    "decision_s": 5.904,
     "error_mm": null,
-    "coverage_m2": 10.25,
-    "pose_error_mm": 28.4,
-    "travel_m": 1.007,
+    "coverage_m2": 9.93,
+    "pose_error_mm": 6.8,
+    "travel_m": 0.708,
     "contact": false,
     "phases": [
       "Осмотр",
-      "Поворот к цели",
-      "К границе карты",
       "Поворот к цели",
       "К границе карты"
     ]

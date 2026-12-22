@@ -73,3 +73,33 @@ class TestMotion(unittest.TestCase):
         rows[20]['enc_lf'] = 10
         with self.assertRaises(ValueError):
             list(replay(rows,.0005,(0,0,0),(1,2,3),1.,.044))
+
+    def test_speed_error_after_a_turn_is_corrected_while_rolling(self):
+        # A wrong inertial speed used to stay outside the gate for good.
+        m = MotionEstimate(.0005)
+        for k in range(120):
+            m.sample(k*.01, (0,0,1000), (0,0,0), [k*10]*4)
+            if k == 20:
+                m.velocity = .95
+        self.assertAlmostEqual(m.wheel_speed,.5,places=2)
+        self.assertAlmostEqual(m.velocity,.5,delta=.03)
+
+    def test_sideways_slide_in_a_turn_is_not_forward_speed(self):
+        # At a constant rate the centre slides at -pivot * w. The accelerometer
+        # at the origin then measures the centripetal part of this motion.
+        m = MotionEstimate(.0005, imu=(0.,0.,0.), pivot=.065)
+        w = 2.
+        for k in range(200):
+            m.sample(k*.01, (1000*.065*w*w/9.81,0,1000), (0,0,math.degrees(w)),
+                     [-k*4,k*4,-k*4,k*4])
+        self.assertLess(abs(m.velocity),.02)
+
+    def test_heading_on_a_slope(self):
+        m = MotionEstimate(.0005)
+        tilt = math.radians(9)
+        m.up = (0.,math.sin(tilt),math.cos(tilt))
+        # Vertical rotation of 1 rad/s in the axes of a rover rolled by 9 degrees.
+        for k in range(101):
+            m.sample(k*.01, (0,1000*math.sin(tilt),1000*math.cos(tilt)),
+                     (0,math.degrees(math.sin(tilt)),math.degrees(math.cos(tilt))), [0]*4)
+        self.assertAlmostEqual(m.yaw,.99,delta=.012)
