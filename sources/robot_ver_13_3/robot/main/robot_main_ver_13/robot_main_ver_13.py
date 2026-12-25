@@ -207,7 +207,11 @@ def start_stream(robot, port=8000):
             img = cv2.hconcat([near, cv2.resize(far, (width, near.shape[0]))])
         else:
             img = (near if near is not None else far).copy()
-        cv2.putText(img, f'{robot.auto_state}', (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+        if hasattr(robot, 'point_status'):
+            from point_station_ver_13 import draw_points
+            draw_points(img, robot.point_status)
+        else:
+            cv2.putText(img, f'{robot.auto_state}', (8, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
         return cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 70])[1].tobytes()
 
     class H(BaseHTTPRequestHandler):
@@ -236,6 +240,8 @@ def start_stream(robot, port=8000):
                 data = {'near_ok': bool(perc and perc.near_ok), 't': perc.t if perc else None,
                         'targets': [dict(color=o.color, x_m=o.x, z_m=o.z, phi_deg=o.phi)
                                     for o in perc.tubes] if perc else []}
+                if hasattr(robot, 'point_status'):
+                    data['points'] = robot.point_status
                 self.payload('application/json; charset=utf-8', json.dumps(data, ensure_ascii=False).encode())
             elif self.path == '/s':
                 self.send_response(200)
@@ -892,7 +898,32 @@ def main():
     ap.add_argument('--no-pad', action='store_true', help='не искать пульт')
     ap.add_argument('--calib', default=CALIB_DIR, help='папка калибровок (по умолчанию calib/data/ в корне комплекса)')
     ap.add_argument('--no-journal', action='store_true', help='не вести CSV-журнал')
+    ap.add_argument('--points', choices=('observe', 'watch', 'monitor', 'calibrate', 'teach', 'check', 'run'),
+                    help='стационарный захват с фиксированным CH8, отдельно от миссии')
+    ap.add_argument('--point-name', help='имя записываемой или проверяемой точки')
+    ap.add_argument('--point-config', help='профиль ближней камеры для --points')
+    ap.add_argument('--point-url', help='для observe адрес штатного наблюдателя, по умолчанию http://127.0.0.1:8000')
+    ap.add_argument('--base-mark', action='store_true', help='CH11 механически зафиксирован на измеренной метке')
+    ap.add_argument('--elbow-mounted', action='store_true',
+                    help='подтверждаю установку сервы CH8 и проводку CH4/8/6 на AIN0/1/2')
+    ap.add_argument('--seconds', type=float, help='длительность --points watch, monitor или observe')
     args = ap.parse_args()
+    if args.points:
+        if args.auto or args.sim or args.no_vision or args.grasp or args.vision or args.release:
+            ap.error('--points работает отдельно от миссии и использует vision_color_floor_ver_13')
+        if args.points == 'teach' and not args.point_name:
+            ap.error('для обучения укажите --point-name')
+        if args.points == 'observe' and any((args.port, args.stream, args.point_config, args.color, args.base_mark)):
+            ap.error('observe только читает /vision.json. Допустимы --point-url, --seconds, --calib и --point-name')
+        if args.points != 'observe' and args.point_url:
+            ap.error('--point-url только для --points observe')
+        if args.points not in ('watch', 'observe') and not args.port:
+            ap.error('для POINT_GRASP укажите порт Uno явно')
+        from point_station_ver_13 import run_points
+        # Важно выйти до штатного открытия USB, команд ПИД, HOME и обработчика выхода.
+        raise SystemExit(run_points(args, start_stream))
+    if args.point_name or args.point_config or args.point_url or args.base_mark or args.elbow_mounted or args.seconds is not None:
+        ap.error('для параметров точек укажите --points')
 
     world, vision, warnings = None, None, []
     try:

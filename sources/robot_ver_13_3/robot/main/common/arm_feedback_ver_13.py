@@ -88,9 +88,12 @@ class ArmFeedback:
         return {ch: v for ch, (t, v) in self.samples.items() if now - t <= MAX_AGE}
 
     def pose(self):
+        return self.pose_from(self.raw())
+
+    def pose_from(self, raw):
+        """Одна шкала для текущих замеров и набора, подобранного ко времени кадра."""
         if self.config_error:
             return None, self.config_error
-        raw = self.raw()
         angles = []
         for ch in CHANNELS:
             if ch not in raw:

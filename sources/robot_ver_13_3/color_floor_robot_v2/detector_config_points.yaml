@@ -1,0 +1,53 @@
+# Профиль робота Raspberry Pi Camera. Не используйте калибровки ноутбука.
+camera:
+  backend: picamera2           # picamera2 | auto | opencv
+  opencv_index: 0
+  width: 1280
+  height: 960
+  fps: 15
+  warmup_s: 1.5
+  full_fov_sensor_mode: true
+  rotate_180: true             # сырой кадр перевёрнут; зрение робота поворачивает его так же
+  flip_horizontal: false
+  flip_vertical: false
+  controls: {}
+
+calibration:
+  intrinsics_file: camera_intrinsics_raspberry_pi.json
+  floor_file: floor_near_20261214_145221.json
+
+mount:
+  height_cm: 12.5              # высота оптического центра объектива над полом; справочная величина
+
+floor_calibration:
+  # Ближняя сетка 14.12.2026, координаты листа в см. Привязка к руке задаётся отдельно.
+  points_cm: [[-5, 2.5], [-2, 2.5], [2, 2.5], [5, 2.5], [-5, 7], [-2, 7], [2, 7], [5, 7], [-5, 11.5], [-2, 11.5], [2, 11.5], [5, 11.5]]
+
+robot_frame:
+  yaw_deg: 0.0
+  offset_x_cm: 0.0
+  offset_y_cm: 0.0
+
+detection:
+  # При перекрытии обода выбирать только видимую левую полосу в средней части.
+  point_partial_left: true
+  blur_ksize: 5
+  morph_open: 3
+  morph_close: 5
+  open_iterations: 1
+  close_iterations: 1
+  min_area_px: 60
+  max_area_px: 0
+  min_fill_ratio: 0.10
+  reject_border_touch: true
+  roi: null
+  contact_band_ratio: 0.04
+  contact_band_min_px: 2
+
+stabilization:
+  median_window: 5
+  ema_alpha: 0.50
+  max_jump_cm_per_s: 350.0
+  jump_margin_cm: 4.0
+  max_consecutive_rejects: 2
+  reset_after_lost_frames: 5

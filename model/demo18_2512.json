@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "source": "https://git.kruglov.ai/ratio-club/robot-sborshchik-wiki/-/blob/main/events/tests/general/2026-12-25-46.md",
+  "time": "seconds from Pi boot",
+  "kernel_intervals_s": [
+    [
+      16.476925,
+      18.49297
+    ],
+    [
+      476.12508,
+      480.161055
+    ],
+    [
+      562.81306,
+      760.380932
+    ]
+  ],
+  "panels": [
+    {
+      "camera": true,
+      "start_s": 560.36,
+      "fault_s": 686.682,
+      "last_mv": [
+        378,
+        3285,
+        2277
+      ]
+    },
+    {
+      "camera": false,
+      "start_s": 869.236,
+      "fault_s": 921.205,
+      "last_mv": [
+        459,
+        3282,
+        2265
+      ]
+    }
+  ],
+  "history_only": {
+    "first_s": 1051.428877306,
+    "last_s": 1310.928916218,
+    "samples": 520,
+    "flags": "0x50000"
+  },
+  "assumed": {
+    "source_drop_v": 0.39,
+    "delay_s": 0.12,
+    "pause_after": 12,
+    "gap_s": 0.12,
+    "replay_lead_s": 0.095,
+    "extra_monitor_s": 4,
+    "camera_windows_s": [[561.473593, 758.0], [1005.931672, 1146.23]],
+    "native_uart_processing_cycles": 640,
+    "max_step_s": 0.01
+  }
+}

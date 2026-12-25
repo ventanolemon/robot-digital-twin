@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""Ручное управление 1010. Подключение к монитору никогда не открывает USB."""
+import argparse
+import json
+import os
+from pathlib import Path
+from statistics import median
+import select
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.request import ProxyHandler, build_opener
+
+MAIN = Path(__file__).resolve().parent/'robot/main'
+sys.path[:0] = [str(MAIN/s) for s in ('common','manipulator')]
+from arm_feedback_ver_13 import ArmFeedback, CHANNELS
+from control_points_ver_13 import NAME
+from point_mv_ver_13 import BAND, Profile, Replay, Jog, acquire, require, stable, vector, current, near
+from robot_common_ver_13 import Link, LIMITS
+from point_mv_ver_13 import FeedbackGap, Teach, SCANS
+
+DIR = Path.home()/'.robot-manual13'/'data'
+PORT = '/dev/ttyACM0'
+HTTP = build_opener(ProxyHandler({}))
+HELP = """РУЧНОЙ ПУЛЬТ 13.3   CH4 плечо | CH8 удержание | CH6 губки
+Команда + Enter. P показания, LIST точки, K имя запись, CHECK имя проверка.
+До включения управления при шуме CH8 команда K сохраняет только черновик.
+ARM ручные шаги W/S плечо +1/-1, O/C губки +1/-1. GO имя возврат со старта.
+CAL q4 q8 q6 — измерить пять пар от проверенного старта без сервотестера.
+При пропуске показаний ждите. После восстановления GO продолжает только R + Enter.
+X + Enter или Ctrl+C прекращают передачу. Последний ШИМ может сохраниться.
+Снятие силового питания выполняется отдельным выключателем на опоре."""
+
+
+def store(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', encoding='utf8', dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        json.dump(data, f, ensure_ascii=False, indent=2, allow_nan=False)
+    try:
+        os.link(tmp, path)  # не затирать даже при конкурирующей записи
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf8'))
+
+
+def point_path(name):
+    require(NAME.fullmatch(name), 'Имя точки — до 18 букв, цифр, дефисов или подчёркиваний')
+    return DIR/'points'/(name+'.json')
+
+
+def profile():
+    path = DIR/'profile.json'
+    require(path.is_file(), 'Нет измеренного старта и пределов CH4/6, команды удержания CH8')
+    return Profile.load(read(path))
+
+
+def setup():
+    """Ввод уже измеренных пар с внешнего стенда. Доступа к USB нет."""
+    require(not (DIR/'profile.json').exists(),'Профиль уже существует. Проверьте его в статусе.')
+    print('Без USB. Только для ранее проверенных пар задания Uno 1010 и мВ этой сборки.')
+    print('Не вводите угол звена, микросекунды или значения двойника. Enter для отмены.')
+    data = dict(version=1,source='measured_1010',channels=list(CHANNELS))
+    for ch, title in ((4,'старт'),(8,'удержание'),(6,'открыты'),(4,'предел'),(6,'предел')):
+        row = input(f'CH{ch} {title} — команда и мВ через пробел > ').split()
+        require(len(row)==2,'Нужны два целых числа. Файл не записан')
+        data.setdefault(f'CH{ch}',[]).append(list(map(int,row)))
+    p = Profile.load(data)
+    print('CH4/8/6. Старт',p.start,p.hold,'мВ. Пределы',p.end,p.edge,'мВ')
+    require(input('Пары сверены на этой сборке. Записать вводом SAVE > ').strip()=='SAVE','Отменено')
+    store(DIR/'profile.json',data)
+    print('Профиль записан. Перед запуском проверьте старт через P.')
+
+
+def show_points():
+    names = sorted(p.stem for p in (DIR/'points').glob('*.json'))
+    print('Точки M', ', '.join(names) if names else 'нет')
+    print('Профиль', 'есть' if (DIR/'profile.json').is_file() else 'нужна калибровка CAL или ввод измеренных пар')
+    print('Черновики', ', '.join(sorted(p.stem for p in (DIR/'drafts').glob('*.json'))) or 'нет')
+
+
+def save_point(name, p, scans):
+    goal = p.validate(stable(scans))
+    store(point_path(name), dict(kind='measured_M_1010',name=name,channels=list(CHANNELS),
+                                 mv=goal,scans=scans,profile=p.tag))
+    return goal
+
+
+def passive_measurement(scans):
+    """Для P и черновиков до подачи ШИМ. Исходные отсчёты сохраняются целиком."""
+    require(len(scans)==SCANS, 'Нужны пять полных обходов датчиков')
+    columns = list(zip(*(vector(row) for row in scans)))
+    mv = tuple(median(col) for col in columns)
+    spans = tuple(max(col)-min(col) for col in columns)
+    print('Пять измерений CH4/8/6 в мВ',scans)
+    print('Медиана',mv,'мВ. Разброс по каналам',spans,'мВ')
+    for ch, span in zip(CHANNELS,spans):
+        if span>BAND:
+            print(f'Предупреждение CH{ch}. По этим данным удержание не подтверждено.')
+    return mv,spans
+
+
+def passive_capture(name, p, scans):
+    path = point_path(name)
+    mv, spans = passive_measurement(scans)
+    for i in (0, 2):
+        require(spans[i] <= BAND, f'CH{CHANNELS[i]}: разброс {spans[i]} мВ')
+    reasons = []
+    if spans[1] > BAND:
+        reasons.append(f'разброс CH8 {spans[1]} мВ')
+    if p is None:
+        reasons.append('нет профиля')
+    elif any(abs(row[1]-p.hold[1]) > BAND for row in scans):
+        reasons.append('CH8 вне допуска удержания')
+    if not reasons:
+        save_point(name, p, scans)
+        print('Сохранена точка', path)
+        return
+    require(not path.exists(), 'Уже есть исполняемая точка с таким именем. Выберите другое имя черновика.')
+    dest = DIR/'drafts'/path.name
+    store(dest,dict(kind='usb_draft', name=name, executable=False, channels=list(CHANNELS),
+                    mv=mv, scans=scans, span_mv=spans, reasons=reasons))
+    print('Только черновик, GO недоступен.', ', '.join(reasons), dest)
+
+
+def load_point(name, p):
+    data = read(point_path(name))
+    require(isinstance(data,dict) and data.get('kind') == 'measured_M_1010' and data.get('channels') == list(CHANNELS)
+            and data.get('profile') == p.tag and data.get('name') == name, 'Другая сборка или черновик')
+    goal = stable(data.get('scans'))
+    require(goal == vector(data.get('mv')), 'Повреждённая точка')
+    return p.validate(goal)
+
+
+def remote():
+    with HTTP.open('http://127.0.0.1:8000/vision.json', timeout=1.5) as response:
+        row = json.loads(response.read(65536))
+    require(row['points']['phase'] == 'monitor', 'Нет активного монитора 1010')
+    return row['t'], row['points']['arm']['mv']
+
+
+def connected():
+    print('USB остаётся у монитора. Движение отключено. Доступны P и K имя (черновик).')
+    print('После отключения питания приводов на опоре и закрытия монитора — CONNECT 1010.')
+    last = None
+    while True:
+        line = sys.stdin.readline()
+        if not line or not line.strip() or line.lower().strip() == 'x':
+            return False
+        words = line.split()
+        action = words[0].lower()
+        if words == ['CONNECT','1010']:
+            if subprocess.run(['fuser','-s',PORT]).returncode != 1:
+                print('USB занят. Оставляю монитор подключённым.')
+                continue
+            return True
+        if action == '?':
+            print(HELP)
+        elif action not in ('p','k'):
+            print('Движение отключено. Монитор владеет USB. P — показания, K имя — черновик.')
+        else:
+            try:
+                samples = []
+                for _ in range(1 if action == 'p' else 8):
+                    t, v = remote()
+                    require(isinstance(t,(int,float)) and (last is None or t > last), 'Кадр не обновился')
+                    last = t
+                    print('M CH4/8/6', v, 'мВ')
+                    samples.append(v)
+                    if action == 'k':
+                        time.sleep(.5)
+                if action == 'k':
+                    require(len(words) == 2 and NAME.fullmatch(words[1]), 'K имя')
+                    path = DIR/'drafts'/(words[1]+'.json')
+                    store(path, dict(name=words[1], kind='monitor_draft', executable=False,
+                                     channels=list(CHANNELS), observations=samples))
+                    print('Сохранён только черновик', path)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                print('Ошибка чтения',exc)
+
+
+def power_check():
+    state = subprocess.check_output(['vcgencmd','get_throttled'], text=True).strip()
+    require(state.startswith('throttled=') and int(state.split('=')[1],16) & 0xffff == 0,
+            'Питание или температура Pi: '+state)
+
+
+def usb():
+    busy = subprocess.run(['fuser', PORT],capture_output=True)
+    require(busy.returncode == 1 and not busy.stderr, 'USB занят или не удалось проверить порт')
+    power_check()
+    link = Link.open_real(PORT, exclusive=True)
+    try:
+        require((link.request_config() or {}).get('fw') == 1010, 'Нет подтверждения 1010 и PCA')
+        console(link, ArmFeedback(DIR))
+    finally:
+        link.ser.close()
+
+
+def console(link, fb):
+    print('USB 1010. Пульт ещё не подавал ШИМ. Команды P, CAL q4 q8 q6, START q4 q8 q6, LIMIT канал q, K имя, CHECK имя, ARM, GO имя.')
+    print('Перед P нужны рабочие датчики. Без профиля K сохраняет только черновик.')
+    print('Только измеренные команды. Работа с неизвестными положениями запрещена.')
+    show_points()
+    draft = None
+    while True:
+        line = input('1010 > ')
+        if not line.strip() or line.strip().lower() == 'x':
+            return
+        words = line.split()
+        cmd = words[0].lower()
+        if cmd == '?':
+            print(HELP)
+            continue
+        if cmd == 'list':
+            show_points()
+            continue
+        try:
+            if cmd=='cal':
+                require(not (DIR/'profile.json').exists(),'Уже есть профиль. LIST для просмотра.')
+                free = [w.lower() for w in words[1:]]==['free']
+                q = (90,90,90) if free else tuple(map(int,words[1:]))
+                require(len(q)==3 and all(lo<=a<=hi for a,(lo,hi) in zip(q,LIMITS[1:])),
+                        'CAL q4 q8 q6 — известные задания старта 1010')
+                print('Сразу три выхода CH4/8/6',q,'Может произойти рывок. Проверьте опору и выключатель.')
+                if free:
+                    print('Только при снятой нагрузке и полностью отсоединённых звеньях ВСЕХ трёх серв.')
+                    print('Опора под собранной рукой не подходит. Проверьте свободный ход валов.')
+                    require(input('Все три вала свободны, середина допустима. Введите FREE > ').strip()=='FREE','Отмена')
+                else:
+                    require(input('Задания этой позы проверены, путь свободен. Введите YES > ').strip()=='YES','Отмена')
+                power_check()
+                scans=acquire(link,fb,time.sleep)
+                control=Teach(link,fb,q,scans,free=free)
+                break
+            if cmd in ('arm','go','check') or cmd=='k' and (DIR/'profile.json').exists():
+                p = profile()
+            else:
+                p = None
+            if cmd in ('go','check','k'):
+                require(len(words)==2, 'Требуется имя точки')
+                path = point_path(words[1])
+                if cmd != 'k':
+                    target = load_point(words[1],p)
+            if cmd in ('arm','go'):
+                require(cmd != 'arm' or len(words)==1, 'ARM')
+                if cmd == 'go': print('Цель',words[1],target,'мВ. Порядок: плечо, затем губки.')
+                print('Появится ШИМ. Проверьте свободный ход, страховочную опору и доступ к выключателю.')
+                require(input('Подтвердите вводом YES > ').strip()=='YES', 'Отменено')
+                power_check()
+            if cmd not in ('p','k','start','limit','arm','go','check'):
+                print('Сначала нужен ARM. Для помощи введите ?')
+                continue
+            scans = acquire(link, fb, time.sleep, diagnostic=cmd in ('p','k'))
+            if cmd=='p':
+                passive_measurement(scans)
+                continue
+            if cmd=='k':
+                passive_capture(words[1],p,scans)
+                continue
+            mv = stable(scans)
+            print('M CH4/8/6',mv,'мВ')
+            if cmd=='start':
+                require(len(words)==4 and not (DIR/'profile.json').exists(),'START q4 q8 q6 только для нового профиля')
+                q0 = list(map(int, words[1:]))
+                require(all(lo<=q<=hi for q,(lo,hi) in zip(q0,LIMITS[1:])), 'Старт вне пределов')
+                draft = dict(source='measured_1010', version=1, channels=list(CHANNELS))
+                draft.update({f'CH{ch}': [[q,v]] for ch,q,v in zip(CHANNELS,q0,mv)})
+                print('Старт принят. Нужны LIMIT 4 q и LIMIT 6 q.')
+            if cmd=='limit':
+                require(draft and len(words)==3 and words[1] in ('4','6'), 'Сначала START, затем LIMIT 4 q или LIMIT 6 q')
+                for ch, value in zip(CHANNELS, mv):
+                    if ch != int(words[1]):
+                        require(abs(value-draft[f'CH{ch}'][0][1])<=BAND, f'Верните CH{ch} на старт')
+                key = 'CH'+words[1]
+                draft[key] = [draft[key][0],[int(words[2]),mv[CHANNELS.index(int(words[1]))]]]
+                if len(draft['CH4']) == len(draft['CH6']) == 2:
+                    Profile.load(draft)
+                    store(DIR/'profile.json',draft)
+                    print('Профиль записан')
+                    draft = None
+                else:
+                    print('Предел принят',key)
+            if cmd=='check':
+                p.check(target,mv)
+                print('Старт и цель проверены, движения нет',target)
+            if cmd=='arm':
+                control = Jog(link,fb,p,scans)
+                break
+            if cmd=='go':
+                control = Replay(link,fb,p,target,scans)
+                break
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            print('Без движения.',exc)
+    drive(link,fb,control)
+
+
+class Active:
+    """Передача продолжается во время ручной записи и ожидания подтверждения."""
+    def __init__(self, control):
+        self.control = control
+        self.confirm = None
+        self.last = None
+        self.done = False
+        self.gap = FeedbackGap()
+
+    def teach(self,c,line):
+        key=(line or '').lower().strip()
+        before=c.ready
+        previous=tuple(c.cmd)
+        c.tick(key if before else '')
+        if key in Jog.KEYS and previous==tuple(c.cmd):
+            print('Шаг отклонён. Дождитесь готовности, двигайте одну ось и верните её на старт.')
+        if key=='save' and before:
+            try:
+                data=c.raw()
+                store(DIR/'profile.json',data)
+            except (ValueError,OSError) as exc:
+                print('Профиль не сохранён.',exc)
+            else:
+                print('Записаны пять пар',data)
+                if c.free:
+                    self.done=True
+                    print('Обесточьте приводы до сборки. Затем проверьте старт и свободный ход.')
+                else:
+                    jog=Jog(c.link,c.fb,Profile.load(data),c.window.read())
+                    jog.sent=jog.continuing=True
+                    jog.last=c.last
+                    self.control=jog
+                    self.last=None
+                    print('Пульт в ручном режиме. Ждите готовности.')
+                return
+        status=(tuple(c.cmd),c.ready,c.gap is not None)
+        if self.last!=status or key:
+            self.last=status
+            print('CAL CH4/8/6',status[0],'Старт',c.start,
+                  ('мВ '+str(c.base)+' | границы '+str({CHANNELS[i]:v for i,v in c.edge.items()})+' | готов')
+                  if c.ready else ('нет данных' if c.gap is not None else 'ждите'),flush=True)
+
+    def tick(self, line=None):
+        if self.done:
+            return
+        if line is not None and (not line.strip() or line.strip().lower() == 'x'):
+            self.done = True
+            return
+        c = self.control
+        if isinstance(c,Teach):
+            self.teach(c,line)
+            return
+        resuming = self.gap.resume_until is not None
+        try:
+            if self.gap.handle(c,line):
+                self.confirm = self.last = None
+                return
+        except Exception as exc:
+            self.done=True
+            if isinstance(c,Replay):
+                c.phase,c.reason='stop',str(exc)
+            else:
+                c.stopped=True
+            raise
+        if isinstance(c, Replay):
+            if line is not None and not resuming:
+                self.done = True
+                return
+            c.tick()
+            if c.finished:
+                print('Поза достигнута',c.mv,'мВ')
+                if c.sent:
+                    self.control = Jog.resume(c)
+                    self.last = None
+                    print('Ручной режим. Дождитесь подтверждения позы.')
+                else:
+                    self.done = True
+                return
+        else:
+            parts = line.split() if line is not None else []
+            action = parts[0].lower() if parts else ''
+            key = action if len(parts)==1 and action in Jog.KEYS else ''
+            # Ввод до подтверждения предыдущего шага не накапливается.
+            if key and not c.ready:
+                print('Шаг отклонён, ждите готовности')
+                key = ''
+            if key:
+                axis, step = Jog.KEYS[key]
+                lo, hi = sorted((c.profile.start[axis], c.profile.end[axis]))
+                if not lo <= c.cmd[axis]+step <= hi:
+                    print('Предел ручного хода, шаг отклонён')
+                    key = ''
+            c.tick(key)
+            if c.spikes.paused:
+                self.confirm = self.last = None
+                if parts:
+                    print('Команда сброшена. Дождитесь проверки показаний.')
+                return
+            if parts:
+                request, self.confirm = self.confirm, None
+                if key:
+                    print('Шаг',key.upper(),c.cmd)
+                elif action=='p':
+                    print('M CH4/8/6',current(c.fb,c.fb.clock())[0],'мВ')
+                elif action=='list':
+                    show_points()
+                elif action=='?':
+                    print(HELP)
+                elif action=='yes' and len(parts)==1 and request:
+                    goal, until = request
+                    if c.fb.clock()>until:
+                        print('Время подтверждения истекло. Ручной режим сохранён.')
+                        return
+                    require(tuple(c.cmd)==c.profile.start, 'Верните все команды на старт')
+                    rows = c.capture()
+                    c.profile.check(goal, current(c.fb,c.fb.clock())[0])
+                    if near(stable(rows),goal) and near(current(c.fb,c.fb.clock())[0],goal):
+                        print('Уже в точке, ручной режим сохранён')
+                        return
+                    self.control = Replay(c.link,c.fb,c.profile,goal,rows)
+                    print('Возврат к M. Для прерывания нажмите Enter.')
+                    return
+                elif action in ('check','go','k') and len(parts)==2:
+                    try:
+                        name = parts[1]
+                        rows = c.capture()
+                        if action=='k':
+                            print('Записана точка', name, save_point(name,c.profile,rows),'мВ')
+                        else:
+                            goal = load_point(name,c.profile)
+                            require(tuple(c.cmd)==c.profile.start, 'Верните команды на старт')
+                            c.profile.check(goal, stable(rows))
+                            print('Старт проверен. Цель',name,goal,'мВ')
+                            if action=='go':
+                                self.confirm = goal,c.fb.clock()+10
+                                print('Проверьте свободный ход. YES + Enter за 10 с для движения.')
+                    except (OSError, TypeError, KeyError, ValueError) as exc:
+                        print('Отклонено.',exc)
+                elif not key and action not in Jog.KEYS:
+                    print('Неизвестная команда. ? для справки.')
+        mode = 'возврат'
+        if isinstance(c,Jog):
+            mode = 'ждите'
+            if c.ready:
+                mode = 'готов к записи' if len(c.window.rows)==c.window.rows.maxlen else 'готов к шагу'
+        status = tuple(c.cmd),mode
+        if self.last != status:
+            self.last = status
+            print('CH4/8/6',status[0],current(c.fb,c.fb.clock())[0],'мВ',mode,flush=True)
+
+
+def read_command():
+    # Канонический режим терминала Pi. Не исполнять очередь от вставки нескольких команд.
+    if not select.select([sys.stdin],[],[],0)[0]:
+        return None
+    raw = os.read(sys.stdin.fileno(),4096)
+    if not raw.endswith(b'\n') or raw.count(b'\n')!=1:
+        return 'x'
+    return raw.decode('utf8').strip()
+
+
+def drive(link,fb,control):
+    if isinstance(control,Teach):
+        print('CAL. После «готов» один шаг за раз. Плечо W или S и обратно до старта.')
+        print('Губки C и обратно O. Дождитесь старта, SAVE запишет пять пар. X выход.')
+    else:
+        print('Ручной режим W/S O/C. K имя, CHECK имя, GO имя, X стоп.'
+              if isinstance(control, Jog) else 'Возврат к M. Любой ввод прерывает.')
+    active = Active(control)
+    while not active.done:
+        begin = fb.clock()
+        link.poll()
+        fb.poll(link)
+        active.tick(read_command())
+        time.sleep(max(0,.05-(fb.clock()-begin)))
+
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    modes=ap.add_mutually_exclusive_group()
+    modes.add_argument('--attach',action='store_true')
+    modes.add_argument('--status',action='store_true')
+    modes.add_argument('--setup',action='store_true')
+    args=ap.parse_args()
+    if args.setup:
+        setup()
+        return
+    if args.status:
+        show_points()
+        if (DIR/'profile.json').exists():
+            p = profile()
+            print('Старт CH4/8/6',p.start,p.hold,'мВ. Пределы',p.end,p.edge,'мВ')
+            for path in sorted((DIR/'points').glob('*.json')):
+                print(path.stem, load_point(path.stem,p),'мВ')
+        return
+    print(HELP)
+    if args.attach:
+        try: print('M CH4/8/6',remote()[1],'мВ')
+        except (ValueError,KeyError,OSError,TypeError) as exc:print('Нет данных',exc)
+        if not connected():return
+    require(sys.stdin.isatty(),'Нужен интерактивный терминал')
+    print('USB сбросит Uno. Только для установленной 1010 с проверенной схемой CH4/8/6.')
+    require(input('Рука на опоре, питание приводов снято. Введите 1010 > ').strip()=='1010','Отмена')
+    usb()
+
+
+if __name__=='__main__':
+    try: main()
+    except (EOFError,KeyboardInterrupt):print('Закрыто')
+    except Exception as exc:sys.exit('СТОП. '+str(exc))
+    finally:print('Передача окончена. Если ШИМ был активен, он может остаться включённым.')

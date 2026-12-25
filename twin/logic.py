@@ -78,10 +78,20 @@ class SerialLink:
 
     def __init__(self, delay):
         self.delay = delay
+        self.baud = None
+        self.until = 0.
         self.q = []
 
     def send(self, t, data):
-        self.q.append((t + self.delay, bytes(data)))
+        if self.baud:
+            self.until = max(t, self.until) + 10 * len(data) / self.baud
+            t = self.until
+        due = t + self.delay
+        self.q.append((max(due, self.q[-1][0]) if self.q else due, bytes(data)))
+
+    def clear(self):
+        self.q.clear()
+        self.until = 0.
 
     def poll(self, t):
         due = [d for tt, d in self.q if tt <= t + 1e-12]
@@ -224,6 +234,7 @@ class Uno:
         self.braking = False
         self.setpoint = [0.0, 0.0]
         self.servo_cmd = [90, 90, 90, 90]
+        self.point_1010 = False
         self.flags = 0
         self.last_cmd = -1e9
         self.out = [dict(u=0.0, duty=0.0, fwd=True), dict(u=0.0, duty=0.0, fwd=True)]
@@ -391,6 +402,12 @@ class Uno:
 
     def _servos(self):
         """Команды углов → импульсы PCA9685 (с поправкой по обратной связи, если она есть)."""
+        if self.point_1010:
+            # В POINT_GRASP контур замкнут на Pi. Повторяем целочисленный map() Uno.
+            for ch, q in zip(self.SERVO_CH, self.servo_cmd):
+                ticks = 102 + 410 * int(q) // 180
+                self.pca.set_pulse(ch, ticks * 20.0 / 4096)
+            return
         if self.adc is not None:
             self._feedback()
         for k, ch in enumerate(self.SERVO_CH):

@@ -1,0 +1,6 @@
+{
+  "name": "demo18-atmega328p",
+  "private": true,
+  "engines": {"node": ">=20.19.0"},
+  "dependencies": {"avr8js": "0.21.1"}
+}

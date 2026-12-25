@@ -99,6 +99,7 @@ def mark(vis, p, path):
 
 
 def main():
+    from dataclasses import asdict
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument('--camera', action='store_true', help='Pi Camera, просмотр без приводов')
@@ -107,14 +108,40 @@ def main():
     parser.add_argument('--color', default='PINK')
     parser.add_argument('--config', type=Path)
     parser.add_argument('--calib', type=Path)
-    parser.add_argument('--table', type=Path, help='измеренная таблица стенда')
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument('--table', type=Path, help='измеренная таблица стенда')
+    profiles.add_argument('--paired-profile', type=Path, help='профиль CH4 и CH8 либо CH9 с измерениями зазора')
+    parser.add_argument('--route', type=Path, help='сохранить парную траекторию без открытия USB')
     parser.add_argument('--preview', type=Path, help='JPEG с выбранной точкой')
     args = parser.parse_args()
     table = load_table(args.table, 'measured') if args.table else None
+    pair = None
+    if args.paired_profile:
+        if not __package__:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from lab_near.direct_arm.paired_pick import BenchPlan
+        pair = BenchPlan.load(args.paired_profile)
+        table = pair.table
+    elif args.route:
+        parser.error('--route требует --paired-profile')
+
+    def show_plan(point):
+        if pair is None:
+            print('План без движения, CH4/CH8/CH6', table.plan(point))
+            return
+        route = [asdict(frame) for frame in pair.compile(point)]
+        print('Парная траектория без движения. Число точек', len(route))
+        if args.route:
+            payload = dict(point=describe(point), channels=[4, pair.elbow_channel], pulse_unit='us',
+                           feedback_unit='mV', preview_only=True, route=route)
+            args.route.parent.mkdir(parents=True, exist_ok=True)
+            with args.route.open('x', encoding='utf8') as out:
+                json.dump(payload, out, indent=2)
+
     if args.xy:
         if table is None:
-            parser.error('--xy требует --table с измеренными точками')
-        print('План без движения, CH4/CH8/CH6', table.plan(Point(*args.xy)))
+            parser.error('--xy требует --table или --paired-profile с измеренными точками')
+        show_plan(Point(*args.xy))
         return
     root = Path(__file__).resolve().parents[1] / 'sources/robot_ver_13_3'
     if (Path.cwd() / 'robot/main').is_dir():
@@ -148,7 +175,7 @@ def main():
                 marked = True
             if target:
                 print('Точка подтверждена', describe(target))
-                print('План без движения, CH4/CH8/CH6', table.plan(target))
+                show_plan(target)
                 return
             if p is None:
                 print('Нет подходящего обода', flush=True)
@@ -164,6 +191,8 @@ def main():
             print(note, describe(p), flush=True)
     finally:
         stream.close()
+    if args.route:
+        raise RuntimeError('Нет подтверждённой точки в системе руки, маршрут не записан')
 
 
 if __name__ == '__main__':

@@ -541,8 +541,9 @@ def find_esp_port():
 class Link:
     """USB-связь с Uno: команда 0xA5 каждые 50 мс; телеметрия 0x5B (ver_5) или 0x5A (ver_4 / версия 2)."""
 
-    def __init__(self, ser):
+    def __init__(self, ser, *, clock=None):
         self.ser = ser
+        self.clock = clock or (lambda: time.monotonic())
         self.buf = bytearray()
         self.dist, self.gz, self.status = 999, 0, 0
         self.dist_l = self.dist_r = NO_ECHO
@@ -579,6 +580,7 @@ class Link:
         self.ads_mux, self.ads_gain = 4, 1
         self.adc_frames = 0
         self.ads_errors = 0
+        self.ads_fault = None
 
     @property
     def fw8(self):
@@ -619,11 +621,13 @@ class Link:
         self.bat_adc = None if adc16 == 0xFFFF else adc16 / 16.0
         self.stop_c, self.stop_s = c, s_
         self.bat_frames += 1
-        self.last_bat = time.monotonic()
+        self.last_bat = self.clock()
 
     def _take_ads(self, b):
         raw, flags, mux, gain = struct.unpack('>hBBB', b)
-        self.ads_raw, self.ads_ok = raw, bool(flags & 1)
+        self.ads_ok = flags == 1 and mux < 8 and gain < len(ADS_GAIN_FS)
+        self.ads_fault = None if self.ads_ok else raw
+        self.ads_raw = raw if self.ads_ok else None
         self.ads_mux, self.ads_gain = mux, gain
         self.adc_frames += 1
         if not self.ads_ok:
@@ -698,12 +702,13 @@ class Link:
         self.wheel_frames += 1
 
     @staticmethod
-    def open_real(port=None):
+    def open_real(port=None, *, exclusive=False):
         import serial
         port = port or find_arduino_port()
         if port is None:
             raise SystemExit('Arduino не найдена: проверьте USB-кабель (ls /dev/ttyACM*)')
-        ser = serial.Serial(port, BAUD, timeout=0)
+        options = dict(exclusive=True, write_timeout=.1) if exclusive else {}
+        ser = serial.Serial(port, BAUD, timeout=0, **options)
         print(f'Arduino: порт {port}. Подождите 2 с (перезагрузка Uno)...')
         time.sleep(2)
         ser.reset_input_buffer()
@@ -747,7 +752,7 @@ class Link:
         Длина кадра 0x5A запоминается после 3 подряд верных кадров одного вида. Нет кадров 1 с —
         опознаём заново."""
         self.buf += self.ser.read(self.ser.in_waiting or 0)
-        if self.fmt and time.monotonic() - self.last_tlm > 1.0 and self.last_tlm:
+        if self.fmt and self.clock() - self.last_tlm > 1.0 and self.last_tlm:
             self.fmt, self._seen = None, {TLM_LEN_V2: 0, TLM_LEN_V4: 0}
             self._raw_enc = None
             self._raw_whl, self.wheels_ok = None, False
@@ -761,7 +766,7 @@ class Link:
                     continue
                 self._take_v5(bytes(self.buf[1:TLM_LEN_V5 - 1]))
                 self.fmt = TLM_LEN_V5
-                self.last_tlm = time.monotonic()
+                self.last_tlm = self.clock()
                 self.frames += 1
                 del self.buf[:TLM_LEN_V5]
                 continue
@@ -787,6 +792,9 @@ class Link:
                 if len(self.buf) < ADC_LEN:
                     break
                 if crc8(self.buf[:ADC_LEN - 1]) != self.buf[ADC_LEN - 1]:
+                    self.ads_ok = False
+                    self.ads_raw = None
+                    self.ads_errors += 1
                     del self.buf[0]
                     continue
                 self._take_ads(bytes(self.buf[1:ADC_LEN - 1]))
@@ -829,7 +837,7 @@ class Link:
                 self._seen[TLM_LEN_V2 + TLM_LEN_V4 - n] = 0
                 if self._seen[n] >= 3:
                     self.fmt = n
-            self.last_tlm = time.monotonic()
+            self.last_tlm = self.clock()
             self.frames += 1
             del self.buf[:n]
 
@@ -839,7 +847,7 @@ class Link:
 
     def state(self, arm, arrived) -> RobotState:
         return RobotState(self.dist, self.gz / GYRO_LSB_PER_DPS, self.status, list(arm), arrived,
-                          time.monotonic(), self.dist_l, self.dist_r, self.sonars3,
+                          self.clock(), self.dist_l, self.dist_r, self.sonars3,
                           self.enc_ok, self.enc_l, self.enc_r, self.spd_l, self.spd_r,
                           self.pwm_l, self.pwm_r, self.pid_on, self.imu_ok, self.sonars_on,
                           self.bat_adc, (self.fb_l, self.fb_r), list(self.wheel_cnt),

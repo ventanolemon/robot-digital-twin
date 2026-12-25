@@ -21,6 +21,11 @@ def main():
     n = '10' if quick else '30'
     tests = [
         ('обратная связь и гомография штатного комплекса', ['test_running_stack.py']),
+        ('контрольные точки и удержание CH8', ['manipulator/test_point_grasp_ver_13.py']),
+        ('ручной пульт и точки по мВ', ['manipulator/test_point_mv.py']),
+        ('запись обратной связи', ['manipulator/test_point_feedback_sample.py']),
+        ('синхронизация с работающим наблюдателем', ['manipulator/test_point_observer.py']),
+        ('видимая часть обода для контрольных точек', ['vision/test_point_band.py']),
         ('связь с Uno, пульт, одометрия', ['link/test_link_ver_13.py']),
         ('зрение по пропорциям', ['vision/test_vision_object_ver_13.py']),
         ('обратная кинематика и траектория', ['manipulator/test_arm_planner_ver_13.py']),

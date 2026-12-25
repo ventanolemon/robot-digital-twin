@@ -209,8 +209,9 @@ class ColorFloorVision(VisionBase):
                 path = os.path.join(os.path.dirname(os.path.abspath(config)), self.cfg['calibration'][key])
                 if os.path.isfile(path):
                     self.cfg['calibration'][key] = path
-            mount = self.cfg.get('mount')
-            if mount:
+            mount = self.cfg.get('mount') or {}
+            # The Pi detector profile can contain a reference height alone.
+            if 'height_cm' in mount and 'pitch_deg' in mount:
                 self.frames.cam_height_cm = float(mount['height_cm'])
                 self.frames.cam_pitch_deg = float(mount['pitch_deg'])
                 self.frames.mount_from = os.path.basename(config)
@@ -430,6 +431,10 @@ class ColorFloorVision(VisionBase):
         if any(p is None for p in points):
             return None  # только видимая часть дуги — отдельный алгоритм ниже
         px = np.rint(path).astype(np.int32)
+        if self.cfg['detection'].get('point_partial_left') and not mask[px[:, 1], px[:, 0]].all():
+            # При перекрытии губкой прорезь в маске может то исчезать, то
+            # возникать. Сглаженная ось проходит по фону даже в «замкнутом» кадре.
+            return None
         fl = np.asarray(points)
         length = float(np.linalg.norm(np.roll(fl, 1, axis=0) - fl, axis=1).sum())
         if length < .05:
@@ -494,12 +499,15 @@ class ColorFloorVision(VisionBase):
         dc = self.cfg['detection']
         if area < max(200, dc.get('min_area_px', 60)) or (dc.get('max_area_px') and area > dc['max_area_px']):
             return False, None
+        components = sum(cv2.contourArea(cnts[k]) >= max(200, dc.get('min_area_px', 60))
+                         for k in outer)
         holes = [cnts[k] for k in range(len(cnts)) if hier[0][k][3] == i]
         hole = max(holes, key=cv2.contourArea, default=None)
         if hole is not None and cv2.contourArea(hole) > .06 * area:
             ring = self._closed_obs(mask, hole, rus, t)
             if ring is not None:
                 ring.contour = cnts[i]
+                ring.components = components
                 return True, ring
         elif area / max(1.0, cv2.contourArea(cv2.convexHull(cnts[i]))) >= SOLIDITY_ARC:
             fit = self._ring_fit(cnts[i], mask.shape)
@@ -508,8 +516,87 @@ class ColorFloorVision(VisionBase):
             obs = self._ring_obs(fit, rus, t, mask)
             if obs is not None:
                 obs.contour = cnts[i]
+                obs.components = components
             return True, obs
-        return True, self._partial_obs(mask, rus, t, hole is not None and cv2.contourArea(hole) > .06 * area)
+        if dc.get('point_partial_left'):
+            obs = self._visible_left_band(mask, cnts[i], rus, t)
+            # Губка иногда отсекает целую дугу. При двух пятнах отдельно
+            # проверяем, относятся ли они к одному и тому же ободу.
+            if obs is None and components == 2 and hole is None:
+                j = max((k for k in outer if k != i), key=lambda k: cv2.contourArea(cnts[k]))
+                if hier[0][j][2] < 0:
+                    obs = self._split_rim(mask, cnts[i], cnts[j], rus, t)
+                    if obs is not None:
+                        components = 1
+        else:
+            obs = self._partial_obs(mask, rus, t, hole is not None and cv2.contourArea(hole) > .06 * area)
+        if obs is not None:
+            obs.components = components
+        return True, obs
+
+    def _split_rim(self, mask, large, small, rus, t):
+        """Точка на видимой основной дуге. Маску через перекрытие не достраиваем."""
+        x, y, w, h = cv2.boundingRect(large)
+        a, b, sw, sh = cv2.boundingRect(small)
+        margin = .05 * min(w, h)
+        if (not .04 <= cv2.contourArea(small)/cv2.contourArea(large) <= .35
+                or a < x-margin or a+sw > x+w+margin or b < y-margin or b+sh > y+h+margin):
+            return None
+        # Определяем окружность исключительно по большой дуге.
+        main = np.zeros_like(mask)
+        cv2.drawContours(main, [large], -1, 255, -1)
+        obs = self._partial_obs(main, rus, t, False)
+        if obs is None or getattr(obs, 'ring', None) is None or not self._supported(obs.px, mask):
+            return None
+        # Подтверждение по цвету малой дуги хотя бы на 35° подряд.
+        cx, cz, radius = obs.ring
+        sequence = 0
+        for deg in range(0, 395, 5):
+            angle = math.radians(deg)
+            p = self._pixel_of(cx + radius*math.cos(angle), cz + radius*math.sin(angle), TUBE_RADIUS*100)
+            if self._supported(p, mask) and cv2.pointPolygonTest(small, tuple(map(float, p)), False) > 0:
+                sequence += 1
+                if sequence >= 8:
+                    obs.cut = True
+                    return obs
+            else:
+                sequence = 0
+        return None
+
+    def _visible_left_band(self, mask, contour, rus, t):
+        """Точечный режим. Измерить середины видимой полосы без достройки кольца."""
+        x, y, w, h = cv2.boundingRect(contour)
+        v, half = y + h // 2, h // 16
+        if half < 4 or x == 0 or x + w >= mask.shape[1]:
+            return None
+        # По обе стороны отверстия нужны две отдельные широкие полосы.
+        # Проверяем серию строк, чтобы не взять блик или одиночный зубец.
+        rows = mask[v-half:v+half+1, x:x+w] > 0
+        edges = np.diff(np.pad(rows, ((0, 0), (1, 1))), axis=1)
+        valid = np.flatnonzero(edges.sum(axis=1) == 4)
+        if len(valid) < .8 * len(rows) or half not in valid:
+            return None
+        a, b, c, d = np.nonzero(edges[valid])[1].reshape(-1, 4).T
+        if min((b-a).min(), (d-c).min()) < w * .10 or (c-b).min() < w * .08:
+            return None
+        mid = x + (a+b-1) / 2.
+        slope, center = np.polyfit(valid-half, mid, 1)
+        if np.max(np.abs(mid - (center + slope*(valid-half)))) > w * .03:
+            return None
+        offsets = np.arange(-half, half+1)
+        path = np.column_stack((np.rint(center + slope*offsets), v + offsets)).astype(np.int32)
+        if not mask[path[:, 1], path[:, 0]].all():
+            return None
+        floor = self._floor_fn(TUBE_RADIUS * 100)
+        start, point, end = (floor(*path[k]) for k in (0, half, -1))
+        if start is None or point is None or end is None:
+            return None
+        phi = axis_deg(np.subtract(start, end))
+        obs = near_obs(rus, *point, phi, conf=.7, px=path[half], t=t)
+        obs.path_px, obs.contour = path, contour
+        obs.curved, obs.cut, obs.closed = True, True, False
+        obs.cands = [(*point, phi, toward_robot(*point, phi))]
+        return obs
 
     def _partial_obs(self, mask, rus, t, loop):
         g = self._grasp_tools()
@@ -650,6 +737,7 @@ class ColorFloorVision(VisionBase):
                     conf = 0.9 if res.get("stable") else 0.6
                     obs.append(near_obs(rus, x_m, z_m, phi, conf=conf,
                                         px=res["contact_px"], t=t, length=length))
+                    obs[-1].components = target['candidate_count']
                 items.append((name, mask, target, res, note))
             # по договору ближайшая — первая
             obs.sort(key=lambda o: o.dist)

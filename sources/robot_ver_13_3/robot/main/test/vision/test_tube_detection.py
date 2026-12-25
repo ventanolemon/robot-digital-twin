@@ -108,6 +108,14 @@ class TubeDetection(unittest.TestCase):
         uv[1] += 120
         self.assertIsNone(sheet_camera(meta, K))
 
+    def test_pi_profile_with_reference_height_uses_mount_from_calib_dir(self):
+        profile = Path(cfd.__file__).with_name('detector_config_raspberry_pi.yaml')
+        calib_dir = str(MAIN / 'calib' / 'data')
+        default = create_vision(calib_dir).frames
+        explicit = create_vision(calib_dir, config=str(profile)).frames
+        self.assertEqual(explicit.cam_height_cm, default.cam_height_cm)
+        self.assertEqual(explicit.cam_pitch_deg, default.cam_pitch_deg)
+
 
 if __name__ == '__main__':
     unittest.main()

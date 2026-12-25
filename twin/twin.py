@@ -3,9 +3,11 @@
 import json
 import math
 import os
+from dataclasses import replace
 from .circuit import Circuit, Resistor, ISource, Capacitor
 from .devices import Battery, Bms, Fuse, Switch, BuckAvg, HBridgeAvg, DCMotor, Servo, Thermal
 from .logic import SerialLink, I2CBus, PCA9685, MPU6050, ADS1115, Uno, Pi
+from .boards import Boards, WallSupply
 
 DEFAULT_MODEL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'model', 'robot_model.json')
 
@@ -18,8 +20,13 @@ def load_model(path=DEFAULT_MODEL):
 class Twin:
     """Электрическая цепь, платы и приводы одного варианта модели (v6 или ont)."""
 
-    def __init__(self, model, variant='v6', dt=0.0005, soc0=0.5):
+    def __init__(self, model, variant='v6', dt=0.0005, soc0=0.5, *, board_config=None):
         self.model, self.variant, self.dt = model, variant, dt
+        # Opt in explicitly so archived mechanical trials keep their load profile.
+        self.boards = Boards(model, board_config) if board_config is not None else None
+        self.mains = bool(self.boards and board_config.mains)
+        if self.mains and variant != 'ont':
+            raise ValueError('Separate adapters require the split ont wiring')
         P = self.P = lambda name: model['params'][name]['v']
         nets = model['nets'][variant]
         devs = set(model['variants'][variant]['devices'])
@@ -48,6 +55,8 @@ class Twin:
             self.fuse = c.add(Fuse('fuse_mot', self.n_vbus, n_f, P('fuse.r'), P('fuse.i_nom'), P('fuse.i2t')))
             n_s = c.node(net('sw_mot|x|B'))
             self.switch = c.add(Switch('sw_mot', n_f, n_s, P('switch.r_on')))
+            if self.mains:
+                self.switch.set(False)
             n_vmot = n_s
 
         # --- понижающие преобразователи
@@ -56,29 +65,42 @@ class Twin:
             spec += [('buck_servo', 'buck_servo|x|OUT+'), ('buck_sens', 'buck_sens|x|OUT+')]
         self.bucks = []
         for name, pin in spec:
-            b = c.add(BuckAvg(name, self.n_vbus, c.node(net(pin)), P('buck.v_out'), P('buck.r_out'), P('buck.eta'),
-                              P('buck.i_q'), P('buck.i_limit')))
+            if self.mains:
+                if name == 'buck_sens':
+                    # Assumption for the unsurveyed sensor rail. Keep its current
+                    # off the computer adapter and do not invent a third supply.
+                    c.add(Resistor('sensor_feed', c.node(net('buck_servo|x|OUT+')), c.node(net(pin)), .05))
+                    continue
+                cfg = board_config
+                args = ((cfg.adapter_v, cfg.adapter_r, cfg.adapter_limit_a) if name == 'buck'
+                        else (cfg.arm_v, cfg.arm_r, cfg.arm_limit_a))
+                b = c.add(WallSupply(name, c.node(net(pin)), *args))
+            else:
+                b = c.add(BuckAvg(name, self.n_vbus, c.node(net(pin)), P('buck.v_out'), P('buck.r_out'), P('buck.eta'),
+                                  P('buck.i_q'), P('buck.i_limit')))
             b.thermal = Thermal(P('buck.r_th'), P('buck.c_th'), amb)
             b.line = net(pin)
             self.bucks.append(b)
         self.lines = sorted({b.line for b in self.bucks})
+        if self.mains:
+            self.arm_extra = c.add(ISource('arm_extra', self.bucks[1].vout, 0, 0.))
 
         # --- Pi, USB-кабель, Uno, энкодеры
         n_pi_in = c.node(net('pi|t|µUSB 5V'))
-        c.add(Resistor('pi_in', n_pi_in, c.node('PI_5V'), P('pi.r_in')))
+        self.inlet = c.add(Resistor('pi_in', n_pi_in, c.node('PI_5V'), P('pi.r_in')))
         self.pi_current = P('pi.i_typ')
         self.brownout_v = 4.5
         self.pi_brownout = False
         self.pi_brownout_ever = False
         self.pi_off_until = -1.0
         self.pi_load = c.add(ISource('pi', c.node('PI_5V'), 0, self.pi_current))
-        c.add(ISource('webcam', c.node('PI_5V'), 0, P('webcam.i')))
-        c.add(ISource('rx', c.node('PI_5V'), 0, P('rx.i')))
+        self.camera_load = c.add(ISource('webcam', c.node('PI_5V'), 0, P('webcam.i')))
+        self.aux_load = c.add(ISource('rx', c.node('PI_5V'), 0, P('rx.i')))
         self.n_5vu = c.node(net('uno|l|5V'))
         n_usb = c.node('UNO_USB')
-        c.add(Resistor('usb_cable', c.node('PI_5V'), n_usb, P('usb.cable_r')))
+        self.usb_cable = c.add(Resistor('usb_cable', c.node('PI_5V'), n_usb, P('usb.cable_r')))
         c.add(Resistor('uno_polyfuse', n_usb, self.n_5vu, P('uno.polyfuse_r')))
-        c.add(ISource('uno', self.n_5vu, 0, P('uno.i')))
+        self.uno_load = c.add(ISource('uno', self.n_5vu, 0, P('uno.i')))
         n_enc = c.node(net('mlf|t|VCC'))
         for m in ('mlf', 'mrf', 'mlr', 'mrr'):
             c.add(ISource('enc_' + m, n_enc, 0, P('encoder.i')))
@@ -130,6 +152,8 @@ class Twin:
         # --- платы
         delay = P('protocol.link_delay_ms') / 1000.0
         self.link_down, self.link_up = SerialLink(delay), SerialLink(delay)
+        if self.boards:
+            self.link_up.baud = self.link_down.baud = 115200
         self.i2c = I2CBus()
         self.pca = PCA9685(int(P('pca9685.prescale')))
         self.i2c.attach(int(P('pca9685.addr')), self.pca)
@@ -164,10 +188,16 @@ class Twin:
     # ------------------------------------------------------------------ шаг
     def step(self):
         t, dt = self.t, self.dt
-        self.pi.step(t)
+        if self.boards:
+            self.pi.offline = not self.boards.pi_up
+            self.link_up.delay = self.P('protocol.link_delay_ms') / 1000 + self.boards.schedule_s
+        if not self.boards or self.boards.pi_up:
+            self.pi.step(t)
         for data in self.link_down.poll(t):
-            self.uno.feed(data)
-        self.uno.step(t, brake_on_zero=self.dynamic_brake and self.force_bridge is None)
+            if not self.boards or self.boards.uno_up:
+                self.uno.feed(data)
+        if not self.boards or self.boards.uno_up:
+            self.uno.step(t, brake_on_zero=self.dynamic_brake and self.force_bridge is None)
         for s in (0, 1):
             if self.force_bridge is not None:
                 self.bridges[s].set(*self.force_bridge[s])
@@ -179,17 +209,22 @@ class Twin:
         for k, s in enumerate(self.servos):
             s.set_pulse(self.pca.pulse_ms(self.uno.SERVO_CH[k]))
             s.step(dt)
-        v_pi = self.c.v('PI_5V')
-        if v_pi < self.brownout_v:
-            self.pi_brownout = True
-            self.pi_brownout_ever = True
-        elif v_pi > self.brownout_v + 0.4:
-            self.pi_brownout = False
-        self.pi_load.i0 = 0.1 if self.pi_brownout else self.pi_current
-        if self.pi_brownout:
-            self.pi_off_until = t + 2.0          # Pi перезагружается: связь восстановится не сразу
-        self.pi.offline = t < self.pi_off_until
+        if self.boards:
+            self._set_board_loads(dt)
+        else:
+            v_pi = self.c.v('PI_5V')
+            if v_pi < self.brownout_v:
+                self.pi_brownout = True
+                self.pi_brownout_ever = True
+            elif v_pi > self.brownout_v + 0.4:
+                self.pi_brownout = False
+            self.pi_load.i0 = 0.1 if self.pi_brownout else self.pi_current
+            if self.pi_brownout:
+                self.pi_off_until = t + 2.0
+            self.pi.offline = t < self.pi_off_until
         self.c.solve(dt)
+        if self.boards:
+            self._update_boards(dt)
         for m in self.motors.values():
             if self.external_mech:
                 m.step_external(dt)
@@ -208,7 +243,10 @@ class Twin:
             b.thermal.step(b.p_loss, dt)
         if self.adc is not None:
             self._update_adc()
-        self.energy_j += self.battery.v_term * self.battery.i_dis * dt
+        if self.mains:
+            self.energy_j = sum(b.energy_j for b in self.bucks)
+        else:
+            self.energy_j += self.battery.v_term * self.battery.i_dis * dt
         self._track('i_bat', self.battery.i_dis)
         self._track('v_bus', self.c.v(self.n_vbus))
         self._track('v_pi', self.c.v('PI_5V'))
@@ -222,9 +260,51 @@ class Twin:
         self.k += 1
         self.t = self.k * dt
 
+    def _set_board_loads(self, dt):
+        buck = self.bucks[0]
+        buck.v_set, self.inlet.r, self.usb_cable.r = self.boards.wiring()
+        buck.v_th = buck.v_set - buck.i_limit * buck.r_out
+        busy = self.link_down.until > self.t or self.link_up.until > self.t
+        loads = self.boards.draw(dt, busy)
+        self.pi_load.i0, self.camera_load.i0 = loads.pi, loads.camera
+        self.uno_load.i0, self.aux_load.i0 = loads.usb, loads.aux
+        if self.mains:
+            self.arm_extra.i0 = self.boards.load.arm_a
+        # On v6 encoders have separate current sources on the Uno rail.
+        if self.net('mlf|t|VCC') == self.net('uno|l|5V'):
+            self.boards.current = replace(loads, usb=loads.usb + 4*self.P('encoder.i'))
+
+    def _update_boards(self, dt):
+        b = self.boards
+        before = b.pi_resets, b.uno_resets
+        b.finish(dt, self.c.v(self.inlet.n1), self.c.v('PI_5V'), self.c.v(self.n_5vu))
+        if self.mains:
+            arm = self.bucks[1]
+            b.arm_step(dt, self.c.v(arm.vout), arm.i_out)
+        self.pi_brownout = b.pi_low
+        self.pi_brownout_ever |= b.pi_low
+        self.pi.offline = not b.pi_up
+        if not b.pi_up or not b.uno_up:
+            self.link_down.clear()
+            self.link_up.clear()
+            self.pi.next_tx = self.t + dt
+        if before != (b.pi_resets, b.uno_resets):
+            # Never resume an old motion after a simulated power reset.
+            self.pi.mute = True
+            self.pi.rx.clear()
+            self.pi.last.clear()
+        if before[1] != b.uno_resets:
+            self.uno = Uno(self.P, self.wheels, self.i2c, self.pca, self.mpu,
+                           self.adc, self.pots, self.link_up)
+            self.uno.next_ctrl = self.t + dt
+            self.uno.next_tel = [self.t + dt] * 3
+        if not b.uno_up:
+            self.uno.next_ctrl = self.t + dt
+            self.uno.next_tel = [self.t + dt] * 3
+
     def _update_adc(self):
         """Напряжения движков потенциометров по фактическим положениям сервоприводов."""
-        vdd = self.P('buck.v_out')
+        vdd = self.c.v(self.net('ads1115|x|VDD')) if self.mains else self.P('buck.v_out')
         for ch, (joint, spec) in enumerate(self.pots.items()):
             val = self._joint_value(joint, spec)
             frac = min(1.0, max(0.0, (val - spec['lo']) / (spec['hi'] - spec['lo'])))
@@ -272,6 +352,13 @@ class Twin:
             put('t_buck%d' % k, b.thermal.t)
         put('v_pi', c.v('PI_5V'))
         put('v_5vu', c.v(self.n_5vu))
+        if self.boards and self.boards.current:
+            b = self.boards
+            put('pi_cpu', b.cpu)
+            put('pi_flags', b.flags)
+            put('i_pi', b.current.pi)
+            put('i_usb', b.current.usb)
+            put('uno_up', int(b.uno_up))
         for k, b in enumerate(self.bridges):
             put('i_m%d' % (k + 1), b.i_out)
             put('v_m%d' % (k + 1), b.v_motor())
@@ -289,7 +376,7 @@ class Twin:
             put('servo%d' % k, s.angle)
             put('iservo%d' % k, s.current)
         put('t_drv', self.driver_thermal.t)
-        put('pi_on', 0 if self.pi_brownout else 1)
+        put('pi_on', int(self.boards.pi_up) if self.boards else int(not self.pi_brownout))
         put('v', self.v)
         put('w', self.w)
         put('psi', self.psi)
@@ -316,4 +403,6 @@ class Twin:
         }
         for name in self.lines:
             out['v_' + name] = mm('v_' + name)
+        if self.boards:
+            out['boards'] = self.boards.summary()
         return out

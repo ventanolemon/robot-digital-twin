@@ -897,6 +897,12 @@ def main(default_port=8765, default_stand=None):
         Handler.index = fh.read()
     with open(os.path.join(VIEWER, 'vendor', 'three.module.js'), 'rb') as fh:
         Handler.three = fh.read()
+    if sys.platform == 'win32' and os.getenv('MUJOCO_GL', 'glfw').lower() == 'glfw':
+        # На Windows камеры просмотра и 13.3 могут одновременно инициализировать GLFW.
+        # Зарегистрировать класс окна один раз до запуска обоих потоков.
+        import glfw
+        if not glfw.init():
+            print('Не удалось инициализировать GLFW для камер', file=sys.stderr)
     stand = args.stand
     if not any((args.lab, args.oval, args.flex, args.sonars, args.stack13, args.stack13_sonar, args.profile)):
         stand = stand or default_stand

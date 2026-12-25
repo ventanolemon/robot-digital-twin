@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>4WD · Один захват</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#17283a;font:16px/1.4 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main,header>div{max-width:1120px;margin:auto;padding:18px 22px}header{background:#10283a;color:white;position:sticky;top:0;z-index:2}
+header>div,.row{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap}
+header b{font-weight:600;font-size:19px}h1,h2,p{margin:0}h1{font-size:23px;font-weight:650}h2{font-size:17px}
+.grid{display:grid;grid-template-columns:1.16fr 1fr;gap:16px;margin:16px 0}
+article{padding:20px;border-radius:15px;background:white;border:1px solid #dbe2e8;min-width:0}
+small,.muted{font-size:14px;color:#506579}.tag{background:#d5eced;color:#10534d;font-weight:650;padding:6px 11px;border-radius:7px}
+button,select{font:inherit;border:0;padding:12px 16px;border-radius:8px}button{font-weight:650;cursor:pointer}
+select{background:#e8eff6;width:100%;margin:14px 0;color:inherit}#stop{background:#b81930;color:white;min-width:170px}
+#go{background:#006b60;color:white;width:100%;margin-top:16px}button:disabled,#stop:disabled{cursor:default;color:#607484;background:#d8e1eb}
+#live{font-size:clamp(44px,5vw,71px);font-weight:620;letter-spacing:-2px;line-height:1.15}
+#target{font-size:32px;font-weight:620}.measure{padding:14px 0;display:flex;align-items:baseline;gap:10px}
+#delta{font-size:24px}.meter{background:#e9eff5;border-radius:9px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between}
+#note{color:#884409;font-weight:600;margin-top:12px;min-height:1.4em;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;text-align:right;margin:18px 0 9px}td,th{padding:7px 0;border-bottom:1px solid #e5eaf0}th{font-size:14px;font-weight:500;color:#506579}td:first-child,th:first-child{text-align:left}
+#cam{border-radius:9px;overflow:hidden;display:grid;place-items:center;background:#142c3c;color:#cad7df;margin:14px 0;min-height:145px}
+img{width:100%;max-height:315px;object-fit:contain}#cam img[hidden],#cam span[hidden]{display:none}
+#alert,#problem{color:#962239;font-weight:650}#problem:empty,#alert:empty{display:none}input{accent-color:#007268;width:19px;height:19px;vertical-align:middle}
+#events{margin-top:8px;font-size:14px}summary{font-weight:600;cursor:pointer}details{margin-top:14px}#profile{white-space:pre-wrap;word-break:break-word}
+@media(max-width:720px){.grid{grid-template-columns:1fr}header>div,main{padding:12px}article{padding:15px}#stop{min-width:auto}header b{font-size:16px}}
+</style>
+<header><div><b>4WD　/　Один захват</b><span id="state">Нет связи</span><button id="stop" disabled>СТОП</button></div></header>
+<main>
+<div class="row"><h1 id="phase">Чтение состояния</h1><span id="source" class="tag">…</span></div>
+<p id="alert" role="alert"></p><p id="problem" role="alert"></p>
+<div class="grid">
+<article>
+<div class="row"><h2>М · Локоть CH8</h2><small id="age"></small></div>
+<div class="measure"><span id="live">—</span> мВ <span style="flex:1"></span><small>Цель</small><span id="target">—</span></div>
+<div class="meter"><span id="delta">Нет цели</span><span id="spread"></span></div>
+<p id="note"></p>
+<table><thead><tr><th>Положение М</th><th>Сейчас, мВ</th><th>Цель, мВ</th><th>ШИМ, мкс</th></tr></thead>
+<tbody id="joints"></tbody></table>
+<p class="muted">18 декабря локоть перед захватом был разложен. На прежней серве A1 показывал 1764 мВ. Новую цель берём из измерений этой сборки. Не поворачивайте вал под питанием.</p>
+</article>
+<article><div class="row"><h2>Т · Правая дуга кольца</h2><small>512 × 99 px</small></div>
+<div id="cam"><span id="empty">Без видео</span><img id="image" alt="Ближняя камера" hidden></div>
+<p id="vision"></p><small>Голубая рамка показывает зону захвата. Зелёная означает совпадение. Для захвата нужны два свежих кадра после остановки.</small></article>
+<article>
+<h2>Один пуск</h2>
+<select id="mode" aria-label="Режим">
+<option value="full">Подъехать → захватить → повернуть → раскрыть</option>
+<option value="drive">Только проезд до зоны Т или лимита</option>
+<option value="prepare">Только подготовка рабочей позы</option>
+<option value="grip">С места · захватить и поднять</option>
+<option value="turn">Проверить CH11 без груза · 100 мс</option>
+<option value="check_turn">Проверить время CH11 без груза</option>
+<option value="place">С места · захватить, повернуть, раскрыть</option>
+</select>
+<p id="why" class="muted"></p>
+<p style="margin-top:12px"><label><input type="checkbox" id="check" disabled> Проверил свободную трассу и сектор поворота, страховку руки и доступ к выключателю.</label></p>
+<button id="go" disabled>Выполнить один раз</button>
+</article>
+<article>
+<div class="row"><h2>Ход по энкодерам</h2><strong id="travel"></strong></div>
+<p id="enc" class="muted"></p><p id="pins" class="muted"></p>
+<p id="events"></p>
+<details><summary>Настройки сборки</summary><pre id="profile"></pre></details>
+<details open><summary>Завершение</summary><p>После работы руки удержание длится до 10 с. При СТОП, потере USB или отказе выходы отключаются, рука может упасть. Нужна независимая страховка. Закрытие страницы не останавливает Pi. При потере связи выключите питание приводов.</p></details>
+</article></div>
+</main>
+<script>
+const $=id=>document.getElementById(id), txt=(id,s)=>$(id).textContent=s, n=x=>x??"—";
+const phases={archive:"Старт пробы №50",connecting:"Подключение",monitor:"Выставление рабочей позы",arming:"Проверка",prepare:"Подготовка",prepared:"Рабочая поза",drive:"Подъезд",near:"Цель рядом",braked:"Торможение",align:"Проверка T",lower:"Опускание",seated:"Плечо внизу",close:"Сжатие",contact:"Губки сведены",lift:"Подъём",raised:"Плечо вверху",floor_clear:"Пол свободен",floor_uncertain:"Пол не подтверждён",turn:"Поворот по таймеру",turn_off:"Сигнал CH11 снят",release:"Раскрытие",released:"Губки раскрыты",hold:"Удержание",done:"Цикл завершён",fault:"Ошибка",stopped:"Остановлено"};
+const label=x=>phases[x]||x;
+let data, busy=false, last=0, sent=false, lastImage=0;
+function allow(){
+ const mode=$("mode").value, ok=data&&!data.preview&&!sent&&Date.now()-last<900&&data.ready.includes(mode);
+ $("check").disabled=!ok; if(!ok)$("check").checked=false;
+ $("go").disabled=busy||!ok||!$("check").checked;
+ const turn=mode==="check_turn"||mode==="turn";
+ const info=turn&&ok?"Только CH11 · "+data.profile.turn_us+" мкс на "+(mode==="turn"?100:data.profile.half_turn_ms)+" мс. Остальные сервы отключены. Нужна отдельная опора.":"Готово к одному пуску";
+ txt("why",data?.reasons[mode]|| (ok?info:"Пуск недоступен"));
+}
+function draw(d){
+ if(!last&&d.profile.drive_pwm&&d.profile.elbow_hold_us==null&&d.profile.turn_us==null)$("mode").value="drive";
+ data=d;last=Date.now();
+ const stale=!d.preview&&(d.age_ms==null||d.age_ms>180), b=stale?null:d.mv[1], ref=d.target_mv[1], delta=b!=null&&ref!=null?b-ref:null;
+ $("stop").disabled=d.preview;
+ txt("state",d.state||"Связь");txt("source",d.preview?"АРХИВ · БЕЗ ПОДКЛЮЧЕНИЯ":"СТЕНД · "+(d.profile.assembly||"Профиль не заполнен"));
+ txt("phase",label(d.phase)+(d.phase==="hold"?" · "+n(d.hold_remaining_s)+" с до снятия ШИМ":""));
+ txt("alert",d.error);txt("age",d.preview?"18.12.2026":n(d.age_ms)+" мс");txt("live",n(b));txt("target",n(ref));
+ txt("delta",delta==null?"—":(delta>0?"+":"")+delta+" мВ");txt("spread","Разброс "+n(d.spread8)+" мВ");
+ txt("note",stale?"Нет свежих измерений":ref==null?"Нет измеренной цели новой MG90S":delta==null?"Нет сигнала CH8":Math.abs(delta)<=12?"В пределах ±12 мВ по CH8":"Вне рабочей точки CH8");
+ $("note").style.color=delta!=null&&Math.abs(delta)<=12?"#006b60":"#884409";
+ $("joints").replaceChildren(...["CH4 · плечо","CH8 · локоть","CH6 · губки"].map((name,i)=>{
+ const tr=document.createElement("tr");[name,stale?null:d.mv[i],d.target_mv[i],d.us[i]].forEach(v=>tr.insertCell().textContent=n(v));return tr}));
+ txt("profile",JSON.stringify(d.profile,null,2));
+ txt("travel",d.mm+" / "+n(d.profile.travel_mm)+" мм");txt("enc","Слева "+d.left+"  ·  Справа "+d.right+" имп.");
+ txt("pins",d.preview?"":("Команды Uno · ход "+Number(d.drive)+" · поворот "+Number(d.turn)));
+ txt("events",d.events.slice(-9).map(e=>label(e.phase)).join(" → "));
+ const view=d.camera;
+ txt("vision",view?view.reason+(view.x!=null?" · "+view.x+", "+view.y+" px":""):d.cam_error||"Нет свежего кадра");
+ $("empty").hidden=d.frame;$("image").hidden=!d.frame;
+ if(d.frame&&Date.now()-lastImage>230&&$("image").complete){lastImage=Date.now();$("image").src="/camera?t="+lastImage}
+ allow();
+}
+async function poll(){
+ try{const r=await fetch("/status",{signal:AbortSignal.timeout(800)});if(!r.ok)throw Error();draw(await r.json())}
+ catch{data=null;allow();txt("state","Нет связи");txt("live","—");txt("alert","Данные устарели. Если стенд работает, отключите приводы.");$("image").hidden=true}
+ setTimeout(poll,150)
+}
+async function action(stop){
+ if(!stop&&($("go").disabled||!$("check").checked||sent))return;
+ busy=true;sent=true;allow();txt("problem","");
+ try{const r=await fetch(stop?"/stop":"/once/"+$("mode").value,{method:"POST",headers:{"X-Demo-Token":"__TOKEN__","X-Confirmed":"yes"},signal:AbortSignal.timeout(900)});
+ const ans=await r.json();if(!r.ok){txt("problem",ans.error);if(!stop)sent=false}}
+ catch{txt("problem","Нет ответа на команду. Отключите приводы.")}
+ finally{busy=false;allow()}
+}
+$("mode").onchange=()=>{$("check").checked=false;allow()};$("check").onchange=allow;
+$("go").onclick=()=>action(false);$("stop").onclick=()=>action(true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!e.repeat&&!$("stop").disabled)action(true)});
+poll();
+</script>
+</html>

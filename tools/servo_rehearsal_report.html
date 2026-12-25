@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калибровка MG90S • цифровой двойник</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f4f3;color:#162a32;font:16px/1.5 system-ui;margin:auto;max-width:1020px;padding:28px 4%}h1{font-size:clamp(27px,4vw,42px);letter-spacing:-.04em;margin:8px 0}h2{font-size:21px;margin:24px 0 8px}p{margin:8px 0 14px}small,.muted{color:#49636e}header{color:#076960;font-size:13px;letter-spacing:2px;font-weight:800}section{background:white;padding:20px;border-radius:17px;margin:16px 0;border:1px solid #d8e2de}button,select{font:inherit;font-weight:600;padding:8px 12px;border-radius:9px;background:white;color:#193846;border:1px solid #b8c9cb;max-width:100%;cursor:pointer}button:disabled{opacity:.4}#next{background:#0a685e;color:#fff;border-color:#0a685e}input{width:100%;accent-color:#0a685e}nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}.num,td{font-variant-numeric:tabular-nums}table{width:100%;text-align:left;border-collapse:collapse}td,th{border-bottom:1px solid #e5ebeb;padding:9px 6px}th{font-size:14px;color:#46606a}.table{overflow:auto}svg{width:100%;display:block;margin:12px 0}a{color:#075f67}#note{padding:13px;background:#edf7f5;border-radius:9px}#warning{color:#8c4911} #step{font-size:18px;font-weight:700} @media(max-width:560px){section{padding:12px}td,th{font-size:13px;padding:6px 3px}body{font-size:14px}}
+</style>
+<header>13.3 &nbsp; / &nbsp; UNO 1010 &nbsp; / &nbsp; ТОЛЬКО МОДЕЛЬ</header>
+<h1>Пять опорных пар MG90S</h1>
+<p>Просмотр записанного опыта. Выберите модель и пройдите калибровку по шагам. Связи с роботом нет. Не вводите эти числа в пульт Pi.</p>
+<section>
+<nav><select id="mode" aria-label="Сценарий">
+<option value="nominal">Собранная рука · MuJoCo</option>
+<option value="archive_gain">Рука · чувствительность из архива</option>
+<option value="mg90s">Свободные валы · по паспорту</option>
+<option value="unloaded">Свободные валы · широкая зона</option>
+</select><a id="csv">Телеметрия CSV</a></nav>
+<p id="desc" class="muted"></p>
+<div id="step"></div>
+<svg id="plot" viewBox="0 0 790 265" role="img" aria-label="Изменения напряжения плеча, локтя и губок на каждом шаге"></svg>
+<input id="scrub" type="range" value="0" min="0" max="20" aria-label="Шаг калибровки">
+<nav><button id="prev">← Назад</button><strong class="num" id="counter"></strong><button id="next">Дальше →</button></nav>
+<small>Показана медиана пяти обходов АЦП. У каждой строки свой масштаб. Перемещайте ползунок или используйте стрелки клавиатуры.</small>
+<h2>Результат калибровки</h2>
+<div class="table"><table><thead><tr><th>Ось</th><th>Старт · q / мВ</th><th>Граница · q / мВ</th><th>Изменение</th></tr></thead><tbody id="pairs"></tbody></table></div>
+<p id="note"></p><a id="details">Полный журнал JSON</a>
+</section>
+<h2>Что показал архив робота</h2>
+<p id="warning"></p>
+<p>Вторая модель использует знак и наклон зависимости мВ от тактов PCA9685. Для CH4 взяты 27 замеров 21 декабря, для CH6 — 23 замера серии g06 от 17 декабря. Нулевая точка условна. Для нового CH8 характеристики остаются неизвестными.</p>
+<p>В модели свободных валов при скорости 600°/с полуширина зоны нечувствительности составляет 0,045° при переводе паспортной полосы 1 мкс по шкале двойника. В контрольном опыте использовано исходное допущение ±1°. Механика рычагов в этих двух опытах отсоединена.</p>
+<p><a href="https://towerpro.com.tw/product/mg90s-3/">Спецификация TowerPro MG90S</a> · <a href="archive.json">Фрагмент архива</a></p>
+<script>
+const trials=__TRIALS__;
+const el=id=>document.getElementById(id), slider=el('scrub'),mode=el('mode');
+const labels=['CH4 · плечо','CH8 · локоть','CH6 · губки'],colors=['#0c7665','#90621b','#3466ad'];
+const desc={nominal:'Стандартные датчики двойника. После SAVE модель запущена заново для обучения и повторения точки.',archive_gain:'Полярность CH6 обратная. При закрытии губок напряжение растёт. Пульт определяет знак по измерениям.',mg90s:'CAL FREE с паспортной полосой нечувствительности. Результат относится к свободным валам.',unloaded:'При первом обратном шаге задание плеча изменилось, показание осталось прежним. Пульт остановил калибровку.'};
+const actions={W:'Плечо вперёд по шкале q',S:'Плечо обратно',C:'Закрыть губки на шаг',O:'Открыть губки на шаг',CAL:'Снять три стартовые пары'};
+function render(){
+ const name=mode.value,r=trials[name],a=r.sequence.slice();
+ if(r.after)a.push({key:'S',cmd:r.to_q,mv:r.after});
+ const n=a.length-1;slider.max=n;
+ const i=Math.min(+slider.value,n),row=a[i];
+ el('desc').textContent=desc[name];el('counter').textContent=i+' / '+n;
+ el('step').textContent=row.key+'   ·   '+actions[row.key]+(r.after&&i===n?'   ·   СТОП':'');
+ el('next').disabled=i===n;el('prev').disabled=i===0;
+ const x=k=>242+k*529/n;
+ let svg='',body='';
+ for(let j=0;j<3;j++){
+   let vals=a.map(s=>s.mv[j]),lo=Math.min(...vals),hi=Math.max(...vals),mid=(lo+hi)/2;
+   const cy=43+88*j,y=v=>cy-55*(v-mid)/Math.max(36,hi-lo);
+   svg+='<rect x="0" y="'+(cy-41)+'" width="790" height="82" rx="9" fill="#f5f8f9"/><g fill="'+colors[j]+'" font-family="system-ui"><text x="13" y="'+(cy-5)+'" font-size="18">'+labels[j]+'</text><text x="13" y="'+(cy+21)+'" font-size="19" font-weight="700">q '+row.cmd[j]+'  ·  '+row.mv[j]+' мВ</text></g>';
+   const points=vals.map((v,k)=>x(k)+','+y(v));
+   svg+='<polyline fill="none" stroke="#b9c7cc" stroke-width="2.5" points="'+points.join(' ')+'"/><polyline fill="none" stroke="'+colors[j]+'" stroke-width="4" points="'+points.slice(0,i+1).join(' ')+'"/><circle r="6" fill="'+colors[j]+'" cx="'+x(i)+'" cy="'+y(vals[i])+'"/>';
+   let pair=r.profile?.['CH'+[4,8,6][j]],b=pair?.[1];
+   body+='<tr><td>'+labels[j]+'</td><td>'+(pair?pair[0].join(' / '):'—')+'</td><td>'+(b?b.join(' / '):j===1?'Удержание':'—')+'</td><td>'+(b?(b[1]-pair[0][1])+' мВ':'—')+'</td></tr>';
+ }
+ el('plot').innerHTML=svg;el('pairs').innerHTML=body;
+ el('note').textContent=r.recorded?'Цель CH4 / CH8 / CH6   '+r.recorded.join(' / ')+' мВ. После GO   '+r.replayed.join(' / ')+' мВ. Максимальная ошибка за 2 с удержания составила '+r.hold_error_mv+' мВ.':r.after?'CH4 остался на '+r.after[0]+' мВ. Профиль не записан.':'После возврата на старт получено '+r.return_mv.join(' / ')+' мВ. Профиль сохранён только для модели.';
+ el('csv').href=name+'/telemetry.csv';el('details').href=name+'/result.json';
+}
+function shift(d){slider.value=Math.min(+slider.max,Math.max(0,+slider.value+d));render()}
+mode.onchange=()=>{slider.value=0;render()};slider.oninput=render;
+el('next').onclick=()=>shift(1);el('prev').onclick=()=>shift(-1);
+document.onkeydown=e=>{if(e.target===mode||e.target===slider)return;if(e.key==='ArrowRight')shift(1);if(e.key==='ArrowLeft')shift(-1)};
+el('warning').textContent='CH8 в пяти ответах монитора   '+trials.archive.series.map(s=>s[1]).join(' / ')+' мВ. '+trials.archive.reason+' мВ. Эту серию пульт отклонил.';
+render();
+</script></html>

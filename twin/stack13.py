@@ -106,6 +106,7 @@ class UnoPort:
     """Интерфейс pyserial в памяти. На вход Link идут кадры в формате 13_3."""
     def __init__(self, tw, battery):
         self.tw, self.battery = tw, battery
+        self.ads_channels = ADS_CH.copy()
         self.rx = bytearray()
         self.stops = {protocol.PAR_STOP_C: 15, protocol.PAR_STOP_S: 10}
         self.ads_mux, self.ads_gain = 4, 1
@@ -175,7 +176,7 @@ class UnoPort:
         tw = self.tw
         if tw.adc is not None:
             # Показания ADS1115 — из модели потенциометров двойника (вариант ont), а не из углов MuJoCo.
-            ch = ADS_CH.get(self.ads_mux)
+            ch = self.ads_channels.get(self.ads_mux)
             raw = int(round(tw.adc.vin[ch] / 6.144 * 32768)) if ch is not None else 0
             self.packet('BhBBB', protocol.ADC_START, raw, 1 if ch is not None else 0, self.ads_mux, self.ads_gain)
 

@@ -124,13 +124,49 @@ class Lock:
         return Point(*(median(getattr(p, k) for p in self.history) for k in ('x', 'y', 'phi')))
 
 
+def paired_segment(start, goal, step, lead=0.4):
+    """Interpolate on one clock. Positive lead advances the elbow first.
+
+    Both axes start and finish together. The maximum normalised lead is
+    lead / 2 at mid-segment. Bound the derivative of each axis by step.
+    Coordinates must have the same units within a segment.
+    """
+    if not 0 <= abs(lead) < 1 or not step > 0 or len(start) != len(goal) or len(goal) < 2:
+        raise ValueError('invalid paired segment')
+    delta = [b-a for a, b in zip(start, goal)]
+    if not all(math.isfinite(x) for x in (*delta, step)):
+        raise ValueError('nonfinite segment')
+    if not delta[0] or not delta[1]:
+        lead = 0.
+    count = max(1, math.ceil((1+abs(lead)) * max(map(abs, delta)) / step))
+    for i in range(1, count+1):
+        t = i / count
+        offset = lead * t * (1-t)
+        phase = (t-offset, t+offset) + (t,) * (len(goal)-2)
+        yield (tuple(goal) if i == count else
+               tuple(a+d*f for a, d, f in zip(start, delta, phase)))
+
+
+def paired_route(start, plan, step=1.5):
+    """Advance the elbow on the outbound path and the shoulder on return."""
+    for name, goal in plan:
+        lead = -.4 if name in ('lift', 'home') else .4
+        yield list(paired_segment(start, goal, step, lead))
+        start = goal
+
+
 class Pick:
     """One-shot 20 Hz reference generator. Timer and pose checks use measured feedback."""
-    def __init__(self, table, point, start, now, *, feedback_gap=.065):
+    def __init__(self, table, point, start, now, *, feedback_gap=.065, paired=False):
         if not valid_pose(start) or start[2] != table.opened or not math.isfinite(now):
             raise ValueError('start in a verified observation pose with open jaws')
         self.table, self.point = table, point
         self.plan = table.plan(point)
+        self.route = None
+        self.frame = 0
+        if paired:
+            self.plan.append(('home', (*start[:2], table.closed)))
+            self.route = list(paired_route(start, self.plan))
         self.ref = tuple(start)
         self.i = self.settled = 0
         self.start = self.last = now
@@ -158,7 +194,16 @@ class Pick:
         name, goal = self.plan[self.i]
         if now - self.start > 5:
             return self.abort('timeout_' + name)
-        lag = max(abs(x - y) for x, y in zip(feedback, self.ref))
+        def tracking_error(target):
+            errors = [abs(x-y) for x, y in zip(feedback, target)]
+            # Only the simulated gripping tendon can flex on the tube. Never
+            # grant the shoulder or elbow the gripper's compliance allowance.
+            if (self.route is not None and name in ('close', 'lift', 'home')
+                    and self.table.closed <= target[2] <= self.table.closed+5
+                    and feedback[2] >= target[2]):
+                errors[2] = max(0., errors[2]-3.)
+            return max(errors)
+        lag = tracking_error(self.ref)
         if lag > 9:
             return self.abort('tracking_error')
         if lag > 4 and self.behind is None:
@@ -173,9 +218,12 @@ class Pick:
             self.progress = now, tuple(feedback)
         t0, prev = self.progress
         if now - t0 >= .4:
-            for old, actual, desired, sent in zip(prev, feedback, goal, self.ref):
+            for joint, (old, actual, desired, sent) in enumerate(zip(prev, feedback, goal, self.ref)):
                 if (abs(desired - actual) > 5 and abs(sent - actual) >= 2
                         and abs(desired - old) - abs(desired - actual) < .5):
+                    if (self.route is not None and joint == 2 and name in ('close', 'lift', 'home')
+                            and sent == desired and 0 < actual-sent <= 7):
+                        continue
                     return self.abort('no_progress_' + name)
             self.progress = now, tuple(feedback)
         if self.ref == goal:
@@ -188,6 +236,7 @@ class Pick:
                             for p in check()):
                         return self.abort('target_moved_or_lost')
                 self.i += 1
+                self.frame = 0
                 self.settled = 0
                 self.progress = None
                 self.start = now
@@ -195,12 +244,17 @@ class Pick:
         # Keep the two arm axes synchronised on the way down. A repeated
         # target cannot move the timeout or make a frozen sensor look fresh.
         if lag <= 4:
-            delta = [b - a for a, b in zip(self.ref, goal)]
-            step = min(1., dt * 30 / max(map(abs, delta)))
-            nxt = goal if step == 1 else tuple(a + step*d for a, d in zip(self.ref, delta))
-            if max(abs(a - b) for a, b in zip(nxt, feedback)) <= 4:
+            if self.route is not None:
+                nxt = self.route[self.i][self.frame]
+            else:
+                delta = [b - a for a, b in zip(self.ref, goal)]
+                step = min(1., dt * 30 / max(map(abs, delta)))
+                nxt = goal if step == 1 else tuple(a + step*d for a, d in zip(self.ref, delta))
+            if tracking_error(nxt) <= 4:
                 self.ref = nxt
-            elif name == 'close' and goal[2] < self.ref[2]:
+                if self.route is not None:
+                    self.frame += 1
+            elif self.route is None and name == 'close' and goal[2] < self.ref[2]:
                 # A compressed rim can leave less than a full 1.5° step
                 # inside the 4° feedback window. Use the remaining travel
                 # without relaxing the stall, timeout or settling checks.

@@ -1,0 +1,12 @@
+{
+  "schema": "demo18-physical-v1",
+  "assembly": "",
+  "carry18_record": "",
+  "elbow_hold_us": null,
+  "elbow_extended_mv": null,
+  "drive_pwm": null,
+  "travel_mm": 250,
+  "drive_timeout_ms": 5000,
+  "turn_us": null,
+  "half_turn_ms": null
+}

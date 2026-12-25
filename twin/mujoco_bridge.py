@@ -19,13 +19,13 @@ SERVO_ACT = ('servo_base', 'servo_lower', 'servo_middle', 'servo_gripper')
 
 class MuJoCoBridge:
     def __init__(self, model=None, variant='v6', dt=0.0005, mj_dt=0.002, sonars=None, contacts=False, targets=(), bump=False,
-                 geometry=None, grip_kp=400.0, stand=None, tyres='rigid', partitions=None):
+                 geometry=None, grip_kp=400.0, stand=None, tyres='rigid', partitions=None, board_config=None):
         import mujoco
         self.mujoco = mujoco
         self.model = model if model is not None else load_model()
         self.geo = geometry if geometry is not None else load_geometry()
         self.variant = variant
-        self.tw = Twin(self.model, variant, dt=dt)
+        self.tw = Twin(self.model, variant, dt=dt, board_config=board_config)
         self.tw.external_mech = True
         self.contacts = contacts
         self.rangefinders = sonars == '13_3'
